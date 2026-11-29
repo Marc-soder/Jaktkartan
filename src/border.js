@@ -255,39 +255,114 @@ $('#drawOk').addEventListener('click', () => {
   save(); renderAll();
   toast(rings.length > 1 ? `Gränsen för ${a.name} är sparad. ${rings.length} delar, totalt ${fmtHa(ringsHa(rings))}.` : `Gränsen för ${a.name} är sparad, ${fmtHa(areaHa(pts))}.`);
 });
-function parseRing(text){
-  const ring = c => c.map(x => [+x[1], +x[0]]);
+/* ---------- Importera gränser från fil ----------
+   GeoJSON, KML och GPX. Alla ytor i filen blir egna gränsdelar, t.ex. alla fastigheter i en jaktmark exporterade
+   från Lantmäteriets fastighetsindelning. GeoJSON får vara i SWEREF 99 TM eller en lokal SWEREF 99-zon, och räknas om.
+   Bara geometrin används: egenskaper som fastighetsbeteckningar sparas inte. */
+const BORDER_MAX_PARTS = 200, BORDER_MAX_PTS = 2000;
+const inSweden = ([lat, lng]) => lat > 54.5 && lat < 69.5 && lng > 10 && lng < 24.5;
+/* Förenklar en ring: punkter som ligger närmare än tol meter från linjen mellan grannarna tas bort (Douglas–Peucker). */
+function simplifyRing(pts, tol){
+  if(pts.length <= 4) return pts;
+  const q = pts.map(p => { const s = toSweref99TM(p[0], p[1]); return [s.E, s.N]; }), keep = new Uint8Array(pts.length);
+  keep[0] = keep[pts.length - 1] = 1;
+  const far = (i, j) => { let m = -1, d = 0; const [ax, ay] = q[i], [bx, by] = q[j], dx = bx - ax, dy = by - ay, L2 = dx*dx + dy*dy;
+    for(let k = i + 1; k < j; k++){ const [px, py] = q[k]; let t = L2 ? ((px - ax)*dx + (py - ay)*dy) / L2 : 0; t = Math.max(0, Math.min(1, t));
+      const e = Math.hypot(px - ax - t*dx, py - ay - t*dy); if(e > d){ d = e; m = k; } }
+    return [m, d]; };
+  // en sluten ring delas vid punkten längst från startpunkten, så att den inte kollapsar
+  let mid = 1, md = 0; for(let k = 1; k < q.length; k++){ const d = Math.hypot(q[k][0] - q[0][0], q[k][1] - q[0][1]); if(d > md){ md = d; mid = k; } }
+  keep[mid] = 1;
+  const stack = [[0, mid], [mid, pts.length - 1]];
+  while(stack.length){ const [i, j] = stack.pop(); if(j - i < 2) continue; const [m, d] = far(i, j); if(d > tol){ keep[m] = 1; stack.push([i, m], [m, j]); } }
+  return pts.filter((p, i) => keep[i]);
+}
+/* Läser en fil och ger {rings, crs, holes, lines}. rings = [[ [lat,lng], … ], …] i WGS 84. Kastar ett fel med en förklaring. */
+function parseBorderFile(text){
+  let crs = 'WGS 84', holes = 0, lines = false;
+  const raw = [];   // ringar som [x, y]-par i filens ordning
   if(/^\s*[{[]/.test(text)){
-    const o = JSON.parse(text), fs = o.type === 'FeatureCollection' ? o.features : o.type === 'Feature' ? [o] : [{geometry:o}];
-    for(const f of fs){ const g = f && f.geometry; if(!g) continue;
-      if(g.type === 'Polygon') return ring(g.coordinates[0]);
-      if(g.type === 'MultiPolygon') return ring(g.coordinates[0][0]); }
-    for(const f of fs){ const g = f && f.geometry; if(g && g.type === 'LineString') return ring(g.coordinates); }
-    return [];
+    const o = JSON.parse(text), fs = o.type === 'FeatureCollection' ? (o.features || []) : o.type === 'Feature' ? [o] : [{geometry:o}];
+    const nm = String((o.crs && o.crs.properties && (o.crs.properties.name || o.crs.properties.code)) || ''), m = nm.match(/EPSG:*(\d{4,5})/i);
+    const epsg = m ? +m[1] : 0;
+    if(epsg && epsg !== 4326 && !SWEREF_ZONES[epsg]) throw new Error(`Filen har koordinatsystemet EPSG:${epsg}. Exportera den i WGS 84 (EPSG:4326) eller SWEREF 99 TM (EPSG:3006).`);
+    const polys = [], ls = [];
+    const walk = g => { if(!g) return;
+      if(g.type === 'Polygon' && Array.isArray(g.coordinates)){ polys.push(g.coordinates[0]); holes += Math.max(0, g.coordinates.length - 1); }
+      else if(g.type === 'MultiPolygon' && Array.isArray(g.coordinates)) g.coordinates.forEach(c => { polys.push(c[0]); holes += Math.max(0, c.length - 1); });
+      else if(g.type === 'LineString') ls.push(g.coordinates);
+      else if(g.type === 'MultiLineString' && Array.isArray(g.coordinates)) g.coordinates.forEach(c => ls.push(c));
+      else if(g.type === 'GeometryCollection' && Array.isArray(g.geometries)) g.geometries.forEach(walk); };
+    fs.forEach(f => walk(f && f.geometry));
+    if(!polys.length){ ls.forEach(c => raw.push(c)); lines = raw.length > 0; } else polys.forEach(c => raw.push(c));
+    // Koordinaterna: [lng, lat] i WGS 84, eller [E, N] i meter i SWEREF 99 (vissa program skriver [N, E])
+    const all = raw.flat().filter(c => Array.isArray(c) && c.length >= 2 && isFinite(+c[0]) && isFinite(+c[1]));
+    if(!all.length) return {rings:[], crs, holes, lines};
+    const metric = epsg && epsg !== 4326 ? epsg : all.every(c => Math.abs(c[0]) <= 180 && Math.abs(c[1]) <= 90) ? 0 : 3006;
+    let toLL;
+    if(metric){
+      const nFirst = all.every(c => +c[0] > 5.9e6 && +c[0] < 7.8e6) && !all.every(c => +c[1] > 5.9e6 && +c[1] < 7.8e6);
+      if(!all.every(c => { const N = +c[nFirst ? 0 : 1], E = +c[nFirst ? 1 : 0]; return N > 5.9e6 && N < 7.8e6 && E > -2e5 && E < 1.2e6; }))
+        throw new Error('Koordinaterna i filen ser inte ut som WGS 84 eller SWEREF 99. Exportera den i WGS 84 (EPSG:4326) eller SWEREF 99 TM (EPSG:3006).');
+      toLL = c => { const N = +c[nFirst ? 0 : 1], E = +c[nFirst ? 1 : 0], p = fromSweref99(N, E, metric); return [p.lat, p.lng]; };
+      crs = metric === 3006 ? 'SWEREF 99 TM' : `SWEREF 99 (EPSG:${metric})`;
+    } else {
+      // [lat, lng] i stället för [lng, lat]: svenska koordinater åt fel håll hamnar annars i Afrika
+      const swap = all.every(c => inSweden([+c[0], +c[1]])) && !all.every(c => inSweden([+c[1], +c[0]]));
+      toLL = c => swap ? [+c[0], +c[1]] : [+c[1], +c[0]];
+    }
+    const rings = raw.map(r => (r || []).filter(c => Array.isArray(c) && c.length >= 2 && isFinite(+c[0]) && isFinite(+c[1])).map(toLL));
+    if(metric && rings.flat().some(p => !inSweden(p)))
+      throw new Error('Filen ser ut att ha en lokal SWEREF 99-zon utan att det står vilken. Exportera den i SWEREF 99 TM (EPSG:3006) eller WGS 84 (EPSG:4326).');
+    return {rings, crs, holes, lines};
   }
   const doc = new DOMParser().parseFromString(text, 'application/xml');
-  if(doc.getElementsByTagName('parsererror').length) throw new Error('Ogiltig fil');
-  const el = name => Array.from(doc.getElementsByTagNameNS('*', name));
+  if(doc.getElementsByTagName('parsererror').length) throw new Error('Filen kunde inte läsas.');
+  const el = (root, name) => Array.from(root.getElementsByTagNameNS('*', name));
   const coords = n => n.textContent.trim().split(/\s+/).map(t => t.split(',')).filter(c => c.length >= 2).map(c => [+c[1], +c[0]]);
-  for(const tag of ['Polygon', 'LineString']){ const n = el(tag)[0]; if(n){ const c = n.getElementsByTagNameNS('*', 'coordinates')[0]; if(c) return coords(c); } }
-  for(const tag of ['trkpt', 'rtept']){ const pts = el(tag); if(pts.length) return pts.map(p => [parseFloat(p.getAttribute('lat')), parseFloat(p.getAttribute('lon'))]); }
-  return [];
+  const rings = [];
+  for(const pg of el(doc, 'Polygon')){
+    const outer = el(pg, 'outerBoundaryIs')[0] || pg, c = el(outer, 'coordinates')[0]; if(c) rings.push(coords(c));
+    holes += el(pg, 'innerBoundaryIs').length;
+  }
+  if(!rings.length){
+    for(const ln of el(doc, 'LineString')){ const c = el(ln, 'coordinates')[0]; if(c) rings.push(coords(c)); }
+    // ett GPX-spår med pauser (flera segment) blir en gränsdel, som när man går runt marken
+    for(const trk of el(doc, 'trk')) rings.push(el(trk, 'trkpt').map(p => [parseFloat(p.getAttribute('lat')), parseFloat(p.getAttribute('lon'))]));
+    for(const rte of el(doc, 'rte')) rings.push(el(rte, 'rtept').map(p => [parseFloat(p.getAttribute('lat')), parseFloat(p.getAttribute('lon'))]));
+    lines = rings.length > 0;
+  }
+  return {rings, crs, holes, lines};
 }
+/* Gör ringarna klara att sparas: giltiga punkter, ingen upprepad slutpunkt, förenklade och högst BORDER_MAX_PTS punkter var. */
+function cleanRings(rings){
+  return rings.map(r => {
+    let pts = r.filter(p => isFinite(p[0]) && isFinite(p[1]) && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180)
+      .filter((p, i, a) => i === 0 || p[0].toFixed(5) !== a[i - 1][0].toFixed(5) || p[1].toFixed(5) !== a[i - 1][1].toFixed(5));
+    if(pts.length > 1 && pts[0][0].toFixed(5) === pts[pts.length - 1][0].toFixed(5) && pts[0][1].toFixed(5) === pts[pts.length - 1][1].toFixed(5)) pts.pop();
+    pts = simplifyRing(pts, 1);
+    if(pts.length > BORDER_MAX_PTS){ const step = Math.ceil(pts.length / BORDER_MAX_PTS); pts = pts.filter((p, i) => i % step === 0); }
+    return pts;
+  }).filter(r => r.length >= 3);
+}
+/* Den första ringen i en fil (används av äldre tester och av den som bara vill ha en yta). */
+function parseRing(text){ const r = cleanRings(parseBorderFile(text).rings); return r[0] || []; }
 let borderTarget = null;
 $('#fileBorder').addEventListener('change', async e => {
   const file = e.target.files && e.target.files[0]; e.target.value = ''; const a = areaById(borderTarget);
   if(!file || !a) return;
-  try {
-    let pts = parseRing(await file.text()).filter(p => isFinite(p[0]) && isFinite(p[1]) && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180);
-    if(pts.length > 1 && pts[0][0] === pts[pts.length - 1][0] && pts[0][1] === pts[pts.length - 1][1]) pts.pop();
-    if(pts.length < 3){ toast('Hittade ingen yta eller linje med minst tre punkter i filen.', 5000); return; }
-    if(pts.length > 2000){ const step = Math.ceil(pts.length / 2000); pts = pts.filter((p, i) => i % step === 0); }
-    const rings = areaRings(a).concat([pts]);
-    setRings(a, rings); a.updated = Date.now(); delete a.example;
-    closeModal(); save(); renderAll();
-    map.fitBounds(L.latLngBounds(pts), {paddingTopLeft:[40,70], paddingBottomRight:[40, bottomPad() + 40], maxZoom:16});
-    toast(rings.length > 1 ? `En ny gränsdel är importerad till ${a.name}, ${fmtHa(areaHa(pts))}.` : `Gränsen för ${a.name} är importerad, ${fmtHa(areaHa(pts))}.`);
-  } catch(err){ toast('Filen kunde inte läsas som en gräns.', 5000); }
+  let res;
+  try { res = parseBorderFile(await file.text()); }
+  catch(err){ toast(err && /Exportera|Koordinat|ser ut/.test(err.message) ? err.message : 'Filen kunde inte läsas som en gräns.', 7000); return; }
+  const parts = cleanRings(res.rings);
+  if(!parts.length){ toast('Hittade ingen yta eller linje med minst tre punkter i filen.', 5000); return; }
+  if(parts.length > BORDER_MAX_PARTS){ toast(`Filen har ${parts.length} ytor. Välj ut jaktmarkens fastigheter först, högst ${BORDER_MAX_PARTS}.`, 7000); return; }
+  const rings = areaRings(a).concat(parts);
+  setRings(a, rings); a.updated = Date.now(); delete a.example;
+  closeModal(); save(); renderAll();
+  map.fitBounds(L.latLngBounds(parts.flat()), {paddingTopLeft:[40,70], paddingBottomRight:[40, bottomPad() + 40], maxZoom:16});
+  const ha = fmtHa(ringsHa(parts)), conv = res.crs !== 'WGS 84' ? ` Omräknad från ${res.crs}.` : '', hole = res.holes ? ` ${res.holes === 1 ? 'Ett hål' : res.holes + ' hål'} i ytorna togs inte med.` : '';
+  toast((parts.length > 1 ? `${parts.length} gränsdelar är importerade till ${a.name}, totalt ${ha}.` : rings.length > 1 ? `En ny gränsdel är importerad till ${a.name}, ${ha}.` : `Gränsen för ${a.name} är importerad, ${ha}.`) + conv + hole, 6000);
 });
 
 /* ---------- Skogsvägar och stigar från OpenStreetMap (Overpass) ---------- */

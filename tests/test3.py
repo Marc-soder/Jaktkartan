@@ -134,10 +134,58 @@ with sync_playwright() as p:
         pg.evaluate(f'__fk.openAreaForm("{aid}")'); pg.wait_for_timeout(200); pg.click('[data-ring-del="1"]'); pg.click('[data-ring-del="1"]'); pg.wait_for_timeout(300)
         r1=pg.evaluate('''__fk.parseRing('{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[17,59],[17.01,59],[17.01,59.01],[17,59]]]}}').length''')
         r2=pg.evaluate('''__fk.parseRing('<gpx><trk><trkseg><trkpt lat="59" lon="17"/><trkpt lat="59.01" lon="17"/><trkpt lat="59.01" lon="17.01"/></trkseg></trk></gpx>').length''')
-        check(r1==4 and r2==3, f'{name}: GeoJSON-polygon och GPX-spår tolkas ({r1}, {r2})')
+        check(r1==3 and r2==3, f'{name}: GeoJSON-polygon (utan den upprepade slutpunkten) och GPX-spår tolkas ({r1}, {r2})')
         # ta bort gräns
         pg.evaluate(f'__fk.openAreaForm("{aid}")'); pg.wait_for_timeout(200); pg.click('[data-ring-del="0"]'); pg.click('[data-ring-del="0"]'); pg.wait_for_timeout(300)
         check(not [x for x in pg.evaluate('__fk.state().areas') if x.get('border')], f'{name}: gränsen borttagen efter bekräftelse')
+        # ---- Import av fastighetsgränser: alla ytor i filen, och SWEREF 99 (påhittade fastigheter i Tiveden) ----
+        if name == 'desktop':
+            pf = pg.evaluate("""(() => {
+              const sq = (la, lo, d) => [[lo, la], [lo + d, la], [lo + d, la + d / 2], [lo, la + d / 2], [lo, la]];
+              const geo = {type:'FeatureCollection', features:[
+                {type:'Feature', properties:{beteckning:'PÅHITTAD 9:99'}, geometry:{type:'MultiPolygon', coordinates:[[sq(58.700, 14.550, .01)], [sq(58.710, 14.570, .01)]]}},
+                {type:'Feature', properties:{beteckning:'PÅHITTAD 9:98'}, geometry:{type:'Polygon', coordinates:[sq(58.720, 14.590, .02), sq(58.722, 14.595, .002)]}}]};
+              const tm = (c, z, ne) => { const s = __fk.toSweref99TM(c[1], c[0], z); return ne ? [s.N, s.E] : [s.E, s.N]; };
+              const conv = (z, ne) => Object.assign({}, geo, {features:geo.features.map(f => Object.assign({}, f, {geometry:{type:f.geometry.type,
+                coordinates:f.geometry.type === 'Polygon' ? f.geometry.coordinates.map(r => r.map(c => tm(c, z, ne))) : f.geometry.coordinates.map(pl => pl.map(r => r.map(c => tm(c, z, ne))))}}))});
+              const crs = z => ({type:'name', properties:{name:'urn:ogc:def:crs:EPSG::' + z}});
+              const P = o => __fk.parseBorderFile(JSON.stringify(o)), err = o => { try { P(o); return ''; } catch(e){ return e.message; } };
+              const w = P(geo), t = P(Object.assign(conv(3006), {crs:crs(3006)})), bare = P(conv(3006)), ne = P(conv(3006, true)), z9 = P(Object.assign(conv(3009), {crs:crs(3009)}));
+              const diff = (a, b) => Math.max(...a.rings.flat().map((p, i) => { const q = b.rings.flat()[i]; return Math.max(Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1])); }));
+              const latlng = P(JSON.parse(JSON.stringify(geo).replace(/\[(14\.\d+),(58\.\d+)\]/g, '[$2,$1]')));
+              const kml = __fk.parseBorderFile('<kml><Document><Placemark><Polygon><outerBoundaryIs><LinearRing><coordinates>14.55,58.70 14.56,58.70 14.56,58.705 14.55,58.70</coordinates></LinearRing></outerBoundaryIs><innerBoundaryIs><LinearRing><coordinates>14.552,58.701 14.553,58.701 14.553,58.702 14.552,58.701</coordinates></LinearRing></innerBoundaryIs></Polygon></Placemark><Placemark><Polygon><outerBoundaryIs><LinearRing><coordinates>14.57,58.71 14.58,58.71 14.58,58.715 14.57,58.71</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></Document></kml>');
+              const gpx = __fk.parseBorderFile('<gpx><trk><trkseg><trkpt lat="58.70" lon="14.55"/><trkpt lat="58.70" lon="14.56"/></trkseg><trkseg><trkpt lat="58.705" lon="14.56"/><trkpt lat="58.705" lon="14.55"/></trkseg></trk></gpx>');
+              const line = []; for(let i = 0; i <= 40; i++) line.push([58.70, 14.55 + i * .00025]); for(let i = 1; i <= 40; i++) line.push([58.70 + i * .000125, 14.56]); line.push([58.705, 14.55]);
+              return {w:[w.rings.length, w.holes, w.crs], t:[t.rings.length, t.crs], dT:diff(w, t), dBare:diff(w, bare), bare:bare.crs, dNe:diff(w, ne), d9:diff(w, z9), z9:z9.crs, dLL:diff(w, latlng),
+                e3857:err(Object.assign(conv(3006), {crs:crs(3857)})), eLocal:err(conv(3009)), eJunk:err({type:'Polygon', coordinates:[[[1e9, 5], [1e9, 6], [1e9 + 1, 7], [1e9, 5]]]}),
+                kml:[kml.rings.length, kml.holes], gpx:[gpx.rings.length, gpx.rings[0].length], simp:__fk.simplifyRing(line, 1).length,
+                tmFile:JSON.stringify(Object.assign(conv(3006), {crs:crs(3006)}))};
+            })()""")
+            check(pf['w'] == [3, 1, 'WGS 84'], f'{name}: alla ytor i en GeoJSON-fil läses, även delarna i en MultiPolygon ({pf["w"]})')
+            check(pf['t'] == [3, 'SWEREF 99 TM'] and pf['dT'] < 1e-7, f'{name}: GeoJSON i SWEREF 99 TM räknas om till samma platser (fel {pf["dT"]:.1e}°)')
+            check(pf['bare'] == 'SWEREF 99 TM' and pf['dBare'] < 1e-7 and pf['dNe'] < 1e-7, f'{name}: SWEREF 99 TM känns igen utan angivet koordinatsystem, även med N före E')
+            check(pf['z9'] == 'SWEREF 99 (EPSG:3009)' and pf['d9'] < 1e-7, f'{name}: lokal zon SWEREF 99 15 00 (EPSG:3009) räknas om')
+            check(pf['dLL'] < 1e-9, f'{name}: latitud och longitud i fel ordning rättas')
+            check('EPSG:3857' in pf['e3857'] and 'lokal SWEREF 99-zon' in pf['eLocal'] and 'ser inte ut som' in pf['eJunk'], f'{name}: okänt koordinatsystem ger en förklaring ({pf["e3857"][:40]} / {pf["eLocal"][:40]})')
+            check(pf['kml'] == [2, 1] and pf['gpx'] == [1, 4], f'{name}: alla ytor i KML läses, och ett GPX-spår med pauser blir en del ({pf["kml"]}, {pf["gpx"]})')
+            check(pf['simp'] == 4, f'{name}: punkter på raka sträckor tas bort ({pf["simp"]} kvar av 82)')
+            # Hela vägen genom formuläret: en fil i SWEREF 99 TM med två fastigheter, tre ytor
+            pg.evaluate(f'__fk.openAreaForm("{aid}")'); pg.wait_for_timeout(200)
+            with pg.expect_file_chooser() as fc: pg.click('#afImport')
+            fc.value.set_files({'name': 'fastigheter.geojson', 'mimeType': 'application/geo+json', 'buffer': pf['tmFile'].encode()}); pg.wait_for_timeout(600)
+            ar = [x for x in pg.evaluate('__fk.state().areas') if x['id'] == aid][0]; tt = pg.inner_text('#toast')
+            check(len(ar.get('border', '').split('|')) == 3 and '3 gränsdelar' in tt and 'SWEREF 99 TM' in tt and 'hål' in tt, f'{name}: importen ger tre gränsdelar och säger att filen räknats om: {tt}')
+            check('PÅHITTAD' not in json.dumps(pg.evaluate('__fk.state()')) and ar['border'].startswith('58.70000,14.55000;'), f'{name}: bara gränserna sparas, inte fastighetsbeteckningarna')
+            many = json.dumps({'type': 'FeatureCollection', 'features': [{'type': 'Feature', 'geometry': {'type': 'Polygon', 'coordinates': [[[14.5 + i * .001, 58.7], [14.5005 + i * .001, 58.7], [14.5005 + i * .001, 58.7005], [14.5 + i * .001, 58.7]]]}} for i in range(201)]})
+            pg.evaluate(f'__fk.openAreaForm("{aid}")'); pg.wait_for_timeout(200)
+            with pg.expect_file_chooser() as fc: pg.click('#afImport')
+            fc.value.set_files({'name': 'kommunen.geojson', 'mimeType': 'application/geo+json', 'buffer': many.encode()}); pg.wait_for_timeout(500)
+            check([x for x in pg.evaluate('__fk.state().areas') if x['id'] == aid][0]['border'] == ar['border'] and '201 ytor' in pg.inner_text('#toast'), f'{name}: en fil med för många ytor importeras inte: {pg.inner_text("#toast")}')
+            with pg.expect_file_chooser() as fc: pg.click('#afImport')
+            fc.value.set_files({'name': 'webbkarta.geojson', 'mimeType': 'application/geo+json', 'buffer': pf['tmFile'].replace('EPSG::3006', 'EPSG::3857').encode()}); pg.wait_for_timeout(500)
+            check('EPSG:3857' in pg.inner_text('#toast'), f'{name}: fel koordinatsystem förklaras i appen: {pg.inner_text("#toast")}')
+            pg.evaluate(f'(() => {{ const a = __fk.state().areas.find(x => x.id === "{aid}"); delete a.border; __fk.renderAll(); }})()'); pg.evaluate('__fk.map.closePopup()')
+            pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
         # egna vägar och stigar
         pg.click('#btnLayers'); pg.wait_for_timeout(200); pg.click('#popDrawLine'); pg.wait_for_timeout(300)
         check(pg.is_visible('#lfForm') and pg.is_hidden('#layerPop'), f'{name}: Rita egen väg öppnar formuläret')

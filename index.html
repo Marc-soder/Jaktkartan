@@ -732,8 +732,10 @@ a{color:var(--accent)}
 .leaflet-control-attribution{background:color-mix(in srgb,var(--surface) 80%,transparent)!important;color:var(--muted)}
 .leaflet-control-attribution a{color:var(--muted)}
 .pin-icon{background:none;border:0}
-.pin-icon svg{display:block;filter:drop-shadow(0 2px 2px rgba(0,0,0,.35))}
-.pin-label{display:none;position:absolute;left:50%;top:40px;transform:translateX(-50%);max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 12px/1.2 var(--font-body);color:#16231c;background:rgba(255,255,255,.88);padding:2px 6px;border-radius:6px;box-shadow:0 1px 3px rgba(0,0,0,.3);pointer-events:none}
+.pin-icon svg{display:block;filter:drop-shadow(0 2px 2px rgba(0,0,0,.35));opacity:var(--pin-op,1)}
+.pin-icon .ps-ring,.pin-icon .ps-dot{position:absolute;inset:0;margin:auto}
+.pin-icon .ps-hollow,.pin-icon .ps-ring,.pin-icon .ps-dot{filter:drop-shadow(0 1px 1px rgba(0,0,0,.45))}
+.pin-label{display:none;position:absolute;left:50%;top:100%;transform:translateX(-50%);max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 12px/1.2 var(--font-body);color:#16231c;background:rgba(255,255,255,.88);padding:2px 6px;border-radius:6px;box-shadow:0 1px 3px rgba(0,0,0,.3);pointer-events:none}
 #map.pin-labels .pin-label{display:block}
 .me-icon{background:none;border:0;overflow:visible}
 .me-dot{position:absolute;inset:0;background:#1a73e8;border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 2px rgba(26,115,232,.35)}
@@ -918,7 +920,7 @@ body.loupe-on .compass,body.loupe-on .mode-chip,body.loupe-on .powerchip{visibil
 .pick-row{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;width:100%;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--fg);padding:9px 12px;font:inherit;cursor:pointer}
 .pick-row.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}.pick-row .pwarn-i{color:#b45309}
 .plan-lbl span{position:absolute;left:0;top:0;transform:translate(-50%,-50%);white-space:nowrap;font:600 11px/1.2 var(--font-body);padding:2px 6px;border-radius:6px;pointer-events:none;box-shadow:0 1px 3px rgba(0,0,0,.3)}
-.plan-lbl.who span{top:-50px;background:#16231c;color:#fff}
+.plan-lbl.who span{top:calc(-11px - var(--pin-top, 39px));background:#16231c;color:#fff}
 .plan-lbl.who.me span,.plan-lbl.route.me span{background:var(--accent);color:var(--accent-fg)}
 .plan-lbl.drive span{background:rgba(255,255,255,.9);color:#166534;border:1px solid #166534;font-size:12px}
 .plan-lbl.route span{top:-14px;background:#fff;color:#16231c}
@@ -1013,6 +1015,14 @@ body.loupe-on .compass,body.loupe-on .mode-chip,body.loupe-on .powerchip{visibil
 .pc-rl{position:absolute;left:0;transform:translate(-50%,-50%);font:600 10px/1 var(--font-body);color:#16231c;background:rgba(255,255,255,.85);padding:1px 4px;border-radius:4px;white-space:nowrap}
 .pc-label{position:absolute;left:0;top:22px;transform:translateX(-50%);font:600 12px/1.2 var(--font-body);color:#fff;background:rgba(22,35,28,.82);padding:3px 7px;border-radius:6px;white-space:nowrap}
 .trail-range{padding:4px 8px 8px}
+.pin-looks{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:2px 4px 6px}
+.pin-look{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 2px;border:1.5px solid var(--line);border-radius:10px;cursor:pointer;font-size:12px;text-align:center;line-height:1.2}
+.pin-look input{position:absolute;opacity:0;pointer-events:none}
+.pin-look.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent);font-weight:600}
+.pin-look:focus-within{outline:2px solid var(--accent);outline-offset:1px}
+.pl-prev{height:34px;display:flex;align-items:center;justify-content:center;border-radius:6px;width:100%;background:linear-gradient(135deg,#9fbf8f,#d9cfa4 55%,#8fb3c9)}
+.pl-prev svg{filter:drop-shadow(0 1px 1px rgba(0,0,0,.35))}
+.pin-look-foot{display:flex;justify-content:flex-end;padding:0 8px 6px}
 .trail-range label{display:flex;justify-content:space-between;gap:8px;font-size:14px}
 .trail-range input{width:100%;accent-color:var(--accent);margin:8px 0 2px}
 .trail-range small{display:block;color:var(--muted);font-size:12px;line-height:1.35}
@@ -1319,6 +1329,12 @@ input[type=color].color-opt::-webkit-color-swatch{border:0;border-radius:50%}
   <label class="base-opt"><input type="checkbox" id="popMeRings"><span><strong>Avståndsringar runt mig</strong><small>Upp till 500 m, tätare när du zoomar in</small></span></label>
   <label class="base-opt"><input type="checkbox" id="popLabels"><span><strong>Namn på nålar</strong><small>Visas när du zoomat in</small></span></label>
   <label class="base-opt"><input type="checkbox" id="popSvamp"><span><strong>Svampkarta</strong><small>Dina svampställen och andras fynd</small></span></label>
+  <div class="pop-sep"></div>
+  <h3 class="sec">Nålarnas utseende</h3>
+  <div class="pin-looks" id="pinLooks" role="radiogroup" aria-label="Stil på nålarna"></div>
+  <div class="trail-range"><label for="pinSize"><strong>Storlek</strong><span id="pinSizeTxt"></span></label><input type="range" id="pinSize" min="60" max="160" step="10"></div>
+  <div class="trail-range"><label for="pinOp"><strong>Synlighet</strong><span id="pinOpTxt"></span></label><input type="range" id="pinOp" min="30" max="100" step="10" aria-describedby="pinOpHelp"><small id="pinOpHelp">Lägre värde gör nålarna genomskinliga, så att kartan syns igenom. Ring och Liten prick täcker minst av kartan.</small></div>
+  <div class="pin-look-foot"><button class="btn sm" type="button" id="pinLookReset">Återställ</button></div>
   <div id="heatBox" hidden><div class="pop-sep"></div>
   <h3 class="sec">Värmekarta</h3>
   <label class="base-opt"><input type="checkbox" id="popHeat"><span><strong>Var vilt har setts</strong><small id="heatNote"></small></span></label>
@@ -1496,21 +1512,57 @@ function glyph(type, size){
 function swatch(type, cls){
   return `<span class="swatch ${cls||''}" style="background:${esc(type.color)}">${glyph(type)}</span>`;
 }
-function pinSvg(type){
-  const ink = iconInk(type.color);
-  let inner;
-  if(type.icon === 'text'){
-    inner = `<text x="15" y="18.6" text-anchor="middle" font-family="Barlow,system-ui,sans-serif" font-size="11" font-weight="700" fill="${ink}">${esc((type.text||'?').slice(0,2))}</text>`;
-  } else {
-    const ic = ICONS[type.icon] || ICONS.dot;
-    inner = `<g transform="translate(7 6.5) scale(.6667)" fill="none" stroke="${ink}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="color:${ink}">${ic.svg}</g>`;
+/* ---------- Nålarnas utseende ----------
+   Kartlager → Nålarnas utseende: stil, storlek och synlighet. Sparas bara i den här enheten (state.settings.pinLook).
+   fill = fylld nål (som från början), hollow = bara kanten på nålen, ring = ihålig ring mitt på platsen, dot = liten prick. */
+const PIN_STYLES = {fill:'Fylld nål', hollow:'Ihålig nål', ring:'Ring', dot:'Liten prick'};
+const PIN_SIZE = [0.6, 1.6], PIN_OP = [0.3, 1];
+const clampN = (v, [lo, hi], d) => { v = +v; return isFinite(v) && v > 0 ? Math.min(hi, Math.max(lo, v)) : d; };
+function pinLook(){
+  const l = (state && state.settings && state.settings.pinLook) || {};
+  return {style:PIN_STYLES[l.style] ? l.style : 'fill', size:clampN(l.size, PIN_SIZE, 1), op:clampN(l.op, PIN_OP, 1)};
+}
+/* Mått i bildpunkter: rutan (w, h), platsen i rutan (ax, ay), hur högt över platsen nålens huvud (head) och överkant (top) ligger. */
+function pinGeom(look){
+  const k = look || pinLook(), s = k.size, r = v => Math.round(v * s * 10) / 10;
+  if(k.style === 'ring' || k.style === 'dot'){
+    // Ringen och pricken ligger mitt på platsen. Tryckytan är minst 26 px, så att även en liten prick går att träffa.
+    const v = r(k.style === 'ring' ? 30 : 16), box = Math.max(26, v);
+    return {w:box, h:box, ax:box / 2, ay:box / 2, vw:v, vh:v, head:0, top:v / 2};
   }
-  return `<svg viewBox="0 0 30 40" width="30" height="40" aria-hidden="true"><path d="M15 39S3 24.6 3 14.5a12 12 0 0 1 24 0C27 24.6 15 39 15 39Z" fill="${esc(type.color)}" stroke="rgba(0,0,0,.38)" stroke-width="1"/>${inner}</svg>`;
+  return {w:r(30), h:r(40), ax:r(15), ay:r(39), vw:r(30), vh:r(40), head:r(24.5), top:r(39)};
+}
+const PIN_PATH = 'M15 39S3 24.6 3 14.5a12 12 0 0 1 24 0C27 24.6 15 39 15 39Z';
+/* Ikonen eller texten inne i nålen. halo = vit kant runt, för ikoner som ligger direkt på kartan. */
+function pinInner(type, ink, box, halo){
+  const [x, y, sc] = box;
+  if(type.icon === 'text'){
+    const fs = 11 * sc / .6667, t = esc((type.text||'?').slice(0,2));
+    return `<text x="${x + 8 * sc / .6667}" y="${y + 12.1 * sc / .6667}" text-anchor="middle" font-family="Barlow,system-ui,sans-serif" font-size="${+fs.toFixed(2)}" font-weight="700" fill="${ink}"${halo ? ' stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round"' : ''}>${t}</text>`;
+  }
+  const ic = ICONS[type.icon] || ICONS.dot, g = (c, w) => `<g transform="translate(${x} ${y}) scale(${sc})" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" style="color:${c}">${ic.svg}</g>`;
+  return halo ? g('#fff', +(3.6 / sc).toFixed(2)) + g(ink, +(1.9 / sc).toFixed(2)) : g(ink, 2.4);
+}
+function pinSvg(type, look){
+  const k = look || pinLook(), g = pinGeom(k), col = esc(type.color), sz = `width="${g.vw}" height="${g.vh}"`;
+  if(k.style === 'dot')
+    return `<svg class="pin-svg ps-dot" viewBox="0 0 16 16" ${sz} aria-hidden="true"><circle cx="8" cy="8" r="5.6" fill="${col}" stroke="#fff" stroke-width="2"/></svg>`;
+  if(k.style === 'ring')
+    return `<svg class="pin-svg ps-ring" viewBox="0 0 30 30" ${sz} aria-hidden="true"><circle cx="15" cy="15" r="11.5" fill="none" stroke="#fff" stroke-width="5.5"/><circle cx="15" cy="15" r="11.5" fill="none" stroke="${col}" stroke-width="3"/>${pinInner(type, col, [9.4, 9.4, .4667], true)}</svg>`;
+  if(k.style === 'hollow')
+    return `<svg class="pin-svg ps-hollow" viewBox="0 0 30 40" ${sz} aria-hidden="true"><path d="${PIN_PATH}" fill="none" stroke="#fff" stroke-width="5"/><path d="${PIN_PATH}" fill="none" stroke="${col}" stroke-width="2.6"/>${pinInner(type, col, [7, 6.5, .6667], true)}</svg>`;
+  return `<svg class="pin-svg ps-fill" viewBox="0 0 30 40" ${sz} aria-hidden="true"><path d="${PIN_PATH}" fill="${col}" stroke="rgba(0,0,0,.38)" stroke-width="1"/>${pinInner(type, iconInk(type.color), [7, 6.5, .6667], false)}</svg>`;
 }
 
 /* ---------- SWEREF 99 TM (Gauss–Krüger, Lantmäteriets formler) ---------- */
-function toSweref99TM(lat, lon){
-  const a = 6378137, f = 1/298.257222101, k0 = 0.9996, lon0 = 15*DEG, FN = 0, FE = 500000;
+/* SWEREF 99: TM (EPSG:3006) och de tolv lokala zonerna (EPSG:3007–3018) som Lantmäteriet också levererar i.
+   [medelmeridian, skalfaktor, false easting] */
+const SWEREF_ZONES = {3006:[15, .9996, 500000], 3007:[12, 1, 150000], 3008:[13.5, 1, 150000], 3009:[15, 1, 150000], 3010:[16.5, 1, 150000],
+  3011:[18, 1, 150000], 3012:[14.25, 1, 150000], 3013:[15.75, 1, 150000], 3014:[17.25, 1, 150000], 3015:[18.75, 1, 150000],
+  3016:[20.25, 1, 150000], 3017:[21.75, 1, 150000], 3018:[23.25, 1, 150000]};
+function toSweref99TM(lat, lon, epsg){
+  const z = SWEREF_ZONES[epsg] || SWEREF_ZONES[3006];
+  const a = 6378137, f = 1/298.257222101, k0 = z[1], lon0 = z[0]*DEG, FN = 0, FE = z[2];
   const e2 = f*(2-f), n = f/(2-f);
   const aRoof = a/(1+n)*(1 + n*n/4 + Math.pow(n,4)/64);
   const A = e2, B = (5*e2*e2 - Math.pow(e2,3))/6, C = (104*Math.pow(e2,3) - 45*Math.pow(e2,4))/120, D = (1237*Math.pow(e2,4))/1260;
@@ -1526,6 +1578,28 @@ function toSweref99TM(lat, lon){
   const N = k0*aRoof*(xi + b1*Math.sin(2*xi)*Math.cosh(2*eta) + b2*Math.sin(4*xi)*Math.cosh(4*eta) + b3*Math.sin(6*xi)*Math.cosh(6*eta) + b4*Math.sin(8*xi)*Math.cosh(8*eta)) + FN;
   const E = k0*aRoof*(eta + b1*Math.cos(2*xi)*Math.sinh(2*eta) + b2*Math.cos(4*xi)*Math.sinh(4*eta) + b3*Math.cos(6*xi)*Math.sinh(6*eta) + b4*Math.cos(8*xi)*Math.sinh(8*eta)) + FE;
   return {N, E};
+}
+/* Omvänt: SWEREF 99 (N, E i meter) till WGS 84. Lantmäteriets formler för Gauss–Krügers projektion, från plana koordinater till latitud och longitud. */
+function fromSweref99(N, E, epsg){
+  const z = SWEREF_ZONES[epsg] || SWEREF_ZONES[3006];
+  const a = 6378137, f = 1/298.257222101, k0 = z[1], lon0 = z[0]*DEG, FN = 0, FE = z[2];
+  const e2 = f*(2-f), n = f/(2-f);
+  const aRoof = a/(1+n)*(1 + n*n/4 + Math.pow(n,4)/64);
+  const d1 = n/2 - 2*n*n/3 + 37*Math.pow(n,3)/96 - Math.pow(n,4)/360;
+  const d2 = n*n/48 + Math.pow(n,3)/15 - 437*Math.pow(n,4)/1440;
+  const d3 = 17*Math.pow(n,3)/480 - 37*Math.pow(n,4)/840;
+  const d4 = 4397*Math.pow(n,4)/161280;
+  const As = e2 + e2*e2 + Math.pow(e2,3) + Math.pow(e2,4);
+  const Bs = -(7*e2*e2 + 17*Math.pow(e2,3) + 30*Math.pow(e2,4))/6;
+  const Cs = (224*Math.pow(e2,3) + 889*Math.pow(e2,4))/120;
+  const Ds = -(4279*Math.pow(e2,4))/1260;
+  const xi = (N - FN)/(k0*aRoof), eta = (E - FE)/(k0*aRoof);
+  const xi1 = xi - d1*Math.sin(2*xi)*Math.cosh(2*eta) - d2*Math.sin(4*xi)*Math.cosh(4*eta) - d3*Math.sin(6*xi)*Math.cosh(6*eta) - d4*Math.sin(8*xi)*Math.cosh(8*eta);
+  const eta1 = eta - d1*Math.cos(2*xi)*Math.sinh(2*eta) - d2*Math.cos(4*xi)*Math.sinh(4*eta) - d3*Math.cos(6*xi)*Math.sinh(6*eta) - d4*Math.cos(8*xi)*Math.sinh(8*eta);
+  const phiStar = Math.asin(Math.sin(xi1)/Math.cosh(eta1)), dl = Math.atan(Math.sinh(eta1)/Math.cos(xi1));
+  const s = Math.sin(phiStar);
+  const phi = phiStar + s*Math.cos(phiStar)*(As + Bs*s*s + Cs*Math.pow(s,4) + Ds*Math.pow(s,6));
+  return {lat:phi/DEG, lng:(lon0 + dl)/DEG};
 }
 const fmtLatLng = (lat,lng) => `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
 function fmtSweref(lat,lng){ const s = toSweref99TM(lat,lng); return `N ${fmtInt(s.N)}  E ${fmtInt(s.E)}`; }
@@ -1687,17 +1761,17 @@ let meMarker = null, meCircle = null, myPos = null;
    varje gång något annat ändras i molnet (en observation, ett meddelande, ett svar). */
 const pinMarkers = new Map();   // id -> {m, sig}
 function renderMarkers(){
-  syncPinLabels();
-  const seen = new Set();
+  syncPinLabels(); pinLookCss();
+  const seen = new Set(), look = pinLook(), g = pinGeom(look), lk = look.style + look.size;
   for(const p of state.pins){
     if(!pinVisible(p)) continue;
     const t = typeById(p.typeId);
-    const sig = [p.lat, p.lng, p.name, t.id, t.name, t.color, t.icon, t.text].join('\u0001'), cur = pinMarkers.get(p.id);
+    const sig = [p.lat, p.lng, p.name, t.id, t.name, t.color, t.icon, t.text, lk].join('\u0001'), cur = pinMarkers.get(p.id);
     seen.add(p.id);
     if(cur && cur.sig === sig) continue;
     if(cur) pinLayer.removeLayer(cur.m);
     const m = L.marker([p.lat,p.lng], {
-      icon: L.divIcon({className:'pin-icon', html:pinSvg(t) + (p.name ? `<span class="pin-label">${esc(p.name)}</span>` : ''), iconSize:[30,40], iconAnchor:[15,39], popupAnchor:[0,-34]}),
+      icon: L.divIcon({className:'pin-icon pin-' + look.style, html:pinSvg(t, look) + (p.name ? `<span class="pin-label">${esc(p.name)}</span>` : ''), iconSize:[g.w, g.h], iconAnchor:[g.ax, g.ay], popupAnchor:[0, -Math.max(6, g.top - 5)]}),
       title: p.name || t.name, riseOnHover:true
     });
     m.pinId = p.id;
@@ -1713,6 +1787,27 @@ const PIN_LABEL_ZOOM = 14;
 const pinLabelsOn = () => state.settings.pinLabels !== false;
 function syncPinLabels(){ map.getContainer().classList.toggle('pin-labels', pinLabelsOn() && map.getZoom() >= PIN_LABEL_ZOOM); }
 map.on('zoomend', syncPinLabels);
+/* Synligheten och nålens höjd som CSS-variabler på kartan: genomskinligheten behöver ingen omritning,
+   och namnen på skyttarna i jaktplanen läggs ovanför nålen oavsett storlek och stil. */
+function pinLookCss(){
+  const k = pinLook(), el = map.getContainer();
+  el.style.setProperty('--pin-op', String(k.op)); el.style.setProperty('--pin-top', pinGeom(k).top + 'px');
+}
+function setPinLook(ch){
+  const k = Object.assign(pinLook(), ch || {});
+  if(k.style === 'fill' && k.size === 1 && k.op === 1) delete state.settings.pinLook; else state.settings.pinLook = k;
+  save(); renderMarkers();
+  if(typeof planMap !== 'undefined' && planMap.on) planMapRender();
+  renderPinLook();
+}
+function renderPinLook(){
+  const box = $('#pinLooks'); if(!box) return;
+  const k = pinLook(), t = typeById('t-pass') || state.types[0] || {color:'#15803d', icon:'dot'};
+  box.innerHTML = Object.entries(PIN_STYLES).map(([id, name]) => `<label class="pin-look${k.style === id ? ' on' : ''}"><input type="radio" name="pinStyle" value="${id}"${k.style === id ? ' checked' : ''}><span class="pl-prev">${pinSvg(t, {style:id, size:.8})}</span><span>${name}</span></label>`).join('');
+  $('#pinSize').value = Math.round(k.size * 100); $('#pinSizeTxt').textContent = Math.round(k.size * 100) + ' %';
+  $('#pinOp').value = Math.round(k.op * 100); $('#pinOpTxt').textContent = Math.round(k.op * 100) + ' %';
+  $('#pinLookReset').disabled = !state.settings.pinLook;
+}
 function findMarker(id){ const c = pinMarkers.get(id); return c ? c.m : null; }
 
 function pinPopup(id){
@@ -2149,6 +2244,7 @@ function renderLayerPop(){
   $('#popMeRings').checked = meRingsOn();
   $('#popCompass').checked = compassOn();
   $('#popPower').checked = powerAllowed();
+  renderPinLook();
   $('#planRow').hidden = !planHunts().length; $('#popPlan').checked = planOn();
   renderTrailControls(); renderShotList(); renderWindNote(); heatSync();
 }
@@ -2365,6 +2461,7 @@ function renderAreaView(force){
   h += `<div class="ar-sec"><div class="lbl">Gräns</div>${rings.length ? rings.map((r, k) => `<div class="frow"><span class="fname">${rings.length > 1 ? `Del ${k + 1}` : 'Gränsen'}<br><span class="small muted">${r.length} punkter · ${fmtHa(areaHa(r))}</span></span>${edit ? `<button class="btn sm" type="button" data-ring-edit="${k}">Ändra</button><button class="iconbtn" type="button" data-ring-del="${k}" aria-label="Ta bort ${rings.length > 1 ? 'del ' + (k + 1) : 'gränsen'}">${ICON_TRASH}</button>` : ''}</div>`).join('') : '<div class="small muted">Ingen gräns ritad.</div>'}
     ${rings.length > 1 ? `<div class="small" style="margin-top:4px">Totalt ${fmtHa(ringsHa(rings))} i ${rings.length} delar.</div>` : ''}
     ${edit ? `<div class="btnrow" style="margin-top:6px"><button class="btn sm" type="button" id="afDraw">${rings.length ? 'Rita en till del' : 'Rita gräns'}</button><button class="btn sm" type="button" id="afImport">Importera från fil</button><button class="btn sm" type="button" id="afShot">Från skärmdump</button></div>
+    <p class="note" style="margin:6px 0 0">Importera tar emot GeoJSON, KML och GPX. Fastighetsgränser från Lantmäteriet går att exportera som GeoJSON i SWEREF 99 TM eller WGS 84, och varje fastighet eller skifte i filen blir en egen del.</p>
     ${rings.length ? '<p class="note" style="margin:6px 0 0">Består marken av flera skiften? Rita en del för varje. Alla delar hör till samma område och delas med samma jaktlag.</p>' : ''}` : ''}</div>`;
   // Vägar, stigar och bäckar
   h += `<div class="ar-sec"><div class="lbl">Vägar, stigar och bäckar</div>${areaLines(a).length ? areaLines(a).map(([lid, l]) => `<div class="frow"><span class="fname">${esc(l.n || LINE_KIND[l.k])}<br><span class="small muted">${LINE_KIND[l.k]} · ${fmtDist(lineLen(parseBorder(l.p)))}</span></span>${edit ? `<button class="btn sm" type="button" data-line-edit="${esc(lid)}">Ändra</button>` : ''}</div>`).join('') : '<div class="small muted">Inga egna vägar, stigar eller bäckar.</div>'}
@@ -2581,7 +2678,13 @@ $('#layerPop').addEventListener('change', e => {
   else if(e.target.id === 'popSvamp') setSvampMode(e.target.checked);
   else if(e.target.id === 'popLabels'){ state.settings.pinLabels = e.target.checked; save(); syncPinLabels(); }
   else if(e.target.id === 'popRoads'){ state.settings.roads = e.target.checked; save(); roadsUpdate(); }
+  else if(e.target.name === 'pinStyle') setPinLook({style:e.target.value});
 });
+$('#layerPop').addEventListener('input', e => {
+  if(e.target.id === 'pinSize') setPinLook({size:+e.target.value / 100});
+  else if(e.target.id === 'pinOp') setPinLook({op:+e.target.value / 100});
+});
+$('#pinLookReset').addEventListener('click', () => { delete state.settings.pinLook; save(); renderMarkers(); if(planMap.on) planMapRender(); renderPinLook(); toast('Nålarna ser ut som från början igen.'); });
 $('#modeChip').addEventListener('click', () => setSvampMode(false));
 $('#followChip').addEventListener('click', () => followStop());
 $('#btnBell').addEventListener('click', () => msgBellOpen());
@@ -4875,39 +4978,114 @@ $('#drawOk').addEventListener('click', () => {
   save(); renderAll();
   toast(rings.length > 1 ? `Gränsen för ${a.name} är sparad. ${rings.length} delar, totalt ${fmtHa(ringsHa(rings))}.` : `Gränsen för ${a.name} är sparad, ${fmtHa(areaHa(pts))}.`);
 });
-function parseRing(text){
-  const ring = c => c.map(x => [+x[1], +x[0]]);
+/* ---------- Importera gränser från fil ----------
+   GeoJSON, KML och GPX. Alla ytor i filen blir egna gränsdelar, t.ex. alla fastigheter i en jaktmark exporterade
+   från Lantmäteriets fastighetsindelning. GeoJSON får vara i SWEREF 99 TM eller en lokal SWEREF 99-zon, och räknas om.
+   Bara geometrin används: egenskaper som fastighetsbeteckningar sparas inte. */
+const BORDER_MAX_PARTS = 200, BORDER_MAX_PTS = 2000;
+const inSweden = ([lat, lng]) => lat > 54.5 && lat < 69.5 && lng > 10 && lng < 24.5;
+/* Förenklar en ring: punkter som ligger närmare än tol meter från linjen mellan grannarna tas bort (Douglas–Peucker). */
+function simplifyRing(pts, tol){
+  if(pts.length <= 4) return pts;
+  const q = pts.map(p => { const s = toSweref99TM(p[0], p[1]); return [s.E, s.N]; }), keep = new Uint8Array(pts.length);
+  keep[0] = keep[pts.length - 1] = 1;
+  const far = (i, j) => { let m = -1, d = 0; const [ax, ay] = q[i], [bx, by] = q[j], dx = bx - ax, dy = by - ay, L2 = dx*dx + dy*dy;
+    for(let k = i + 1; k < j; k++){ const [px, py] = q[k]; let t = L2 ? ((px - ax)*dx + (py - ay)*dy) / L2 : 0; t = Math.max(0, Math.min(1, t));
+      const e = Math.hypot(px - ax - t*dx, py - ay - t*dy); if(e > d){ d = e; m = k; } }
+    return [m, d]; };
+  // en sluten ring delas vid punkten längst från startpunkten, så att den inte kollapsar
+  let mid = 1, md = 0; for(let k = 1; k < q.length; k++){ const d = Math.hypot(q[k][0] - q[0][0], q[k][1] - q[0][1]); if(d > md){ md = d; mid = k; } }
+  keep[mid] = 1;
+  const stack = [[0, mid], [mid, pts.length - 1]];
+  while(stack.length){ const [i, j] = stack.pop(); if(j - i < 2) continue; const [m, d] = far(i, j); if(d > tol){ keep[m] = 1; stack.push([i, m], [m, j]); } }
+  return pts.filter((p, i) => keep[i]);
+}
+/* Läser en fil och ger {rings, crs, holes, lines}. rings = [[ [lat,lng], … ], …] i WGS 84. Kastar ett fel med en förklaring. */
+function parseBorderFile(text){
+  let crs = 'WGS 84', holes = 0, lines = false;
+  const raw = [];   // ringar som [x, y]-par i filens ordning
   if(/^\s*[{[]/.test(text)){
-    const o = JSON.parse(text), fs = o.type === 'FeatureCollection' ? o.features : o.type === 'Feature' ? [o] : [{geometry:o}];
-    for(const f of fs){ const g = f && f.geometry; if(!g) continue;
-      if(g.type === 'Polygon') return ring(g.coordinates[0]);
-      if(g.type === 'MultiPolygon') return ring(g.coordinates[0][0]); }
-    for(const f of fs){ const g = f && f.geometry; if(g && g.type === 'LineString') return ring(g.coordinates); }
-    return [];
+    const o = JSON.parse(text), fs = o.type === 'FeatureCollection' ? (o.features || []) : o.type === 'Feature' ? [o] : [{geometry:o}];
+    const nm = String((o.crs && o.crs.properties && (o.crs.properties.name || o.crs.properties.code)) || ''), m = nm.match(/EPSG:*(\d{4,5})/i);
+    const epsg = m ? +m[1] : 0;
+    if(epsg && epsg !== 4326 && !SWEREF_ZONES[epsg]) throw new Error(`Filen har koordinatsystemet EPSG:${epsg}. Exportera den i WGS 84 (EPSG:4326) eller SWEREF 99 TM (EPSG:3006).`);
+    const polys = [], ls = [];
+    const walk = g => { if(!g) return;
+      if(g.type === 'Polygon' && Array.isArray(g.coordinates)){ polys.push(g.coordinates[0]); holes += Math.max(0, g.coordinates.length - 1); }
+      else if(g.type === 'MultiPolygon' && Array.isArray(g.coordinates)) g.coordinates.forEach(c => { polys.push(c[0]); holes += Math.max(0, c.length - 1); });
+      else if(g.type === 'LineString') ls.push(g.coordinates);
+      else if(g.type === 'MultiLineString' && Array.isArray(g.coordinates)) g.coordinates.forEach(c => ls.push(c));
+      else if(g.type === 'GeometryCollection' && Array.isArray(g.geometries)) g.geometries.forEach(walk); };
+    fs.forEach(f => walk(f && f.geometry));
+    if(!polys.length){ ls.forEach(c => raw.push(c)); lines = raw.length > 0; } else polys.forEach(c => raw.push(c));
+    // Koordinaterna: [lng, lat] i WGS 84, eller [E, N] i meter i SWEREF 99 (vissa program skriver [N, E])
+    const all = raw.flat().filter(c => Array.isArray(c) && c.length >= 2 && isFinite(+c[0]) && isFinite(+c[1]));
+    if(!all.length) return {rings:[], crs, holes, lines};
+    const metric = epsg && epsg !== 4326 ? epsg : all.every(c => Math.abs(c[0]) <= 180 && Math.abs(c[1]) <= 90) ? 0 : 3006;
+    let toLL;
+    if(metric){
+      const nFirst = all.every(c => +c[0] > 5.9e6 && +c[0] < 7.8e6) && !all.every(c => +c[1] > 5.9e6 && +c[1] < 7.8e6);
+      if(!all.every(c => { const N = +c[nFirst ? 0 : 1], E = +c[nFirst ? 1 : 0]; return N > 5.9e6 && N < 7.8e6 && E > -2e5 && E < 1.2e6; }))
+        throw new Error('Koordinaterna i filen ser inte ut som WGS 84 eller SWEREF 99. Exportera den i WGS 84 (EPSG:4326) eller SWEREF 99 TM (EPSG:3006).');
+      toLL = c => { const N = +c[nFirst ? 0 : 1], E = +c[nFirst ? 1 : 0], p = fromSweref99(N, E, metric); return [p.lat, p.lng]; };
+      crs = metric === 3006 ? 'SWEREF 99 TM' : `SWEREF 99 (EPSG:${metric})`;
+    } else {
+      // [lat, lng] i stället för [lng, lat]: svenska koordinater åt fel håll hamnar annars i Afrika
+      const swap = all.every(c => inSweden([+c[0], +c[1]])) && !all.every(c => inSweden([+c[1], +c[0]]));
+      toLL = c => swap ? [+c[0], +c[1]] : [+c[1], +c[0]];
+    }
+    const rings = raw.map(r => (r || []).filter(c => Array.isArray(c) && c.length >= 2 && isFinite(+c[0]) && isFinite(+c[1])).map(toLL));
+    if(metric && rings.flat().some(p => !inSweden(p)))
+      throw new Error('Filen ser ut att ha en lokal SWEREF 99-zon utan att det står vilken. Exportera den i SWEREF 99 TM (EPSG:3006) eller WGS 84 (EPSG:4326).');
+    return {rings, crs, holes, lines};
   }
   const doc = new DOMParser().parseFromString(text, 'application/xml');
-  if(doc.getElementsByTagName('parsererror').length) throw new Error('Ogiltig fil');
-  const el = name => Array.from(doc.getElementsByTagNameNS('*', name));
+  if(doc.getElementsByTagName('parsererror').length) throw new Error('Filen kunde inte läsas.');
+  const el = (root, name) => Array.from(root.getElementsByTagNameNS('*', name));
   const coords = n => n.textContent.trim().split(/\s+/).map(t => t.split(',')).filter(c => c.length >= 2).map(c => [+c[1], +c[0]]);
-  for(const tag of ['Polygon', 'LineString']){ const n = el(tag)[0]; if(n){ const c = n.getElementsByTagNameNS('*', 'coordinates')[0]; if(c) return coords(c); } }
-  for(const tag of ['trkpt', 'rtept']){ const pts = el(tag); if(pts.length) return pts.map(p => [parseFloat(p.getAttribute('lat')), parseFloat(p.getAttribute('lon'))]); }
-  return [];
+  const rings = [];
+  for(const pg of el(doc, 'Polygon')){
+    const outer = el(pg, 'outerBoundaryIs')[0] || pg, c = el(outer, 'coordinates')[0]; if(c) rings.push(coords(c));
+    holes += el(pg, 'innerBoundaryIs').length;
+  }
+  if(!rings.length){
+    for(const ln of el(doc, 'LineString')){ const c = el(ln, 'coordinates')[0]; if(c) rings.push(coords(c)); }
+    // ett GPX-spår med pauser (flera segment) blir en gränsdel, som när man går runt marken
+    for(const trk of el(doc, 'trk')) rings.push(el(trk, 'trkpt').map(p => [parseFloat(p.getAttribute('lat')), parseFloat(p.getAttribute('lon'))]));
+    for(const rte of el(doc, 'rte')) rings.push(el(rte, 'rtept').map(p => [parseFloat(p.getAttribute('lat')), parseFloat(p.getAttribute('lon'))]));
+    lines = rings.length > 0;
+  }
+  return {rings, crs, holes, lines};
 }
+/* Gör ringarna klara att sparas: giltiga punkter, ingen upprepad slutpunkt, förenklade och högst BORDER_MAX_PTS punkter var. */
+function cleanRings(rings){
+  return rings.map(r => {
+    let pts = r.filter(p => isFinite(p[0]) && isFinite(p[1]) && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180)
+      .filter((p, i, a) => i === 0 || p[0].toFixed(5) !== a[i - 1][0].toFixed(5) || p[1].toFixed(5) !== a[i - 1][1].toFixed(5));
+    if(pts.length > 1 && pts[0][0].toFixed(5) === pts[pts.length - 1][0].toFixed(5) && pts[0][1].toFixed(5) === pts[pts.length - 1][1].toFixed(5)) pts.pop();
+    pts = simplifyRing(pts, 1);
+    if(pts.length > BORDER_MAX_PTS){ const step = Math.ceil(pts.length / BORDER_MAX_PTS); pts = pts.filter((p, i) => i % step === 0); }
+    return pts;
+  }).filter(r => r.length >= 3);
+}
+/* Den första ringen i en fil (används av äldre tester och av den som bara vill ha en yta). */
+function parseRing(text){ const r = cleanRings(parseBorderFile(text).rings); return r[0] || []; }
 let borderTarget = null;
 $('#fileBorder').addEventListener('change', async e => {
   const file = e.target.files && e.target.files[0]; e.target.value = ''; const a = areaById(borderTarget);
   if(!file || !a) return;
-  try {
-    let pts = parseRing(await file.text()).filter(p => isFinite(p[0]) && isFinite(p[1]) && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180);
-    if(pts.length > 1 && pts[0][0] === pts[pts.length - 1][0] && pts[0][1] === pts[pts.length - 1][1]) pts.pop();
-    if(pts.length < 3){ toast('Hittade ingen yta eller linje med minst tre punkter i filen.', 5000); return; }
-    if(pts.length > 2000){ const step = Math.ceil(pts.length / 2000); pts = pts.filter((p, i) => i % step === 0); }
-    const rings = areaRings(a).concat([pts]);
-    setRings(a, rings); a.updated = Date.now(); delete a.example;
-    closeModal(); save(); renderAll();
-    map.fitBounds(L.latLngBounds(pts), {paddingTopLeft:[40,70], paddingBottomRight:[40, bottomPad() + 40], maxZoom:16});
-    toast(rings.length > 1 ? `En ny gränsdel är importerad till ${a.name}, ${fmtHa(areaHa(pts))}.` : `Gränsen för ${a.name} är importerad, ${fmtHa(areaHa(pts))}.`);
-  } catch(err){ toast('Filen kunde inte läsas som en gräns.', 5000); }
+  let res;
+  try { res = parseBorderFile(await file.text()); }
+  catch(err){ toast(err && /Exportera|Koordinat|ser ut/.test(err.message) ? err.message : 'Filen kunde inte läsas som en gräns.', 7000); return; }
+  const parts = cleanRings(res.rings);
+  if(!parts.length){ toast('Hittade ingen yta eller linje med minst tre punkter i filen.', 5000); return; }
+  if(parts.length > BORDER_MAX_PARTS){ toast(`Filen har ${parts.length} ytor. Välj ut jaktmarkens fastigheter först, högst ${BORDER_MAX_PARTS}.`, 7000); return; }
+  const rings = areaRings(a).concat(parts);
+  setRings(a, rings); a.updated = Date.now(); delete a.example;
+  closeModal(); save(); renderAll();
+  map.fitBounds(L.latLngBounds(parts.flat()), {paddingTopLeft:[40,70], paddingBottomRight:[40, bottomPad() + 40], maxZoom:16});
+  const ha = fmtHa(ringsHa(parts)), conv = res.crs !== 'WGS 84' ? ` Omräknad från ${res.crs}.` : '', hole = res.holes ? ` ${res.holes === 1 ? 'Ett hål' : res.holes + ' hål'} i ytorna togs inte med.` : '';
+  toast((parts.length > 1 ? `${parts.length} gränsdelar är importerade till ${a.name}, totalt ${ha}.` : rings.length > 1 ? `En ny gränsdel är importerad till ${a.name}, ${ha}.` : `Gränsen för ${a.name} är importerad, ${ha}.`) + conv + hole, 6000);
 });
 
 /* ---------- Skogsvägar och stigar från OpenStreetMap (Overpass) ---------- */
@@ -6517,11 +6695,12 @@ function planMapRender(){
   if(!planMap.layer) planMap.layer = L.layerGroup().addTo(map);
   planMap.layer.clearLayers();
   let set = 0;
+  const head = pinGeom().head;   // ringen läggs runt nålens huvud, oavsett stil och storlek
   for(const p of c.passes){
     const s = c.sets[p.id] || {}, who = s.who || '', warn = s.uid && passIssues(c.g, p, s.uid, s.who).length && !s.ok;
     if(who) set++;
     // Upptagna pass och torn får en grön ring och namnet ovanför. Lediga ser ut som vanliga nålar, med en osynlig tryckyta.
-    L.marker([p.lat, p.lng], {icon:L.divIcon({className:'pm-icon' + (who ? ' set' : ' free') + (warn ? ' warn' : ''), html:who ? `<span class="pm-ring"></span><span class="pm-lbl">${esc(who)}${warn ? ' ⚠' : ''}</span>` : '<span class="pm-hit"></span>', iconSize:[44, 44], iconAnchor:[22, 47]}), zIndexOffset:3000, keyboard:true, title:`${p.name || 'Pass'}: ${who || 'ledigt'}`})
+    L.marker([p.lat, p.lng], {icon:L.divIcon({className:'pm-icon' + (who ? ' set' : ' free') + (warn ? ' warn' : ''), html:who ? `<span class="pm-ring"></span><span class="pm-lbl">${esc(who)}${warn ? ' ⚠' : ''}</span>` : '<span class="pm-hit"></span>', iconSize:[44, 44], iconAnchor:[22, Math.round(22 + head)]}), zIndexOffset:3000, keyboard:true, title:`${p.name || 'Pass'}: ${who || 'ledigt'}`})
       .on('click', () => planMapPick(p.id)).addTo(planMap.layer);
   }
   if(!bar) return;
@@ -7717,7 +7896,7 @@ document.addEventListener('focusout', () => setTimeout(unscroll, 50));
 window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { setSheet(sheet, true); map.invalidateSize(); }, 120); });
 
 /* Testkrok */
-window.__fk = {areaAt, setLastArea:v => { lastAreaId = v; }, driveFocus, passMatrixHtml, planMap, planMapStart, planMapStop, pocket, pocketOn, pocketOff, posLost, gpsPos, webHide, posMarkers:() => posMarkers, calIcs, icsFold, calGcalUrl, natQ, natUpdAsk, NAT, natTok, natId, natGpsStart, checkedIn, huntInvitesCheck, calInvites, joinByCode, renderPositions, follow, posFocus, pinVisible, renderAreaView, nav, setTab, openTeam, navBack, drawerOpen, docsPdf, docs, openDocs, docsLock, docsRemind, planStands, planFocus, driveList, lottery, passIssues, renderDriveBar, driveBarHide:() => driveBar.hide, swUpd, openCal, calHunts, startHunt, isoWeek, huntState, passNeighbors, pinById, roseSvg, neighborList, sosOthers, renderSos, power, powerUpdate, gpsMode:() => ({watch:cloud.watchId != null, timer:!!cloud.gpsTimer}), checkPass, sunTimes, msgPlain:() => msgPlain, msgPeopleFor:(gid, hid) => msgPeople(cloud.groups[gid], hid), compassState:() => ({heading:compass.heading, rot:compass.rot}), planHunts, maskRuns, maskDirs, openPlan, planLayer:() => planLayer, meRings:() => meRings.radii.slice(), meRingRadii, setMeRings, forgetMe, fmtDist, panLine:() => pan.line, renumberPlan, passRest, openRenumber, undoRenumber, heat, heatPoints, zoomToArea, startCompass, compass, renderObs, wind, pan, measure:() => measure, distM, bearingDeg, crossLatLng, crossPoint, panToCross, setSheet, sheet:() => sheet, renderAll, drawingPts:() => drawing && drawing.pts, shots:() => shots, shotImgToLatLng, loupe, trail, showMe, personColor, areaHa, parseBorder, parseRing, startDrawing, openAreaForm, roads, cloud, VILT, viltLawful, viltRows, parseCfg, state:() => state, toSweref99TM, parseKML, parseGPX, parseCSV, parseGeoJSON, map, gbif, setSvampMode, loadGbifInView, fitAll, startPlacing, openPinForm};
+window.__fk = {fromSweref99, parseBorderFile, simplifyRing, pinLook, pinGeom, setPinLook, pinSvg, areaAt, setLastArea:v => { lastAreaId = v; }, driveFocus, passMatrixHtml, planMap, planMapStart, planMapStop, pocket, pocketOn, pocketOff, posLost, gpsPos, webHide, posMarkers:() => posMarkers, calIcs, icsFold, calGcalUrl, natQ, natUpdAsk, NAT, natTok, natId, natGpsStart, checkedIn, huntInvitesCheck, calInvites, joinByCode, renderPositions, follow, posFocus, pinVisible, renderAreaView, nav, setTab, openTeam, navBack, drawerOpen, docsPdf, docs, openDocs, docsLock, docsRemind, planStands, planFocus, driveList, lottery, passIssues, renderDriveBar, driveBarHide:() => driveBar.hide, swUpd, openCal, calHunts, startHunt, isoWeek, huntState, passNeighbors, pinById, roseSvg, neighborList, sosOthers, renderSos, power, powerUpdate, gpsMode:() => ({watch:cloud.watchId != null, timer:!!cloud.gpsTimer}), checkPass, sunTimes, msgPlain:() => msgPlain, msgPeopleFor:(gid, hid) => msgPeople(cloud.groups[gid], hid), compassState:() => ({heading:compass.heading, rot:compass.rot}), planHunts, maskRuns, maskDirs, openPlan, planLayer:() => planLayer, meRings:() => meRings.radii.slice(), meRingRadii, setMeRings, forgetMe, fmtDist, panLine:() => pan.line, renumberPlan, passRest, openRenumber, undoRenumber, heat, heatPoints, zoomToArea, startCompass, compass, renderObs, wind, pan, measure:() => measure, distM, bearingDeg, crossLatLng, crossPoint, panToCross, setSheet, sheet:() => sheet, renderAll, drawingPts:() => drawing && drawing.pts, shots:() => shots, shotImgToLatLng, loupe, trail, showMe, personColor, areaHa, parseBorder, parseRing, startDrawing, openAreaForm, roads, cloud, VILT, viltLawful, viltRows, parseCfg, state:() => state, toSweref99TM, parseKML, parseGPX, parseCSV, parseGeoJSON, map, gbif, setSvampMode, loadGbifInView, fitAll, startPlacing, openPinForm};
 })();
 </script>
 </body>
