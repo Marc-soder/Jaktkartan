@@ -403,6 +403,14 @@ async function inviteRevokeAll(){
     await pick(pA, '[data-pm="u:anon-carl"]');
     await B.click(icon(pB)); await W(B, 200); await B.fill('#pmName', 'Kalle utan app'); await B.click('#pmForm button'); await W(B, 500);
     check(st(pA).uid === 'anon-carl' && st(pB).who === 'Kalle utan app' && !st(pB).uid, 'Carl och ett eget namn placeras från kartan');
+    // Den gröna ringen ligger runt nålens huvud, även när nålarna har en annan stil eller storlek (Kartlager → Nålarnas utseende)
+    const pmOff = k => B.evaluate(([k, sel]) => { let m = null; __fk.map.eachLayer(l => { if(l.pinId === k) m = l; });
+      const c = __fk.map.getContainer().getBoundingClientRect(), pt = __fk.map.latLngToContainerPoint(m.getLatLng()), r = document.querySelector(sel).getBoundingClientRect();
+      return [r.left + r.width / 2 - c.left - pt.x, r.top + r.height / 2 - c.top - pt.y]; }, [k, icon(k)]);
+    const near = (o, y) => Math.abs(o[0]) <= 1 && Math.abs(o[1] - y) <= 1;
+    const o1 = await pmOff(pA); await B.evaluate(() => __fk.setPinLook({style:'ring', size:1.4})); await W(B, 200);
+    const o2 = await pmOff(pA); await B.evaluate(() => __fk.setPinLook({style:'fill', size:1})); await W(B, 200);
+    check(near(o1, -24.5) && near(o2, 0) && await B.locator('.pm-icon').count() === 2, `ringen runt ett upptaget pass följer nålens stil (fylld ${o1}, ring ${o2})`);
     await B.click('#pmDone'); await W(B, 300);
     check(!(await B.isVisible('#planMapBar')) && await B.locator('.pm-icon').count() === 0 && await B.isVisible('#planBody'), 'Klar går tillbaka till planeringen'); }
   await B.click(`[data-pl="dirs"][data-p="${pA}"]`); await W(B, 200);

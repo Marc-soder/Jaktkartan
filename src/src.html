@@ -71,8 +71,10 @@ a{color:var(--accent)}
 .leaflet-control-attribution{background:color-mix(in srgb,var(--surface) 80%,transparent)!important;color:var(--muted)}
 .leaflet-control-attribution a{color:var(--muted)}
 .pin-icon{background:none;border:0}
-.pin-icon svg{display:block;filter:drop-shadow(0 2px 2px rgba(0,0,0,.35))}
-.pin-label{display:none;position:absolute;left:50%;top:40px;transform:translateX(-50%);max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 12px/1.2 var(--font-body);color:#16231c;background:rgba(255,255,255,.88);padding:2px 6px;border-radius:6px;box-shadow:0 1px 3px rgba(0,0,0,.3);pointer-events:none}
+.pin-icon svg{display:block;filter:drop-shadow(0 2px 2px rgba(0,0,0,.35));opacity:var(--pin-op,1)}
+.pin-icon .ps-ring,.pin-icon .ps-dot{position:absolute;inset:0;margin:auto}
+.pin-icon .ps-hollow,.pin-icon .ps-ring,.pin-icon .ps-dot{filter:drop-shadow(0 1px 1px rgba(0,0,0,.45))}
+.pin-label{display:none;position:absolute;left:50%;top:100%;transform:translateX(-50%);max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 12px/1.2 var(--font-body);color:#16231c;background:rgba(255,255,255,.88);padding:2px 6px;border-radius:6px;box-shadow:0 1px 3px rgba(0,0,0,.3);pointer-events:none}
 #map.pin-labels .pin-label{display:block}
 .me-icon{background:none;border:0;overflow:visible}
 .me-dot{position:absolute;inset:0;background:#1a73e8;border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 2px rgba(26,115,232,.35)}
@@ -257,7 +259,7 @@ body.loupe-on .compass,body.loupe-on .mode-chip,body.loupe-on .powerchip{visibil
 .pick-row{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;width:100%;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--fg);padding:9px 12px;font:inherit;cursor:pointer}
 .pick-row.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}.pick-row .pwarn-i{color:#b45309}
 .plan-lbl span{position:absolute;left:0;top:0;transform:translate(-50%,-50%);white-space:nowrap;font:600 11px/1.2 var(--font-body);padding:2px 6px;border-radius:6px;pointer-events:none;box-shadow:0 1px 3px rgba(0,0,0,.3)}
-.plan-lbl.who span{top:-50px;background:#16231c;color:#fff}
+.plan-lbl.who span{top:calc(-11px - var(--pin-top, 39px));background:#16231c;color:#fff}
 .plan-lbl.who.me span,.plan-lbl.route.me span{background:var(--accent);color:var(--accent-fg)}
 .plan-lbl.drive span{background:rgba(255,255,255,.9);color:#166534;border:1px solid #166534;font-size:12px}
 .plan-lbl.route span{top:-14px;background:#fff;color:#16231c}
@@ -352,6 +354,14 @@ body.loupe-on .compass,body.loupe-on .mode-chip,body.loupe-on .powerchip{visibil
 .pc-rl{position:absolute;left:0;transform:translate(-50%,-50%);font:600 10px/1 var(--font-body);color:#16231c;background:rgba(255,255,255,.85);padding:1px 4px;border-radius:4px;white-space:nowrap}
 .pc-label{position:absolute;left:0;top:22px;transform:translateX(-50%);font:600 12px/1.2 var(--font-body);color:#fff;background:rgba(22,35,28,.82);padding:3px 7px;border-radius:6px;white-space:nowrap}
 .trail-range{padding:4px 8px 8px}
+.pin-looks{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:2px 4px 6px}
+.pin-look{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 2px;border:1.5px solid var(--line);border-radius:10px;cursor:pointer;font-size:12px;text-align:center;line-height:1.2}
+.pin-look input{position:absolute;opacity:0;pointer-events:none}
+.pin-look.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent);font-weight:600}
+.pin-look:focus-within{outline:2px solid var(--accent);outline-offset:1px}
+.pl-prev{height:34px;display:flex;align-items:center;justify-content:center;border-radius:6px;width:100%;background:linear-gradient(135deg,#9fbf8f,#d9cfa4 55%,#8fb3c9)}
+.pl-prev svg{filter:drop-shadow(0 1px 1px rgba(0,0,0,.35))}
+.pin-look-foot{display:flex;justify-content:flex-end;padding:0 8px 6px}
 .trail-range label{display:flex;justify-content:space-between;gap:8px;font-size:14px}
 .trail-range input{width:100%;accent-color:var(--accent);margin:8px 0 2px}
 .trail-range small{display:block;color:var(--muted);font-size:12px;line-height:1.35}
@@ -658,6 +668,12 @@ input[type=color].color-opt::-webkit-color-swatch{border:0;border-radius:50%}
   <label class="base-opt"><input type="checkbox" id="popMeRings"><span><strong>Avståndsringar runt mig</strong><small>Upp till 500 m, tätare när du zoomar in</small></span></label>
   <label class="base-opt"><input type="checkbox" id="popLabels"><span><strong>Namn på nålar</strong><small>Visas när du zoomat in</small></span></label>
   <label class="base-opt"><input type="checkbox" id="popSvamp"><span><strong>Svampkarta</strong><small>Dina svampställen och andras fynd</small></span></label>
+  <div class="pop-sep"></div>
+  <h3 class="sec">Nålarnas utseende</h3>
+  <div class="pin-looks" id="pinLooks" role="radiogroup" aria-label="Stil på nålarna"></div>
+  <div class="trail-range"><label for="pinSize"><strong>Storlek</strong><span id="pinSizeTxt"></span></label><input type="range" id="pinSize" min="60" max="160" step="10"></div>
+  <div class="trail-range"><label for="pinOp"><strong>Synlighet</strong><span id="pinOpTxt"></span></label><input type="range" id="pinOp" min="30" max="100" step="10" aria-describedby="pinOpHelp"><small id="pinOpHelp">Lägre värde gör nålarna genomskinliga, så att kartan syns igenom. Ring och Liten prick täcker minst av kartan.</small></div>
+  <div class="pin-look-foot"><button class="btn sm" type="button" id="pinLookReset">Återställ</button></div>
   <div id="heatBox" hidden><div class="pop-sep"></div>
   <h3 class="sec">Värmekarta</h3>
   <label class="base-opt"><input type="checkbox" id="popHeat"><span><strong>Var vilt har setts</strong><small id="heatNote"></small></span></label>
@@ -830,16 +846,46 @@ function glyph(type, size){
 function swatch(type, cls){
   return `<span class="swatch ${cls||''}" style="background:${esc(type.color)}">${glyph(type)}</span>`;
 }
-function pinSvg(type){
-  const ink = iconInk(type.color);
-  let inner;
-  if(type.icon === 'text'){
-    inner = `<text x="15" y="18.6" text-anchor="middle" font-family="Barlow,system-ui,sans-serif" font-size="11" font-weight="700" fill="${ink}">${esc((type.text||'?').slice(0,2))}</text>`;
-  } else {
-    const ic = ICONS[type.icon] || ICONS.dot;
-    inner = `<g transform="translate(7 6.5) scale(.6667)" fill="none" stroke="${ink}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="color:${ink}">${ic.svg}</g>`;
+/* ---------- Nålarnas utseende ----------
+   Kartlager → Nålarnas utseende: stil, storlek och synlighet. Sparas bara i den här enheten (state.settings.pinLook).
+   fill = fylld nål (som från början), hollow = bara kanten på nålen, ring = ihålig ring mitt på platsen, dot = liten prick. */
+const PIN_STYLES = {fill:'Fylld nål', hollow:'Ihålig nål', ring:'Ring', dot:'Liten prick'};
+const PIN_SIZE = [0.6, 1.6], PIN_OP = [0.3, 1];
+const clampN = (v, [lo, hi], d) => { v = +v; return isFinite(v) && v > 0 ? Math.min(hi, Math.max(lo, v)) : d; };
+function pinLook(){
+  const l = (state && state.settings && state.settings.pinLook) || {};
+  return {style:PIN_STYLES[l.style] ? l.style : 'fill', size:clampN(l.size, PIN_SIZE, 1), op:clampN(l.op, PIN_OP, 1)};
+}
+/* Mått i bildpunkter: rutan (w, h), platsen i rutan (ax, ay), hur högt över platsen nålens huvud (head) och överkant (top) ligger. */
+function pinGeom(look){
+  const k = look || pinLook(), s = k.size, r = v => Math.round(v * s * 10) / 10;
+  if(k.style === 'ring' || k.style === 'dot'){
+    // Ringen och pricken ligger mitt på platsen. Tryckytan är minst 26 px, så att även en liten prick går att träffa.
+    const v = r(k.style === 'ring' ? 30 : 16), box = Math.max(26, v);
+    return {w:box, h:box, ax:box / 2, ay:box / 2, vw:v, vh:v, head:0, top:v / 2};
   }
-  return `<svg viewBox="0 0 30 40" width="30" height="40" aria-hidden="true"><path d="M15 39S3 24.6 3 14.5a12 12 0 0 1 24 0C27 24.6 15 39 15 39Z" fill="${esc(type.color)}" stroke="rgba(0,0,0,.38)" stroke-width="1"/>${inner}</svg>`;
+  return {w:r(30), h:r(40), ax:r(15), ay:r(39), vw:r(30), vh:r(40), head:r(24.5), top:r(39)};
+}
+const PIN_PATH = 'M15 39S3 24.6 3 14.5a12 12 0 0 1 24 0C27 24.6 15 39 15 39Z';
+/* Ikonen eller texten inne i nålen. halo = vit kant runt, för ikoner som ligger direkt på kartan. */
+function pinInner(type, ink, box, halo){
+  const [x, y, sc] = box;
+  if(type.icon === 'text'){
+    const fs = 11 * sc / .6667, t = esc((type.text||'?').slice(0,2));
+    return `<text x="${x + 8 * sc / .6667}" y="${y + 12.1 * sc / .6667}" text-anchor="middle" font-family="Barlow,system-ui,sans-serif" font-size="${+fs.toFixed(2)}" font-weight="700" fill="${ink}"${halo ? ' stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round"' : ''}>${t}</text>`;
+  }
+  const ic = ICONS[type.icon] || ICONS.dot, g = (c, w) => `<g transform="translate(${x} ${y}) scale(${sc})" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" style="color:${c}">${ic.svg}</g>`;
+  return halo ? g('#fff', +(3.6 / sc).toFixed(2)) + g(ink, +(1.9 / sc).toFixed(2)) : g(ink, 2.4);
+}
+function pinSvg(type, look){
+  const k = look || pinLook(), g = pinGeom(k), col = esc(type.color), sz = `width="${g.vw}" height="${g.vh}"`;
+  if(k.style === 'dot')
+    return `<svg class="pin-svg ps-dot" viewBox="0 0 16 16" ${sz} aria-hidden="true"><circle cx="8" cy="8" r="5.6" fill="${col}" stroke="#fff" stroke-width="2"/></svg>`;
+  if(k.style === 'ring')
+    return `<svg class="pin-svg ps-ring" viewBox="0 0 30 30" ${sz} aria-hidden="true"><circle cx="15" cy="15" r="11.5" fill="none" stroke="#fff" stroke-width="5.5"/><circle cx="15" cy="15" r="11.5" fill="none" stroke="${col}" stroke-width="3"/>${pinInner(type, col, [9.4, 9.4, .4667], true)}</svg>`;
+  if(k.style === 'hollow')
+    return `<svg class="pin-svg ps-hollow" viewBox="0 0 30 40" ${sz} aria-hidden="true"><path d="${PIN_PATH}" fill="none" stroke="#fff" stroke-width="5"/><path d="${PIN_PATH}" fill="none" stroke="${col}" stroke-width="2.6"/>${pinInner(type, col, [7, 6.5, .6667], true)}</svg>`;
+  return `<svg class="pin-svg ps-fill" viewBox="0 0 30 40" ${sz} aria-hidden="true"><path d="${PIN_PATH}" fill="${col}" stroke="rgba(0,0,0,.38)" stroke-width="1"/>${pinInner(type, iconInk(type.color), [7, 6.5, .6667], false)}</svg>`;
 }
 
 /* ---------- SWEREF 99 TM (Gauss–Krüger, Lantmäteriets formler) ---------- */
@@ -1021,17 +1067,17 @@ let meMarker = null, meCircle = null, myPos = null;
    varje gång något annat ändras i molnet (en observation, ett meddelande, ett svar). */
 const pinMarkers = new Map();   // id -> {m, sig}
 function renderMarkers(){
-  syncPinLabels();
-  const seen = new Set();
+  syncPinLabels(); pinLookCss();
+  const seen = new Set(), look = pinLook(), g = pinGeom(look), lk = look.style + look.size;
   for(const p of state.pins){
     if(!pinVisible(p)) continue;
     const t = typeById(p.typeId);
-    const sig = [p.lat, p.lng, p.name, t.id, t.name, t.color, t.icon, t.text].join('\u0001'), cur = pinMarkers.get(p.id);
+    const sig = [p.lat, p.lng, p.name, t.id, t.name, t.color, t.icon, t.text, lk].join('\u0001'), cur = pinMarkers.get(p.id);
     seen.add(p.id);
     if(cur && cur.sig === sig) continue;
     if(cur) pinLayer.removeLayer(cur.m);
     const m = L.marker([p.lat,p.lng], {
-      icon: L.divIcon({className:'pin-icon', html:pinSvg(t) + (p.name ? `<span class="pin-label">${esc(p.name)}</span>` : ''), iconSize:[30,40], iconAnchor:[15,39], popupAnchor:[0,-34]}),
+      icon: L.divIcon({className:'pin-icon pin-' + look.style, html:pinSvg(t, look) + (p.name ? `<span class="pin-label">${esc(p.name)}</span>` : ''), iconSize:[g.w, g.h], iconAnchor:[g.ax, g.ay], popupAnchor:[0, -Math.max(6, g.top - 5)]}),
       title: p.name || t.name, riseOnHover:true
     });
     m.pinId = p.id;
@@ -1047,6 +1093,27 @@ const PIN_LABEL_ZOOM = 14;
 const pinLabelsOn = () => state.settings.pinLabels !== false;
 function syncPinLabels(){ map.getContainer().classList.toggle('pin-labels', pinLabelsOn() && map.getZoom() >= PIN_LABEL_ZOOM); }
 map.on('zoomend', syncPinLabels);
+/* Synligheten och nålens höjd som CSS-variabler på kartan: genomskinligheten behöver ingen omritning,
+   och namnen på skyttarna i jaktplanen läggs ovanför nålen oavsett storlek och stil. */
+function pinLookCss(){
+  const k = pinLook(), el = map.getContainer();
+  el.style.setProperty('--pin-op', String(k.op)); el.style.setProperty('--pin-top', pinGeom(k).top + 'px');
+}
+function setPinLook(ch){
+  const k = Object.assign(pinLook(), ch || {});
+  if(k.style === 'fill' && k.size === 1 && k.op === 1) delete state.settings.pinLook; else state.settings.pinLook = k;
+  save(); renderMarkers();
+  if(typeof planMap !== 'undefined' && planMap.on) planMapRender();
+  renderPinLook();
+}
+function renderPinLook(){
+  const box = $('#pinLooks'); if(!box) return;
+  const k = pinLook(), t = typeById('t-pass') || state.types[0] || {color:'#15803d', icon:'dot'};
+  box.innerHTML = Object.entries(PIN_STYLES).map(([id, name]) => `<label class="pin-look${k.style === id ? ' on' : ''}"><input type="radio" name="pinStyle" value="${id}"${k.style === id ? ' checked' : ''}><span class="pl-prev">${pinSvg(t, {style:id, size:.8})}</span><span>${name}</span></label>`).join('');
+  $('#pinSize').value = Math.round(k.size * 100); $('#pinSizeTxt').textContent = Math.round(k.size * 100) + ' %';
+  $('#pinOp').value = Math.round(k.op * 100); $('#pinOpTxt').textContent = Math.round(k.op * 100) + ' %';
+  $('#pinLookReset').disabled = !state.settings.pinLook;
+}
 function findMarker(id){ const c = pinMarkers.get(id); return c ? c.m : null; }
 
 function pinPopup(id){
@@ -1483,6 +1550,7 @@ function renderLayerPop(){
   $('#popMeRings').checked = meRingsOn();
   $('#popCompass').checked = compassOn();
   $('#popPower').checked = powerAllowed();
+  renderPinLook();
   $('#planRow').hidden = !planHunts().length; $('#popPlan').checked = planOn();
   renderTrailControls(); renderShotList(); renderWindNote(); heatSync();
 }
@@ -1915,7 +1983,13 @@ $('#layerPop').addEventListener('change', e => {
   else if(e.target.id === 'popSvamp') setSvampMode(e.target.checked);
   else if(e.target.id === 'popLabels'){ state.settings.pinLabels = e.target.checked; save(); syncPinLabels(); }
   else if(e.target.id === 'popRoads'){ state.settings.roads = e.target.checked; save(); roadsUpdate(); }
+  else if(e.target.name === 'pinStyle') setPinLook({style:e.target.value});
 });
+$('#layerPop').addEventListener('input', e => {
+  if(e.target.id === 'pinSize') setPinLook({size:+e.target.value / 100});
+  else if(e.target.id === 'pinOp') setPinLook({op:+e.target.value / 100});
+});
+$('#pinLookReset').addEventListener('click', () => { delete state.settings.pinLook; save(); renderMarkers(); if(planMap.on) planMapRender(); renderPinLook(); toast('Nålarna ser ut som från början igen.'); });
 $('#modeChip').addEventListener('click', () => setSvampMode(false));
 $('#followChip').addEventListener('click', () => followStop());
 $('#btnBell').addEventListener('click', () => msgBellOpen());
@@ -2148,7 +2222,7 @@ document.addEventListener('focusout', () => setTimeout(unscroll, 50));
 window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { setSheet(sheet, true); map.invalidateSize(); }, 120); });
 
 /* Testkrok */
-window.__fk = {areaAt, setLastArea:v => { lastAreaId = v; }, driveFocus, passMatrixHtml, planMap, planMapStart, planMapStop, pocket, pocketOn, pocketOff, posLost, gpsPos, webHide, posMarkers:() => posMarkers, calIcs, icsFold, calGcalUrl, natQ, natUpdAsk, NAT, natTok, natId, natGpsStart, checkedIn, huntInvitesCheck, calInvites, joinByCode, renderPositions, follow, posFocus, pinVisible, renderAreaView, nav, setTab, openTeam, navBack, drawerOpen, docsPdf, docs, openDocs, docsLock, docsRemind, planStands, planFocus, driveList, lottery, passIssues, renderDriveBar, driveBarHide:() => driveBar.hide, swUpd, openCal, calHunts, startHunt, isoWeek, huntState, passNeighbors, pinById, roseSvg, neighborList, sosOthers, renderSos, power, powerUpdate, gpsMode:() => ({watch:cloud.watchId != null, timer:!!cloud.gpsTimer}), checkPass, sunTimes, msgPlain:() => msgPlain, msgPeopleFor:(gid, hid) => msgPeople(cloud.groups[gid], hid), compassState:() => ({heading:compass.heading, rot:compass.rot}), planHunts, maskRuns, maskDirs, openPlan, planLayer:() => planLayer, meRings:() => meRings.radii.slice(), meRingRadii, setMeRings, forgetMe, fmtDist, panLine:() => pan.line, renumberPlan, passRest, openRenumber, undoRenumber, heat, heatPoints, zoomToArea, startCompass, compass, renderObs, wind, pan, measure:() => measure, distM, bearingDeg, crossLatLng, crossPoint, panToCross, setSheet, sheet:() => sheet, renderAll, drawingPts:() => drawing && drawing.pts, shots:() => shots, shotImgToLatLng, loupe, trail, showMe, personColor, areaHa, parseBorder, parseRing, startDrawing, openAreaForm, roads, cloud, VILT, viltLawful, viltRows, parseCfg, state:() => state, toSweref99TM, parseKML, parseGPX, parseCSV, parseGeoJSON, map, gbif, setSvampMode, loadGbifInView, fitAll, startPlacing, openPinForm};
+window.__fk = {pinLook, pinGeom, setPinLook, pinSvg, areaAt, setLastArea:v => { lastAreaId = v; }, driveFocus, passMatrixHtml, planMap, planMapStart, planMapStop, pocket, pocketOn, pocketOff, posLost, gpsPos, webHide, posMarkers:() => posMarkers, calIcs, icsFold, calGcalUrl, natQ, natUpdAsk, NAT, natTok, natId, natGpsStart, checkedIn, huntInvitesCheck, calInvites, joinByCode, renderPositions, follow, posFocus, pinVisible, renderAreaView, nav, setTab, openTeam, navBack, drawerOpen, docsPdf, docs, openDocs, docsLock, docsRemind, planStands, planFocus, driveList, lottery, passIssues, renderDriveBar, driveBarHide:() => driveBar.hide, swUpd, openCal, calHunts, startHunt, isoWeek, huntState, passNeighbors, pinById, roseSvg, neighborList, sosOthers, renderSos, power, powerUpdate, gpsMode:() => ({watch:cloud.watchId != null, timer:!!cloud.gpsTimer}), checkPass, sunTimes, msgPlain:() => msgPlain, msgPeopleFor:(gid, hid) => msgPeople(cloud.groups[gid], hid), compassState:() => ({heading:compass.heading, rot:compass.rot}), planHunts, maskRuns, maskDirs, openPlan, planLayer:() => planLayer, meRings:() => meRings.radii.slice(), meRingRadii, setMeRings, forgetMe, fmtDist, panLine:() => pan.line, renumberPlan, passRest, openRenumber, undoRenumber, heat, heatPoints, zoomToArea, startCompass, compass, renderObs, wind, pan, measure:() => measure, distM, bearingDeg, crossLatLng, crossPoint, panToCross, setSheet, sheet:() => sheet, renderAll, drawingPts:() => drawing && drawing.pts, shots:() => shots, shotImgToLatLng, loupe, trail, showMe, personColor, areaHa, parseBorder, parseRing, startDrawing, openAreaForm, roads, cloud, VILT, viltLawful, viltRows, parseCfg, state:() => state, toSweref99TM, parseKML, parseGPX, parseCSV, parseGeoJSON, map, gbif, setSvampMode, loadGbifInView, fitAll, startPlacing, openPinForm};
 })();
 </script>
 </body>

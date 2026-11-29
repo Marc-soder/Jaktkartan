@@ -222,6 +222,63 @@ with sync_playwright() as p:
     check(not pg.evaluate('__fk.power.on'), 'mobil: sparläget går att stänga av i inställningarna')
     check(not errs, f'sparläge: inga JS-fel {errs[:2]}')
     ctx.close()
+    # ---- Nålarnas utseende: stil, storlek och synlighet (Kartlager) ----
+    ctx = br.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True); ctx.route('**/*', route)
+    pg = ctx.new_page(); errs = []
+    pg.on('pageerror', lambda e: errs.append(str(e)))
+    pg.goto(APP); pg.wait_for_timeout(1500)
+    pg.evaluate("__fk.setSheet('min', true); __fk.map.setView([58.7183, 14.6100], 14, {animate:false})"); pg.wait_for_timeout(600)
+    # Var nålens svg ligger i förhållande till platsen (bildpunkter på kartan), för den första synliga nålen
+    geo = """(() => { let m = null; __fk.map.eachLayer(l => { if(!m && l.pinId && l.getElement()) m = l; });
+      const el = m.getElement(), svg = el.querySelector('svg'), r = svg.getBoundingClientRect(), b = el.getBoundingClientRect(), c = __fk.map.getContainer().getBoundingClientRect(),
+            pt = __fk.map.latLngToContainerPoint(m.getLatLng());
+      return {cls:svg.getAttribute('class'), w:r.width, h:r.height, cx:r.left + r.width / 2 - c.left - pt.x, top:r.top - c.top - pt.y, bottom:r.bottom - c.top - pt.y,
+              boxW:b.width, op:getComputedStyle(svg).opacity, n:document.querySelectorAll('.pin-icon').length}; })()"""
+    g = pg.evaluate(geo); n0 = g['n']
+    check(g['cls'] == 'pin-svg ps-fill' and g['w'] == 30 and g['h'] == 40 and abs(g['cx']) <= 1 and abs(g['bottom'] - 1) <= 1 and pg.evaluate('__fk.state().settings.pinLook') is None,
+          f'nålar: från början fyllda nålar, 30×40, spetsen på platsen ({g})')
+    pg.click('#btnLayers'); pg.wait_for_timeout(300)
+    check(pg.locator('#pinLooks .pin-look').count() == 4 and pg.locator('#pinLooks input:checked').get_attribute('value') == 'fill' and pg.input_value('#pinSize') == '100' and pg.input_value('#pinOp') == '100' and pg.is_disabled('#pinLookReset'),
+          'nålar: Kartlager har fyra stilar, storlek 100 % och synlighet 100 %')
+    pg.locator('#pinLooks .pin-look', has_text='Ihålig').click(); pg.wait_for_timeout(200)
+    g = pg.evaluate(geo)
+    check(g['cls'] == 'pin-svg ps-hollow' and pg.evaluate("document.querySelector('.pin-icon .ps-hollow path:nth-of-type(2)').getAttribute('fill')") == 'none' and abs(g['bottom'] - 1) <= 1 and g['n'] == n0,
+          'nålar: Ihålig nål ritar bara kanten, med spetsen kvar på platsen')
+    pg.locator('#pinLooks .pin-look', has_text='Ring').click(); pg.wait_for_timeout(200)
+    g = pg.evaluate(geo)
+    check(g['cls'] == 'pin-svg ps-ring' and g['w'] == 30 and abs(g['cx']) <= 1 and abs(g['top'] + 15) <= 1 and abs(g['bottom'] - 15) <= 1 and pg.evaluate('__fk.state().settings.pinLook.style') == 'ring',
+          f'nålar: Ring ligger mitt på platsen ({g})')
+    pg.fill('#pinSize', '150'); pg.wait_for_timeout(200)
+    g = pg.evaluate(geo)
+    check(g['w'] == 45 and abs(g['cx']) <= 1 and abs(g['top'] + 22.5) <= 1 and pg.inner_text('#pinSizeTxt') == '150 %', f'nålar: storlek 150 % ger en ring på 45 px, fortfarande mitt på platsen ({g["w"]})')
+    pg.fill('#pinOp', '50'); pg.wait_for_timeout(200)
+    g = pg.evaluate(geo)
+    check(g['op'] == '0.5' and pg.evaluate("getComputedStyle(document.querySelector('.pin-label')).opacity") == '1' and pg.inner_text('#pinOpTxt') == '50 %',
+          'nålar: synlighet 50 % gör nålarna halvt genomskinliga men inte namnen')
+    pg.locator('#pinLooks .pin-look', has_text='Liten prick').click(); pg.wait_for_timeout(200)
+    g = pg.evaluate(geo)
+    check(g['cls'] == 'pin-svg ps-dot' and g['w'] == 24 and g['boxW'] == 26 and abs(g['cx']) <= 1 and g['op'] == '0.5', f'nålar: liten prick 24 px med en tryckyta på 26 px ({g})')
+    check(pg.evaluate("getComputedStyle(__fk.map.getContainer()).getPropertyValue('--pin-top').trim()") == '12px' and pg.evaluate('__fk.pinGeom().head') == 0,
+          'nålar: skyttarnas namn i jaktplanen läggs ovanför pricken (--pin-top)')
+    pg.evaluate('__fk.map.closePopup()'); pg.click('#btnLayers'); pg.wait_for_timeout(200)
+    pg.locator('.pin-icon').first.click(); pg.wait_for_timeout(300)
+    check(pg.is_visible('.leaflet-popup .pp'), 'nålar: ett tryck på en prick öppnar nålen')
+    pg.reload(); pg.wait_for_timeout(1500)
+    g = pg.evaluate(geo)
+    check(g['cls'] == 'pin-svg ps-dot' and g['w'] == 24 and g['op'] == '0.5' and pg.evaluate('__fk.state().settings.pinLook') == {'style': 'dot', 'size': 1.5, 'op': 0.5},
+          'nålar: utseendet finns kvar efter omladdning')
+    pg.evaluate("__fk.setPinLook({style:'fill', size:1})")
+    check(pg.evaluate('__fk.pinGeom().head') == 24.5 and pg.evaluate("getComputedStyle(__fk.map.getContainer()).getPropertyValue('--pin-top').trim()") == '39px', 'nålar: fylld nål i 100 % har samma mått som förut')
+    pg.click('#btnLayers'); pg.wait_for_timeout(300)
+    pg.click('#pinLookReset'); pg.wait_for_timeout(200)
+    g = pg.evaluate(geo)
+    check(g['cls'] == 'pin-svg ps-fill' and g['w'] == 30 and g['op'] == '1' and pg.evaluate('__fk.state().settings.pinLook') is None and pg.is_disabled('#pinLookReset'),
+          'nålar: Återställ ger fyllda nålar i full storlek och synlighet')
+    check(pg.evaluate("__fk.setPinLook({style:'ring', size:9, op:0}), __fk.pinLook()") == {'style': 'ring', 'size': 1.6, 'op': 1}
+          and pg.evaluate("__fk.state().settings.pinLook = {style:'x', size:'a', op:0.1}, __fk.pinLook()") == {'style': 'fill', 'size': 1, 'op': 0.3},
+          'nålar: ogiltiga värden begränsas till 60–160 % och 30–100 %')
+    check(not errs, f'nålar: inga JS-fel {errs[:2]}')
+    ctx.close()
     br.close()
 print('\n' + ('ALLA OK' if not fails else f'{len(fails)} FEL: ' + '; '.join(fails)))
 sys.exit(1 if fails else 0)
