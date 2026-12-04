@@ -171,6 +171,8 @@ function applyRemote(gid){
         const np = {id:pid, areaId:aid, name:p.name || '', note:p.note || '', typeId:p.typeId, lat:p.lat, lng:p.lng, created:p.created || 0, updated:p.updated || 0, by:p.by || ''};
         if(p.easy === true) np.easy = true;
         if(p.ammo === 'hagel' || p.ammo === 'kula') np.ammo = p.ammo;
+        if(Number.isInteger(p.no) && p.no > 0 && p.no <= 0xffff) np.no = p.no;
+        if(typeof p.ph === 'number' && p.ph > 0) np.ph = p.ph;
         state.pins.push(np);
       }
     }
@@ -184,9 +186,11 @@ function applyRemote(gid){
   for(const p of state.pins){ if(!typeById(p.typeId)) state.types.push({id:p.typeId, name:'Okänd typ', color:'#475569', icon:'dot', text:'', svamp:false, visible:true, ghost:true, updated:0}); }
   scheduleRender();
 }
-/* Ett pass kan vara lättillgängligt (easy) och ha hagel eller kula som förstahandsval (ammo). */
+/* Ett pass kan vara lättillgängligt (easy), ha hagel eller kula som förstahandsval (ammo) och förbjudna skjutriktningar
+   (no, en bitmask som i jaktplanen). ph är tiden då nålens bild sparades: bilden ligger i photos/<område>/<nål>. */
 const pinJson = p => Object.assign({name:p.name || '', note:p.note || '', typeId:p.typeId, lat:p.lat, lng:p.lng, created:p.created || 0, updated:p.updated || 0, by:p.by || myUid()},
-  p.easy === true ? {easy:true} : {}, p.ammo === 'hagel' || p.ammo === 'kula' ? {ammo:p.ammo} : {});
+  p.easy === true ? {easy:true} : {}, p.ammo === 'hagel' || p.ammo === 'kula' ? {ammo:p.ammo} : {},
+  Number.isInteger(p.no) && p.no > 0 && p.no <= 0xffff ? {no:p.no} : {}, typeof p.ph === 'number' && p.ph > 0 ? {ph:p.ph} : {});
 const typeJson = t => ({name:t.name, color:t.color, icon:t.icon || 'dot', text:t.text || '', svamp:!!t.svamp, updated:t.updated || 0});
 /* Jämför det som visas med det som ligger i molnet och skriver skillnaden. Körs vid varje sparning. */
 function cloudSync(){
@@ -200,12 +204,17 @@ function cloudSync(){
       want[a.id] = {};
     }
     for(const p of state.pins){ if(want[p.areaId]){ if(!p.by) p.by = myUid(); want[p.areaId][p.id] = pinJson(p); } }
-    for(const aid of Object.keys(g.areas)){ if(!want[aid]){ up['areas/' + aid] = null; if(g.pins[aid]) up['pins/' + aid] = null; delete g.areas[aid]; delete g.pins[aid]; } }
+    const photoUp = [];
+    for(const aid of Object.keys(g.areas)){ if(!want[aid]){ up['areas/' + aid] = null; if(g.pins[aid]){ up['pins/' + aid] = null; if(Object.values(g.pins[aid]).some(x => x && x.ph)) up['photos/' + aid] = null; } delete g.areas[aid]; delete g.pins[aid]; } }
     const used = new Set();
     for(const [aid, pins] of Object.entries(want)){
       const have = g.pins[aid] || (g.pins[aid] = {});
-      for(const [pid, pj] of Object.entries(pins)){ used.add(pj.typeId); if(!have[pid] || canon(have[pid]) !== canon(pj)){ up['pins/' + aid + '/' + pid] = pj; have[pid] = pj; } }
-      for(const pid of Object.keys(have)){ if(!pins[pid]){ up['pins/' + aid + '/' + pid] = null; delete have[pid]; } }
+      for(const [pid, pj] of Object.entries(pins)){ used.add(pj.typeId); if(!have[pid] || canon(have[pid]) !== canon(pj)){
+        // Ny eller ändrad bild: laddas upp när nålen sparas. Borttagen bild: tas bort i molnet.
+        const was = have[pid] && have[pid].ph;
+        if(pj.ph && pj.ph !== was) photoUp.push([aid, pid, pj.ph]); else if(was && !pj.ph) up['photos/' + aid + '/' + pid] = null;
+        up['pins/' + aid + '/' + pid] = pj; have[pid] = pj; } }
+      for(const pid of Object.keys(have)){ if(!pins[pid]){ up['pins/' + aid + '/' + pid] = null; if(have[pid] && have[pid].ph) up['photos/' + aid + '/' + pid] = null; delete have[pid]; } }
     }
     for(const tid of used){ const t = typeById(tid); if(!t || t.ghost) continue;
       const cur = g.types[tid];
@@ -213,6 +222,7 @@ function cloudSync(){
     if(Object.keys(up).length){
       fb.db.ref('groups/' + g.id).update(up).catch(() => { toast(`Ändringen kunde inte sparas i ${gname(g)}. Du kanske saknar behörighet.`, 5000); refetch(g); });
     }
+    for(const [aid, pid, ph] of photoUp) photoUpload(g, aid, pid, ph);
   }
 }
 function refetch(g){

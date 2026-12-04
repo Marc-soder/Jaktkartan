@@ -52,7 +52,8 @@ function planPeople(g, hid){
    (routes/<väg>.drive). Jaktledaren startar och bryter såtarna: cur = {did, on, t}, och en bruten såt får done = tiden.
    När en såt bryts skickas "Såten är bruten, patron ur." i chatten. Sedan kan jaktledaren kalla till återsamling vid en av
    planens samlingsplatser (meets): call = {mid, name, lat, lng, t}, och alla får en hänvisning att navigera dit.
-   Förbjudna skjutriktningar hör till passet och gäller i alla såtar (stands/<pass>.no).
+   Förbjudna skjutriktningar sparas på passet (nålens no) och gäller i alla jakter. En jakt kan ändra dem för just den
+   jakten (stands/<pass>.no, även 0 = inga), och det gäller då i alla såtar. Passet ändras inte.
    Utan såtar (eller om ingen såt har egna pass) gäller tilldelningen i stands för hela jakten, som tidigare. */
 const ordOf = d => typeof d.ord === 'number' ? d.ord : -1;   // såtar från före ordningen kommer först
 const driveList = plan => Object.entries(plan.drives || {}).filter(([, d]) => d && d.ring)
@@ -67,10 +68,11 @@ function planFocus(plan){
   return j < 0 ? null : {did:ds[j][0], d:ds[j][1], on:false, n:j + 1};
 }
 /* Vem som står var just nu: i såten som gäller om jakten har pass per såt, annars för hela jakten.
-   Förbjudna riktningar kommer alltid från stands. {pass: {who, uid, ok, no}} */
+   Jaktens egna förbjudna riktningar kommer alltid från stands (no finns bara om jakten har ändrat dem, se noOf).
+   {pass: {who, uid, ok, no}} */
 function planStands(plan){
   const base = plan.stands || {}, out = {};
-  for(const [pid, s] of Object.entries(base)) if(s && s.no) out[pid] = {no:s.no};
+  for(const [pid, s] of Object.entries(base)) if(s && typeof s.no === 'number') out[pid] = {no:s.no};
   const src = perDrive(plan) ? (((planFocus(plan) || {}).d || {}).pass || {}) : base;
   for(const [pid, s] of Object.entries(src)) if(s && (s.who || s.uid)) out[pid] = Object.assign(out[pid] || {}, {who:s.who, uid:s.uid, ok:s.ok});
   return out;
@@ -135,6 +137,10 @@ function maskRuns(no){
 }
 /* Riktningarna i läsordning: medurs, sektor för sektor (t.ex. NNV, N, NNO). */
 const maskDirs = no => maskRuns(no).flatMap(([i, n]) => Array.from({length:n}, (x, k) => DIR16[(i + k) % 16]));
+/* Passets egna förbjudna riktningar (nålens no), 0 om det inte har några */
+const pinNo = p => p && Number.isInteger(p.no) && p.no > 0 && p.no <= 0xffff ? p.no : 0;
+/* Förbjudna riktningar för ett pass i en jakt: jaktens egna om jakten har ändrat dem (även 0 = inga), annars passets. */
+const noOf = (s, p) => s && typeof s.no === 'number' ? s.no : pinNo(p);
 /* Tårtbit från punkten c, från och till i grader medurs från norr, radie r meter. */
 function sectorPts(c, from, to, r){
   const pts = [[c.lat, c.lng]], n = Math.max(2, Math.ceil((to - from) / 5));
@@ -155,9 +161,9 @@ function findMyNoFire(){
   for(const {g, hid, hunt} of planHunts()){
     if(!huntLive(hunt)) continue;
     for(const [pid, s] of Object.entries(planStands(planOf(g, hid)))){
-      if(!s || s.uid !== myUid() || !s.no) continue;
-      const p = pinById(pid); if(!p) continue;
-      mine = mine ? Object.assign(mine, {mask:mine.mask | s.no}) : {mask:s.no, lat:p.lat, lng:p.lng, name:p.name || 'Pass'};
+      if(!s || s.uid !== myUid()) continue;
+      const p = pinById(pid), no = noOf(s, p); if(!p || !no) continue;
+      mine = mine ? Object.assign(mine, {mask:mine.mask | no}) : {mask:no, lat:p.lat, lng:p.lng, name:p.name || 'Pass'};
     }
   }
   return mine;
@@ -271,9 +277,11 @@ function renderPlan(){
       routeStyle(r.kind, pts).forEach(l => { if(ft) l.options.pane = 'planTop'; l.addTo(planLayer); });
       planLabel(pts[0], 'route ' + r.kind + (r.uid && r.uid === myUid() ? ' me' : ''), k.name + (r.who ? ': ' + r.who : '')).addTo(planLayer);
     }
-    for(const [pid, s] of Object.entries(planStands(plan))){
-      const p = pins.get(pid); if(!p) continue;
-      for(const [i, n] of maskRuns(s.no)){
+    const stands = planStands(plan), ids = new Set(Object.keys(stands));
+    for(const p of planPasses(g, hunt)) if(pinNo(p)) ids.add(p.id);   // passets egna riktningar, även utan tilldelning
+    for(const pid of ids){
+      const p = pins.get(pid), s = stands[pid] || {}; if(!p) continue;
+      for(const [i, n] of maskRuns(noOf(s, p))){
         const from = i * 22.5 - 11.25;
         L.polygon(sectorPts(p, from, from + n * 22.5, PLAN_R), Object.assign({color:'#dc2626', weight:1, opacity:.8, fillColor:'#dc2626', fillOpacity:.28, interactive:false, className:'plan-nofire'}, top)).addTo(planLayer);
       }
@@ -434,7 +442,7 @@ function driveCardHtml(g, hid, plan, ds, f, live, lead){
 }
 function planCardHtml(g, hid, hunt, lead){
   const plan = planOf(g, hid), stands = planStands(plan), passes = planPasses(g, hunt), ds = driveList(plan), f = planFocus(plan), live = huntLive(hunt);
-  const shown = passes.filter(p => stands[p.id] && (stands[p.id].who || stands[p.id].no));
+  const shown = passes.filter(p => (stands[p.id] && stands[p.id].who) || noOf(stands[p.id], p));
   const routes = focusRoutes(plan).map(([, r]) => r);
   if(!lead && !shown.length && !routes.length && !ds.length) return '';
   const me = myUid(), mine = passes.filter(p => stands[p.id] && stands[p.id].uid === me), myRoutes = routes.filter(r => r.uid === me);
@@ -445,12 +453,12 @@ function planCardHtml(g, hid, hunt, lead){
   if(pmx) h += `<details class="pmx-box" open><summary>Passöversikt</summary>${pmx}</details>`;
   if(mine.length){
     const c = checkOf(g, hid), isIn = !!(c && c.in && mine.some(p => p.id === c.pid));
-    h += `<div class="plan-mine">Ditt pass${inDrive}: <b>${mine.map(p => esc(p.name || 'Pass')).join(', ')}</b>${maskDirs(stands[mine[0].id].no).length ? `. Skjut inte mot ${maskDirs(stands[mine[0].id].no).join(', ')}.` : ''} <button class="linkbtn" type="button" data-j="plan-go" data-g="${esc(g.id)}" data-p="${esc(mine[0].id)}">Visa</button>
+    h += `<div class="plan-mine">Ditt pass${inDrive}: <b>${mine.map(p => esc(p.name || 'Pass')).join(', ')}</b>${maskDirs(noOf(stands[mine[0].id], mine[0])).length ? `. Skjut inte mot ${maskDirs(noOf(stands[mine[0].id], mine[0])).join(', ')}.` : ''} <button class="linkbtn" type="button" data-j="plan-go" data-g="${esc(g.id)}" data-p="${esc(mine[0].id)}">Visa</button>
       ${live ? `<div class="check-row">${isIn ? `<span class="check-ok">✓ Incheckad ${esc(fmtClock(c.t))}</span> <button class="btn sm ghost" type="button" data-j="check-out" data-g="${esc(g.id)}" data-h="${esc(hid)}" data-p="${esc(c.pid)}">Lämnar passet</button>`
         : `<button class="btn sm primary" type="button" data-j="check-in" data-g="${esc(g.id)}" data-h="${esc(hid)}" data-p="${esc(mine[0].id)}">Jag är på passet</button> <span class="small muted">Du checkas in automatiskt inom ${CHECK_IN} m.</span>`}</div>` : ''}</div>`;
   }
   for(const r of myRoutes) h += `<div class="plan-mine">Du går som <b>${ROUTE_KIND[r.kind].name.toLowerCase()}</b>${inDrive}.</div>`;
-  if(shown.length) h += `<div class="small plan-list">${shown.map(p => { const s = stands[p.id], no = maskDirs(s.no);
+  if(shown.length) h += `<div class="small plan-list">${shown.map(p => { const s = stands[p.id] || {}, no = maskDirs(noOf(s, p));
     return `<div><span>${esc(p.name || 'Pass')}</span>: ${s.who ? `<b>${esc(s.who)}</b>` : '<span class="muted">ingen</span>'}${no.length ? ` <span class="muted">· ej mot ${no.join(', ')}</span>` : ''}${live ? checkText(g, hid, p, s) : ''}</div>`; }).join('')}</div>`;
   if(routes.length) h += `<div class="small plan-list">${routes.map(r => `<div>${ROUTE_KIND[r.kind].name}: ${r.who ? `<b>${esc(r.who)}</b>` : '<span class="muted">ingen</span>'} <span class="muted">· ${fmtDist(lineLen(parseBorder(r.pts)))}</span></div>`).join('')}</div>`;
   const set = passes.filter(p => stands[p.id] && stands[p.id].who).length;
@@ -490,16 +498,16 @@ function planBodyRender(force){
   const now = Date.now(), upcoming = !live && hunt.expires > now;
   let h = `<p class="note" style="margin-top:0"><b>${esc(hunt.name)}</b> · ${upcoming ? (hunt.manual ? 'planerad' : 'startar ' + esc(fmtTime(hunt.starts))) : 'pågår'}. Planen syns för alla i jakten, även gästerna, och tas bort när jakten avslutas.</p>`;
   // Pass: egenskaper, förbjudna riktningar, och vem som står var när jakten inte är uppdelad i såtar
-  h += `<h3 class="sec">Pass och jakttorn</h3><p class="note" style="margin-top:0">${ds.length ? 'Vem som står var väljs för varje såt längre ned.' : 'Vem som står var gäller hela jakten. Rita såtar längre ned för att dela upp jakten.'} Lättillgängligt och hagel eller kula sparas på passet och gäller i alla jakter.</p>`;
+  h += `<h3 class="sec">Pass och jakttorn</h3><p class="note" style="margin-top:0">${ds.length ? 'Vem som står var väljs för varje såt längre ned.' : 'Vem som står var gäller hela jakten. Rita såtar längre ned för att dela upp jakten.'} Lättillgängligt, hagel eller kula och skjutriktningarna sparas på passet och gäller i alla jakter. Skjutriktningarna kan ändras för bara den här jakten.</p>`;
   if(!passes.length) h += `<p class="note" style="margin-top:0">Det finns inga pass eller jakttorn i jaktens områden. Lägg ut nålar av typen Pass eller Jakttorn i ett område som delas med laget.</p>`;
   else h += `<div class="btnrow"><button class="btn sm primary" type="button" data-pl="pmap">Placera skyttar på kartan</button></div>`;
   for(const p of passes){
-    const s = (plan.stands || {})[p.id] || {}, no = maskDirs(s.no), ed = canEditPin(p) ? '' : ' disabled';
+    const s = (plan.stands || {})[p.id] || {}, no = maskDirs(noOf(s, p)), own = typeof s.no === 'number' && s.no !== pinNo(p), ed = canEditPin(p) ? '' : ' disabled';
     h += `<div class="plan-pass"><div class="pp-h"><b>${esc(p.name || 'Pass')}</b>
         <label class="pp-easy"><input type="checkbox" data-pl="easy" data-p="${esc(p.id)}"${p.easy ? ' checked' : ''}${ed}> Lättillgängligt</label>
         <select class="input pp-ammo" data-pl="ammo" data-p="${esc(p.id)}" aria-label="Hagel eller kula på ${esc(p.name || 'passet')}"${ed}><option value="">Hagel eller kula</option><option value="hagel"${p.ammo === 'hagel' ? ' selected' : ''}>Hagel</option><option value="kula"${p.ammo === 'kula' ? ' selected' : ''}>Kula</option></select></div>
       <div class="plan-row">${ds.length ? '<span></span><span></span>' : `<span class="pr-name small muted">Står här</span><select class="input" data-pl="who" data-p="${esc(p.id)}" aria-label="Vem står på ${esc(p.name || 'passet')}">${opts(s.who, s.uid)}</select>`}
-        <button class="btn sm${no.length ? ' nofire' : ''}" type="button" data-pl="dirs" data-p="${esc(p.id)}">${no.length ? 'Ej mot ' + no.join(', ') : 'Skjutriktningar'}</button></div>
+        <button class="btn sm${no.length ? ' nofire' : ''}" type="button" data-pl="dirs" data-p="${esc(p.id)}">${no.length ? 'Ej mot ' + no.join(', ') : 'Skjutriktningar'}${own ? ' (ändrat för jakten)' : ''}</button></div>
       ${ds.length ? '' : warnHtml(g, p, s)}</div>`;
   }
   if(!ds.length && passes.length) h += `<div class="btnrow"><button class="btn sm" type="button" data-pl="lot">Lotta pass</button></div>`;
@@ -883,11 +891,16 @@ const dirIdx = deg => Math.round((((deg % 360) + 360) % 360) / 22.5) % 16;
 function passNeighbors(g, hid, p){
   const hunt = (g.hunts || {})[hid];
   if(!p || !hunt) return [];
-  const stands = planStands(planOf(g, hid));
-  return planPasses(g, hunt).filter(q => q.id !== p.id)
-    .map(q => { const b = bearingDeg(p, q); return {p:q, d:distM(p, q), b, i:dirIdx(b), who:(stands[q.id] || {}).who || ''}; })
+  return nearPasses(p, planPasses(g, hunt), planStands(planOf(g, hid)));
+}
+/* De närmaste passen och tornen runt p bland list (inom NEIGH_MAX), med riktning och avstånd */
+function nearPasses(p, list, stands){
+  return list.filter(q => q.id !== p.id)
+    .map(q => { const b = bearingDeg(p, q); return {p:q, d:distM(p, q), b, i:dirIdx(b), who:((stands || {})[q.id] || {}).who || ''}; })
     .filter(x => x.d <= NEIGH_MAX).sort((a, b) => a.d - b.d).slice(0, NEIGH_N);
 }
+/* Passgrannarna till en nål utanför en jakt: pass och torn i samma område */
+const pinNeighbors = p => !p ? [] : nearPasses(p, state.pins.filter(q => q.areaId === p.areaId && isStandType(typeById(q.typeId))));
 function roseSvg(no, nb){
   const R = 100, r0 = 26, pt = (r, a) => `${(r * Math.sin(a * Math.PI / 180)).toFixed(2)},${(-r * Math.cos(a * Math.PI / 180)).toFixed(2)}`;
   const xy = (r, a) => pt(r, a).split(',');
@@ -909,26 +922,39 @@ function neighborList(nb, no){
     return `<li class="${open ? 'open' : ''}"><span class="rose-nbn">${k + 1}</span><span><b>${esc(x.p.name || 'Pass')}</b>${x.who ? ' (' + esc(x.who) + ')' : ''} · ${esc(fmtDist(x.d))} mot ${DIR16[x.i]} (${Math.round(x.b)}°)<br><span class="small ${open ? 'warn' : 'muted'}">${open ? '⚠ Riktningen mot passet är inte spärrad' : 'Riktningen är spärrad'}</span></span></li>`;
   }).join('')}</ol>`;
 }
+/* Jaktens skjutriktningar för ett pass. De börjar från passets egna. Sparas de olika från passets gäller de bara i den
+   här jakten. Den som får ändra nålen kan också spara dem på passet, så att de gäller i alla jakter. */
 function openDirs(g, hid, pid){
   const p = pinById(pid), plan = planOf(g, hid), s = (plan.stands || {})[pid] || {}, who = (planStands(plan)[pid] || {}).who;
-  let no = s.no || 0;
-  const nb = passNeighbors(g, hid, p);
+  const base = pinNo(p), own = !!p && canEditPin(p) && !p.example;
+  let no = noOf(s, p);
+  const nb = passNeighbors(g, hid, p), bd = maskDirs(base);
   openModal(`<h2>Skjutriktningar</h2><p class="note" style="margin-top:0"><b>${esc(p ? p.name || 'Pass' : 'Pass')}</b>${who ? ' (' + esc(who) + ')' : ''}. Tryck på de riktningar där det är <b>förbjudet</b> att skjuta. Norr är uppåt, som på kartan. Siffrorna runt rosen är passgrannarna.</p>
-    <div id="roseBox"></div><p class="small" id="roseTxt"></p><div id="roseNbBox"></div>
-    <div class="actions"><button class="btn primary grow" type="button" id="roseOk">Spara</button><button class="btn" type="button" id="roseClear">Rensa</button><button class="btn ghost" type="button" id="roseCancel">Avbryt</button></div>`, m => {
+    <div id="roseBox"></div><p class="small" id="roseTxt"></p>
+    <p class="small muted" id="roseBase">${bd.length ? `Passets sparade riktningar: ej mot ${esc(bd.join(', '))}.` : 'Passet har inga sparade riktningar.'} <span id="roseMode"></span></p>
+    ${own ? '<label class="checkline"><input type="checkbox" id="roseKeep"> Spara på passet, så att det gäller i alla jakter</label>' : ''}
+    <div id="roseNbBox"></div>
+    <div class="actions"><button class="btn primary grow" type="button" id="roseOk">Spara</button><button class="btn" type="button" id="roseClear">Rensa</button>${base ? '<button class="btn" type="button" id="roseReset">Som passet</button>' : ''}<button class="btn ghost" type="button" id="roseCancel">Avbryt</button></div>`, m => {
+    const keep = () => !!(m.querySelector('#roseKeep') || {}).checked;
     const draw = () => {
       m.querySelector('#roseBox').innerHTML = roseSvg(no, nb);
       m.querySelector('#roseNbBox').innerHTML = neighborList(nb, no);
       const d = maskDirs(no);
       m.querySelector('#roseTxt').textContent = d.length ? `Förbjudet att skjuta mot ${d.join(', ')}.` : 'Inga förbjudna riktningar.';
+      m.querySelector('#roseMode').textContent = no === base || keep() ? '' : 'Ändringen gäller bara den här jakten.';
     };
+    const kb = m.querySelector('#roseKeep'); if(kb) kb.addEventListener('change', draw);
+    const rb = m.querySelector('#roseReset'); if(rb) rb.addEventListener('click', () => { no = base; draw(); });
     const toggle = w => { if(!w) return; no ^= 1 << +w.dataset.i; draw(); };
     m.querySelector('#roseBox').addEventListener('click', e => toggle(e.target.closest('.rose-w')));
     m.querySelector('#roseBox').addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); const i = e.target.closest('.rose-w'); toggle(i); const n = m.querySelector(`.rose-w[data-i="${esc(i && i.dataset.i)}"]`); if(n) n.focus(); } });
     m.querySelector('#roseClear').addEventListener('click', () => { no = 0; draw(); });
     m.querySelector('#roseCancel').addEventListener('click', () => openPlan(g, hid));
     m.querySelector('#roseOk').addEventListener('click', () => {
-      planRef(g, hid, 'stands/' + pid + '/no').set(no || null).catch(fail());
+      if(keep() && p && no !== base){ if(no) p.no = no; else delete p.no; p.updated = Date.now(); save(); renderAll(); }
+      // Samma som passet: jakten följer passet (inget eget värde). Annars sparas jaktens eget, även 0 = inga.
+      const hv = keep() || no === pinNo(p) ? null : no;
+      if(hv !== (typeof s.no === 'number' ? s.no : null)) planRef(g, hid, 'stands/' + pid + '/no').set(hv).catch(fail());
       openPlan(g, hid);
     });
     draw();

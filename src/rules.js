@@ -117,7 +117,22 @@ const rules = { rules: {
     pins: {
       '.read': isMember,
       '$aid': { '.read': guestArea, '.write': canEdit, '.validate': KEY('$aid'),
-        '$pid': { '.validate': `${KEY('$pid')} && newData.child('lat').isNumber() && newData.child('lng').isNumber() && newData.child('typeId').isString()` } }
+        '$pid': { '.validate': `${KEY('$pid')} && newData.child('lat').isNumber() && newData.child('lng').isNumber() && newData.child('typeId').isString()`,
+          // Passets förbjudna skjutriktningar (bitmask, 16 riktningar) och när nålens bild sparades
+          no: {'.validate': 'newData.isNumber() && newData.val() >= 1 && newData.val() <= 65535 && newData.val() % 1 === 0'},
+          ph: {'.validate': 'newData.isNumber() && newData.val() > 0'} } }
+    },
+    // En bild per nål, som JPEG i en data-URL (appen krymper bilden innan den sparas). Läses och skrivs som nålarna.
+    photos: {
+      '.read': isMember,
+      '$aid': { '.read': guestArea, '.write': canEdit, '.validate': KEY('$aid'),
+        '$pid': {
+          '.validate': `${KEY('$pid')} && newData.hasChildren(['d','t'])`,
+          d: {'.validate': "newData.isString() && newData.val().beginsWith('data:image/jpeg;base64,') && newData.val().length <= 400000"},
+          t: {'.validate': 'newData.isNumber() && newData.val() > 0'},
+          by: {'.validate': 'newData.isString() && newData.val().length <= 128'},
+          '$other': {'.validate': false}
+        } }
     },
     types: { '.read': `${isMember} || ${isGuest}`, '$tid': { '.write': canEdit, '.validate': `${KEY('$tid')} && newData.child('name').isString() && newData.child('color').isString()` } },
     hunts: {
