@@ -290,9 +290,9 @@ with sync_playwright() as p:
     pg.click('#pfDel'); check(pg.is_visible('#pinForm'), 'första klick på Ta bort raderar inte')
     pg.click('#pfDel'); pg.wait_for_timeout(200)
     check(not any(x['id'] == pid for x in pg.evaluate('__fk.state().pins')), 'andra klick raderar nålen')
-    # Numrera om passen från söder till norr (påhittade platser i Tiveden)
-    rest = pg.evaluate("['Pass 3 – kalhygget','Pass 12','3. Bäcken','Pass vid ån','Granpasset','pass nr 4: Myren',''].map(__fk.passRest)")
-    check(rest == ['kalhygget', '', 'Bäcken', 'vid ån', 'Granpasset', 'Myren', ''], f'beskrivningen efter passnumret tas fram {rest}')
+    # Numrera om pass och torn från söder till norr, i samma nummerserie (påhittade platser i Tiveden)
+    rest = pg.evaluate("['Pass 3 – kalhygget','Pass 12','3. Bäcken','Pass vid ån','Granpasset','pass nr 4: Myren','','Torn 2: Mossen','Jakttorn 5','Tornet vid mossen'].map(__fk.passRest)")
+    check(rest == ['kalhygget', '', 'Bäcken', 'vid ån', 'Granpasset', 'Myren', '', 'Mossen', '', 'Tornet vid mossen'], f'beskrivningen efter numret tas fram, för pass och torn {rest}')
     pg.evaluate("""(() => { const s = __fk.state(), now = Date.now();
       s.areas.push({id:'a-rn', name:'Testmarken', visible:true}, {id:'a-rn2', name:'Andra marken', visible:true});
       const P = (id, name, area, lat, lng, typeId) => s.pins.push({id, name, typeId:typeId || 't-pass', areaId:area, lat, lng, note:'', created:now, updated:now});
@@ -301,28 +301,28 @@ with sync_playwright() as p:
       P('rn6', 'Pass 1', 'a-rn2', 58.75, 14.60); P('rn7', 'Pass 2', 'a-rn2', 58.74, 14.60);
       s.settings.svampMode = false; __fk.renderAll(); })()""")
     nav(pg, 'list'); pg.wait_for_timeout(200)
-    check(pg.is_visible('#btnRenumber'), 'knappen Numrera om passen finns under Nålar')
+    check(pg.is_visible('#btnRenumber') and pg.inner_text('#btnRenumber') == 'Numrera om pass och torn', 'knappen Numrera om pass och torn finns under Nålar')
     pg.click('#btnRenumber'); pg.wait_for_timeout(200)
     pg.select_option('#rnArea', 'a-rn'); pg.select_option('#rnDir', 'sn'); pg.wait_for_timeout(100)
     prev = pg.locator('#rnPreview .rn-new').all_inner_texts()
-    check(prev == ['1', '2 – stora stenen', '3 – Bäcken', '4 – Granpasset'], f'förhandsvisning söder till norr, numret först och sedan det korta namnet, tornet ingår inte {prev}')
+    check(prev == ['1 – Tornet', '2', '3 – stora stenen', '4 – Bäcken', '5 – Granpasset'], f'förhandsvisning söder till norr, tornet i samma nummerserie som passen {prev}')
     nx = pg.evaluate("__fk.renumberNext('a-rn')")   # andra marken har Pass 1 och 2, exempelnålarna Pass 3
     check(nx == 4 and pg.is_visible('#rnNext') and pg.inner_text('#rnNext').endswith(': 4') and not pg.is_visible('#rnContRow'), f'knappen för att fortsätta efter andra jaktmarker föreslår nästa lediga nummer {nx}')
     pg.fill('#rnStart', '10'); pg.wait_for_timeout(100)
     prev = pg.locator('#rnPreview .rn-new').all_inner_texts()
-    check(prev == ['10', '11 – stora stenen', '12 – Bäcken', '13 – Granpasset'], f'numreringen kan börja på ett valt nummer {prev}')
+    check(prev == ['10 – Tornet', '11', '12 – stora stenen', '13 – Bäcken', '14 – Granpasset'], f'numreringen kan börja på ett valt nummer {prev}')
     pg.click('#rnNext'); pg.wait_for_timeout(100)
     prev = pg.locator('#rnPreview .rn-new').all_inner_texts()
-    check(pg.input_value('#rnStart') == '4' and prev[0] == '4', f'fortsätt efter andra jaktmarker sätter startnumret {prev}')
+    check(pg.input_value('#rnStart') == '4' and prev[0] == '4 – Tornet', f'fortsätt efter andra jaktmarker sätter startnumret {prev}')
     pg.fill('#rnStart', '1'); pg.wait_for_timeout(100)
     pg.screenshot(path=f'{SHOTS}/renumber.png')
     pg.click('#rnOk'); pg.wait_for_timeout(300)
     names = pg.evaluate("Object.fromEntries(__fk.state().pins.filter(p => p.id.startsWith('rn')).map(p => [p.id, p.name]))")
-    check(names == {'rn1': '4 – Granpasset', 'rn2': '1', 'rn3': '2 – stora stenen', 'rn4': '3 – Bäcken', 'rn5': 'Tornet', 'rn6': 'Pass 1', 'rn7': 'Pass 2'},
-          f'passen numrerade söder till norr, andra marken och tornet orörda {names}')
+    check(names == {'rn1': '5 – Granpasset', 'rn2': '2', 'rn3': '3 – stora stenen', 'rn4': '4 – Bäcken', 'rn5': '1 – Tornet', 'rn6': 'Pass 1', 'rn7': 'Pass 2'},
+          f'pass och torn numrerade söder till norr, andra marken orörd {names}')
     pg.click('#btnRenumberUndo'); pg.wait_for_timeout(300)
     names = pg.evaluate("Object.fromEntries(__fk.state().pins.filter(p => p.id.startsWith('rn')).map(p => [p.id, p.name]))")
-    check(names['rn1'] == 'Granpasset' and names['rn3'] == 'Pass 7 – stora stenen' and not pg.is_visible('#btnRenumberUndo'), f'numreringen kan ångras {names}')
+    check(names['rn1'] == 'Granpasset' and names['rn3'] == 'Pass 7 – stora stenen' and names['rn5'] == 'Tornet' and not pg.is_visible('#btnRenumberUndo'), f'numreringen kan ångras {names}')
     # Startnumret sparas per jaktmark: andra marken börjar på 16, testmarken behåller 1
     pg.click('#btnRenumber'); pg.wait_for_timeout(200)
     pg.select_option('#rnArea', 'a-rn2'); pg.wait_for_timeout(100)
@@ -349,20 +349,22 @@ with sync_playwright() as p:
     pg.evaluate("__fk.undoRenumber()"); pg.wait_for_timeout(100)
     check(pg.evaluate("__fk.pinById('rn6').name") == 'Pass 1' and pg.evaluate("__fk.pinById('rn7').name") == 'Pass 2', 'ångra återställer andra marken')
     plan = pg.evaluate("__fk.renumberPlan('*', 'ns').filter(x => x.pin.id.startsWith('rn')).map(x => x.pin.id + '=' + x.name).sort()")
-    check(plan == ['rn1=1 – Granpasset', 'rn2=4', 'rn3=3 – stora stenen', 'rn4=2 – Bäcken', 'rn6=1', 'rn7=2'], f'alla marker var för sig, norr till söder {plan}')
-    plan = pg.evaluate("__fk.renumberPlan('*', 'ns', 1, true).filter(x => x.pin.id.startsWith('rn')).map(x => x.pin.id + '=' + x.name).sort()")
-    # Exempelmarken ligger först i områdeslistan och har ett pass, som får nummer 1
-    check(plan == ['rn1=2 – Granpasset', 'rn2=5', 'rn3=4 – stora stenen', 'rn4=3 – Bäcken', 'rn6=6', 'rn7=7'], f'alla marker löpande i områdeslistans ordning {plan}')
+    check(plan == ['rn1=1 – Granpasset', 'rn2=4', 'rn3=3 – stora stenen', 'rn4=2 – Bäcken', 'rn5=5 – Tornet', 'rn6=1', 'rn7=2'], f'alla marker var för sig, norr till söder {plan}')
+    # Löpande: jaktmarkerna före testmarken i områdeslistan (bl.a. exempelmarken med ett pass och ett torn) får de första numren
+    plan = pg.evaluate("__fk.renumberPlan('*', 'ns', 1, true).filter(x => x.pin.id.startsWith('rn')).map(x => [x.pin.id, x.name])")
+    k = min(int(n.split(' ')[0]) for _, n in plan) - 1
+    want = [['rn1', f'{k+1} – Granpasset'], ['rn4', f'{k+2} – Bäcken'], ['rn3', f'{k+3} – stora stenen'], ['rn2', f'{k+4}'], ['rn5', f'{k+5} – Tornet'], ['rn6', f'{k+6}'], ['rn7', f'{k+7}']]
+    check(k == 2 and plan == want, f'alla marker löpande i områdeslistans ordning, tornen med (börjar efter {k}) {plan}')
     plan = pg.evaluate("__fk.renumberPlan('a-rn2', 'sn', 5).map(x => x.name)")
     check(plan == ['5', '6'], f'startnummer i renumberPlan {plan}')
-    nums = pg.evaluate("['3 – Kalhygget','Pass 12','pass nr 4: Myren','Kalhygget','12a'].map(__fk.passNum)")
-    check(nums == [3, 12, 4, None, 12], f'numret i början av passnamnet {nums}')
+    nums = pg.evaluate("['3 – Kalhygget','Pass 12','pass nr 4: Myren','Kalhygget','12a','Torn 4 – Mossen','Tornet'].map(__fk.passNum)")
+    check(nums == [3, 12, 4, None, 12, 4, None], f'numret i början av namnet på pass och torn {nums}')
     rn = pg.evaluate("[__fk.passName(3, 'Kalhygget'), __fk.passName(3, ''), __fk.passRest('3 – Kalhygget'), __fk.passRest(__fk.passName(7, __fk.passRest('Pass 2 – Kalhygget')))]")
     check(rn == ['3 – Kalhygget', '3', 'Kalhygget', 'Kalhygget'], f'bara numret byts, det korta namnet behålls {rn}')
     txt = pg.inner_text('#paneList')
     check('Håll fingret' not in txt and 'högerklicka' not in txt, 'inget tips om långt tryck, som inte längre lägger ut nålar')
     plan = pg.evaluate("__fk.renumberPlan('a-rn', 'wo').map(x => x.pin.id)")
-    check(plan == ['rn4', 'rn1', 'rn2', 'rn3'], f'väster till öster {plan}')
+    check(plan == ['rn4', 'rn5', 'rn1', 'rn2', 'rn3'], f'väster till öster, tornet med {plan}')
     # Ett privat pass med förbjudna skjutriktningar och bild (påhittad plats i Tiveden). Bilden sparas i webbläsaren.
     pg.evaluate("__fk.openPinForm({lat:58.705, lng:14.605, typeId:'t-pass', areaId:null})"); pg.wait_for_timeout(200)
     check(pg.is_visible('#pfDirs') and pg.locator('#pfRose .rose-w').count() == 16, 'ett nytt pass har en kompassros för förbjudna skjutriktningar')

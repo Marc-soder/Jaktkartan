@@ -450,6 +450,7 @@ for(const [id, k] of [['#heatSp', 'sp'], ['#heatPeriod', 'period'], ['#heatArea'
   $(id).addEventListener('change', e => { state.settings.heatFilter = Object.assign(heatFilter(), {[k]: e.target.value}); save(); renderHeatControls(); heatRender(); });
 
 /* ---------- Numrera om passen ----------
+   Pass och jakttorn (alla platser där en skytt kan stå, se isStandType) numreras i samma nummerserie.
    Passen i en jaktmark får nummer i ordning efter läge, t.ex. från söder till norr. Namnet blir numret följt av ett kort
    namn: "3 – Kalhygget". Bara numret byts, det korta namnet behålls: "Pass 3 – kalhygget" och "3 – kalhygget" blir
    "1 – kalhygget". Varje jaktmark numreras för sig och kan börja på ett eget nummer (sparas per jaktmark), t.ex. 1–15 i en
@@ -458,19 +459,21 @@ var renumberUndo = null;   /* var: listan kan ritas innan den här filen har kö
 const RENUM_DIRS = {sn:'Söder till norr', ns:'Norr till söder', wo:'Väster till öster', ow:'Öster till väster'};
 function isPassType(t){ return !!t && (t.id === 't-pass' || /^pass$/i.test((t.name || '').trim())); }
 /* Platser där en skytt kan stå i planeringen: pass och jakttorn, och egna nåltyper med en pass- eller tornsymbol eller ett
-   namn som börjar med Pass, Jakttorn eller Torn. (Numrera om passen gäller bara typen Pass, så att tornen behåller sina namn.) */
+   namn som börjar med Pass, Jakttorn eller Torn. Numrera om passen gäller alla dessa, i samma nummerserie. */
 const STAND_ICONS = new Set(['crosshair', 'passfan', 'stool', 'hunter', 'cartridge', 'tower']);
 function isStandType(t){ return !!t && (isPassType(t) || t.id === 't-torn' || STAND_ICONS.has(t.icon) || /^(pass|jakttorn|torn)\b/i.test((t.name || '').trim())); }
-function passPins(){ return state.pins.filter(p => isPassType(typeById(p.typeId)) && canEditPin(p)); }
+function passPins(){ return state.pins.filter(p => isStandType(typeById(p.typeId)) && canEditPin(p)); }
+/* Det korta namnet efter numret: "Pass 3 – kalhygget" och "Torn 2: Mossen" ger "kalhygget" och "Mossen".
+   Utan nummer tas bara ordet Pass bort, så att "Tornet vid mossen" behålls som det är. */
 function passRest(name){
   const s = (name || '').trim();
-  const m = s.match(/^(?:pass\s*)?(?:nr\.?\s*)?\d+\s*[–—\-:.,)]*\s*(.*)$/i);
+  const m = s.match(/^(?:(?:pass|jakttorn|torn)\s*)?(?:nr\.?\s*)?\d+\s*[–—\-:.,)]*\s*(.*)$/i);
   if(m) return m[1].trim();
   return s.replace(/^pass\b[\s–—\-:.,]*/i, '').trim();
 }
 function passName(n, rest){ return n + (rest ? ' – ' + rest : ''); }
 /* Numret i början av ett passnamn ("3 – Kalhygget", "Pass 12"), eller null */
-function passNum(name){ const m = String(name || '').trim().match(/^(?:pass\s*)?(?:nr\.?\s*)?(\d+)(?!\d)/i); return m ? +m[1] : null; }
+function passNum(name){ const m = String(name || '').trim().match(/^(?:(?:pass|jakttorn|torn)\s*)?(?:nr\.?\s*)?(\d+)(?!\d)/i); return m ? +m[1] : null; }
 /* Första lediga numret efter passen i de andra jaktmarkerna (för att fortsätta numreringen), eller 1 */
 function renumberNext(areaKey){
   let max = 0;
@@ -501,13 +504,13 @@ function renumberAreas(){
 /* areaId: börja med det området (från områdets vy) */
 function openRenumber(areaId){
   const areas = renumberAreas();
-  if(!passPins().length){ toast('Det finns inga pass som du kan ändra.'); return; }
+  if(!passPins().length){ toast('Det finns inga pass eller torn som du kan ändra.'); return; }
   const set = state.settings.renumber || {};
   let areaKey = areaId && areas.some(a => a.id === areaId) ? areaId : areas.some(a => a.id === set.area) ? set.area : areas[0].id, dir = RENUM_DIRS[set.dir] ? set.dir : 'sn', cont = !!set.cont;
   const starts = Object.assign({}, set.starts || {}), startOf = k => Math.min(999, Math.max(1, Math.floor(+starts[k]) || 1));
   let start = startOf(areaKey);
-  openModal(`<h2>Numrera om passen</h2>
-    <p class="note" style="margin-top:0">Passen får nummer i ordning efter var de ligger, följt av passets korta namn: <b>3 – Kalhygget</b>. Bara numret byts. Varje jaktmark kan börja på ett eget nummer.</p>
+  openModal(`<h2>Numrera om pass och torn</h2>
+    <p class="note" style="margin-top:0">Pass och torn får nummer i samma serie, i ordning efter var de ligger, följt av det korta namnet: <b>3 – Kalhygget</b>. Bara numret byts. Varje jaktmark kan börja på ett eget nummer.</p>
     <div class="row2">
       <label class="field"><span>Jaktmark</span><select class="input" id="rnArea">${areas.map(a => `<option value="${esc(a.id)}"${a.id === areaKey ? ' selected' : ''}>${esc(a.name)} (${a.n})</option>`).join('')}${areas.length > 1 ? `<option value="*"${areaKey === '*' ? ' selected' : ''}>Alla jaktmarker</option>` : ''}</select></label>
       <label class="field"><span>Ordning</span><select class="input" id="rnDir">${Object.entries(RENUM_DIRS).map(([k, v]) => `<option value="${esc(k)}"${k === dir ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
@@ -526,7 +529,7 @@ function openRenumber(areaId){
         return `<div class="rn-row${same ? ' same' : ''}"><span class="rn-old">${esc(pin.name || 'Pass')}</span><span class="rn-arrow" aria-hidden="true">→</span><span class="rn-new">${esc(name)}</span></div>`;
       }).join('');
       const changed = plan.filter(x => (x.pin.name || '') !== x.name).length;
-      const ok = m.querySelector('#rnOk'); ok.disabled = !changed; ok.textContent = changed ? `Numrera om ${changed} pass` : 'Redan i ordning';
+      const ok = m.querySelector('#rnOk'); ok.disabled = !changed; ok.textContent = changed ? `Numrera om ${changed} pass och torn` : 'Redan i ordning';
     };
     const setStart = v => { start = Math.min(999, Math.max(1, Math.floor(+v) || 1)); starts[areaKey] = start; };
     m.querySelector('#rnArea').addEventListener('change', e => { areaKey = e.target.value; start = startOf(areaKey); m.querySelector('#rnStart').value = start; preview(); });
@@ -544,7 +547,7 @@ function openRenumber(areaId){
       state.settings.renumber = {area:areaKey, dir, cont, starts};
       renumberUndo = changed ? undo : null;
       save(); closeModal(); renderAll();
-      toast(changed ? `${changed} pass har numrerats om. Ångra under Nålar eller i områdets vy.` : 'Passen var redan i ordning.', 4500);
+      toast(changed ? `${changed} pass och torn har numrerats om. Ångra under Nålar eller i områdets vy.` : 'Passen var redan i ordning.', 4500);
     });
     preview();
   });
