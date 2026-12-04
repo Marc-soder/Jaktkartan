@@ -450,8 +450,10 @@ for(const [id, k] of [['#heatSp', 'sp'], ['#heatPeriod', 'period'], ['#heatArea'
   $(id).addEventListener('change', e => { state.settings.heatFilter = Object.assign(heatFilter(), {[k]: e.target.value}); save(); renderHeatControls(); heatRender(); });
 
 /* ---------- Numrera om passen ----------
-   Passen i en jaktmark får nummer i ordning efter läge, t.ex. från söder till norr.
-   En beskrivning efter numret behålls: "Pass 3 – kalhygget" kan bli "Pass 1 – kalhygget". */
+   Passen i en jaktmark får nummer i ordning efter läge, t.ex. från söder till norr. Namnet blir numret följt av ett kort
+   namn: "3 – Kalhygget". Bara numret byts, det korta namnet behålls: "Pass 3 – kalhygget" och "3 – kalhygget" blir
+   "1 – kalhygget". Varje jaktmark numreras för sig och kan börja på ett eget nummer (sparas per jaktmark), t.ex. 1–15 i en
+   och 16–35 i nästa. "Alla jaktmarker" kan också numreras löpande, så att nästa jaktmark fortsätter där den förra slutade. */
 var renumberUndo = null;   /* var: listan kan ritas innan den här filen har körts klart */
 const RENUM_DIRS = {sn:'Söder till norr', ns:'Norr till söder', wo:'Väster till öster', ow:'Öster till väster'};
 function isPassType(t){ return !!t && (t.id === 't-pass' || /^pass$/i.test((t.name || '').trim())); }
@@ -466,17 +468,28 @@ function passRest(name){
   if(m) return m[1].trim();
   return s.replace(/^pass\b[\s–—\-:.,]*/i, '').trim();
 }
-function passName(n, rest){ return 'Pass ' + n + (rest ? ' – ' + rest : ''); }
-/* Grupperar per område och sorterar. Returnerar [{pin, name}] med de nya namnen. */
-function renumberPlan(areaKey, dir, start){
+function passName(n, rest){ return n + (rest ? ' – ' + rest : ''); }
+/* Numret i början av ett passnamn ("3 – Kalhygget", "Pass 12"), eller null */
+function passNum(name){ const m = String(name || '').trim().match(/^(?:pass\s*)?(?:nr\.?\s*)?(\d+)(?!\d)/i); return m ? +m[1] : null; }
+/* Första lediga numret efter passen i de andra jaktmarkerna (för att fortsätta numreringen), eller 1 */
+function renumberNext(areaKey){
+  let max = 0;
+  for(const p of passPins()) if((p.areaId || '') !== areaKey){ const n = passNum(p.name); if(n != null && n < 1000) max = Math.max(max, n); }
+  return max + 1;
+}
+/* Grupperar per område och sorterar. Returnerar [{pin, name}] med de nya namnen.
+   cont: med alla jaktmarker ('*') fortsätter numreringen i nästa jaktmark (i områdeslistans ordning) i stället för att börja om. */
+function renumberPlan(areaKey, dir, start, cont){
   start = Math.max(1, Math.floor(+start) || 1);
   const pins = passPins().filter(p => areaKey === '*' || (p.areaId || '') === areaKey);
   const groups = {};
   for(const p of pins) (groups[p.areaId || ''] = groups[p.areaId || ''] || []).push(p);
   const cmp = {sn:(a,b) => a.lat - b.lat || a.lng - b.lng, ns:(a,b) => b.lat - a.lat || a.lng - b.lng,
                wo:(a,b) => a.lng - b.lng || a.lat - b.lat, ow:(a,b) => b.lng - a.lng || a.lat - b.lat}[dir] || ((a,b) => a.lat - b.lat);
-  const out = [];
-  for(const list of Object.values(groups)) list.slice().sort(cmp).forEach((p, i) => out.push({pin:p, name:passName(start + i, passRest(p.name))}));
+  const out = []; let n = start;
+  /* Jaktmarkerna i samma ordning som i områdeslistan, nålar utan område sist */
+  const order = state.areas.map(a => a.id).concat('').filter((id, i, l) => groups[id] && l.indexOf(id) === i);
+  for(const id of order){ if(!(areaKey === '*' && cont)) n = start; groups[id].slice().sort(cmp).forEach(p => out.push({pin:p, name:passName(n++, passRest(p.name))})); }
   return out;
 }
 function renumberAreas(){
@@ -490,18 +503,24 @@ function openRenumber(areaId){
   const areas = renumberAreas();
   if(!passPins().length){ toast('Det finns inga pass som du kan ändra.'); return; }
   const set = state.settings.renumber || {};
-  let areaKey = areaId && areas.some(a => a.id === areaId) ? areaId : areas.some(a => a.id === set.area) ? set.area : areas[0].id, dir = RENUM_DIRS[set.dir] ? set.dir : 'sn', start = 1;
+  let areaKey = areaId && areas.some(a => a.id === areaId) ? areaId : areas.some(a => a.id === set.area) ? set.area : areas[0].id, dir = RENUM_DIRS[set.dir] ? set.dir : 'sn', cont = !!set.cont;
+  const starts = Object.assign({}, set.starts || {}), startOf = k => Math.min(999, Math.max(1, Math.floor(+starts[k]) || 1));
+  let start = startOf(areaKey);
   openModal(`<h2>Numrera om passen</h2>
-    <p class="note" style="margin-top:0">Passen får nummer i ordning efter var de ligger. Varje jaktmark numreras för sig. Text efter numret behålls.</p>
+    <p class="note" style="margin-top:0">Passen får nummer i ordning efter var de ligger, följt av passets korta namn: <b>3 – Kalhygget</b>. Bara numret byts. Varje jaktmark kan börja på ett eget nummer.</p>
     <div class="row2">
-      <label class="field"><span>Jaktmark</span><select class="input" id="rnArea">${areas.map(a => `<option value="${esc(a.id)}"${a.id === areaKey ? ' selected' : ''}>${esc(a.name)} (${a.n})</option>`).join('')}${areas.length > 1 ? `<option value="*"${areaKey === '*' ? ' selected' : ''}>Alla, var för sig</option>` : ''}</select></label>
+      <label class="field"><span>Jaktmark</span><select class="input" id="rnArea">${areas.map(a => `<option value="${esc(a.id)}"${a.id === areaKey ? ' selected' : ''}>${esc(a.name)} (${a.n})</option>`).join('')}${areas.length > 1 ? `<option value="*"${areaKey === '*' ? ' selected' : ''}>Alla jaktmarker</option>` : ''}</select></label>
       <label class="field"><span>Ordning</span><select class="input" id="rnDir">${Object.entries(RENUM_DIRS).map(([k, v]) => `<option value="${esc(k)}"${k === dir ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
     </div>
-    <label class="field rn-start"><span>Börja på nummer</span><input class="input" id="rnStart" type="number" inputmode="numeric" min="1" max="999" step="1" value="1"></label>
+    <div class="rn-startrow"><label class="field rn-start"><span>Börja på nummer</span><input class="input" id="rnStart" type="number" inputmode="numeric" min="1" max="999" step="1" value="${start}"></label>
+      <button class="btn sm" type="button" id="rnNext" hidden></button></div>
+    <label class="checkline" id="rnContRow" hidden><input type="checkbox" id="rnCont"${cont ? ' checked' : ''}> Fortsätt numreringen i nästa jaktmark (annars börjar varje jaktmark om)</label>
     <div class="field"><span>Så här blir det</span><div id="rnPreview" class="rn-preview"></div></div>
     <div class="actions"><button class="btn primary grow" type="button" id="rnOk">Numrera om</button><button class="btn ghost" type="button" id="rnCancel">Avbryt</button></div>`, m => {
     const preview = () => {
-      const plan = renumberPlan(areaKey, dir, start);
+      const plan = renumberPlan(areaKey, dir, start, cont), nx = areaKey === '*' ? 1 : renumberNext(areaKey), nb = m.querySelector('#rnNext');
+      nb.hidden = nx <= 1 || nx === start; nb.textContent = `Fortsätt efter andra jaktmarker: ${nx}`; nb.dataset.n = nx;
+      m.querySelector('#rnContRow').hidden = areaKey !== '*';
       m.querySelector('#rnPreview').innerHTML = plan.map(({pin, name}) => {
         const same = (pin.name || '') === name;
         return `<div class="rn-row${same ? ' same' : ''}"><span class="rn-old">${esc(pin.name || 'Pass')}</span><span class="rn-arrow" aria-hidden="true">→</span><span class="rn-new">${esc(name)}</span></div>`;
@@ -509,16 +528,20 @@ function openRenumber(areaId){
       const changed = plan.filter(x => (x.pin.name || '') !== x.name).length;
       const ok = m.querySelector('#rnOk'); ok.disabled = !changed; ok.textContent = changed ? `Numrera om ${changed} pass` : 'Redan i ordning';
     };
-    m.querySelector('#rnArea').addEventListener('change', e => { areaKey = e.target.value; preview(); });
+    const setStart = v => { start = Math.min(999, Math.max(1, Math.floor(+v) || 1)); starts[areaKey] = start; };
+    m.querySelector('#rnArea').addEventListener('change', e => { areaKey = e.target.value; start = startOf(areaKey); m.querySelector('#rnStart').value = start; preview(); });
+    m.querySelector('#rnNext').addEventListener('click', e => { setStart(e.currentTarget.dataset.n); m.querySelector('#rnStart').value = start; preview(); });
+    m.querySelector('#rnCont').addEventListener('change', e => { cont = e.target.checked; preview(); });
     m.querySelector('#rnDir').addEventListener('change', e => { dir = e.target.value; preview(); });
-    m.querySelector('#rnStart').addEventListener('input', e => { start = Math.min(999, Math.max(1, Math.floor(+e.target.value) || 1)); preview(); });
+    m.querySelector('#rnStart').addEventListener('input', e => { setStart(e.target.value); preview(); });
     m.querySelector('#rnCancel').addEventListener('click', closeModal);
     m.querySelector('#rnOk').addEventListener('click', () => {
-      const plan = renumberPlan(areaKey, dir, start), now = Date.now();
+      const plan = renumberPlan(areaKey, dir, start, cont), now = Date.now();
       const undo = plan.map(({pin}) => [pin.id, pin.name, pin.updated]);
       let changed = 0;
       for(const {pin, name} of plan){ if((pin.name || '') === name) continue; pin.name = name; pin.updated = now; delete pin.example; changed++; }
-      state.settings.renumber = {area:areaKey, dir};
+      starts[areaKey] = start;
+      state.settings.renumber = {area:areaKey, dir, cont, starts};
       renumberUndo = changed ? undo : null;
       save(); closeModal(); renderAll();
       toast(changed ? `${changed} pass har numrerats om. Ångra under Nålar eller i områdets vy.` : 'Passen var redan i ordning.', 4500);
@@ -531,3 +554,100 @@ function undoRenumber(){
   for(const [id, name, upd] of renumberUndo){ const p = pinById(id); if(p && canEditPin(p)){ p.name = name; p.updated = Date.now(); } }
   renumberUndo = null; save(); renderAll(); toast('Numreringen är ångrad.');
 }
+
+/* ---------- Bild på nålen ----------
+   En nål kan ha en bild, t.ex. utsikten från passet. Bilden krymps till en JPEG (högst PHOTO_MAX pixlar på längden och
+   PHOTO_LEN tecken som data-URL) och sparas i webbläsaren (IndexedDB, nyckeln pin:<nål>). Ligger nålen i ett delat område
+   laddas bilden också upp till groups/<lag>/photos/<område>/<nål> (se cloudSync), så att laget och jaktens gäster ser den.
+   Nålens ph är tiden då bilden sparades, så att en gammal bild i webbläsaren inte visas efter att den bytts. */
+const PHOTO_MAX = 1280, PHOTO_LEN = 400000, PHOTO_PRE = 'data:image/jpeg;base64,';
+const photoMem = new Map();   // nål -> {ph, d}
+function photoShrink(file){
+  return new Promise((ok, no) => {
+    if(!file || !/^image\//.test(file.type || '')){ no(new Error('type')); return; }
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const W = img.naturalWidth, H = img.naturalHeight; if(!W || !H){ no(new Error('size')); return; }
+      let max = PHOTO_MAX, q = .75;
+      for(let k = 0; k < 8; k++){
+        const sc = Math.min(1, max / Math.max(W, H)), w = Math.max(1, Math.round(W * sc)), h = Math.max(1, Math.round(H * sc));
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, h);
+        const d = c.toDataURL('image/jpeg', q);
+        if(d.startsWith(PHOTO_PRE) && d.length <= PHOTO_LEN){ ok(d); return; }
+        max = Math.round(max * .8); q = Math.max(.5, q - .05);
+      }
+      no(new Error('big'));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); no(new Error('read')); };
+    img.src = url;
+  });
+}
+const photoOk = d => typeof d === 'string' && d.startsWith(PHOTO_PRE) && d.length <= PHOTO_LEN;
+/* Sätter (d = data-URL) eller tar bort (d = null) nålens bild. Sparas med save(), som också laddar upp den. */
+function photoSet(p, d){
+  if(d){ p.ph = Date.now(); const x = {ph:p.ph, d}; photoMem.set(p.id, x); idbPut('pin:' + p.id, x); }
+  else { delete p.ph; photoMem.delete(p.id); idbDel('pin:' + p.id); }
+}
+/* Nålens bild som data-URL, eller null. Från minnet, webbläsaren eller molnet. */
+async function photoGet(p){
+  if(!p || !p.ph) return null;
+  const m = photoMem.get(p.id); if(m && m.ph === p.ph) return m.d;
+  const loc = await idbGet('pin:' + p.id);
+  if(loc && loc.ph === p.ph && photoOk(loc.d)){ photoMem.set(p.id, loc); return loc.d; }
+  const a = p.areaId ? areaById(p.areaId) : null;
+  if(a && a.gid && fb){
+    try {
+      const v = (await fb.db.ref(`groups/${a.gid}/photos/${p.areaId}/${p.id}`).get()).val();
+      if(v && photoOk(v.d)){ const x = {ph:p.ph, d:v.d}; photoMem.set(p.id, x); idbPut('pin:' + p.id, x); return v.d; }
+    } catch(e){}
+  }
+  return loc && photoOk(loc.d) ? loc.d : null;   // en äldre bild är bättre än ingen när molnet inte nås
+}
+async function photoUpload(g, aid, pid, ph){
+  const x = photoMem.get(pid) || await idbGet('pin:' + pid);
+  if(!x || x.ph !== ph || !photoOk(x.d) || !fb) return;
+  fb.db.ref(`groups/${g.id}/photos/${aid}/${pid}`).set({d:x.d, t:ph, by:myUid()}).catch(() => toast('Bilden kunde inte sparas hos jaktlaget.', 4500));
+}
+function openPhoto(p, d){
+  openModal(`<h2>${esc(p.name || 'Bild')}</h2><img class="photo-full" src="${esc(d)}" alt="Bild på ${esc(p.name || 'nålen')}">
+    <div class="actions"><button class="btn primary grow" type="button" id="phClose">Stäng</button></div>`, m => m.querySelector('#phClose').addEventListener('click', closeModal));
+}
+
+/* ---------- Passet i popupen: bild och karta med förbjudna skjutriktningar ----------
+   Riktningarna är passets egna, eller jaktens om en pågående jakt har ändrat dem för passet. */
+function pinNoNow(p){
+  for(const {g, hid, hunt} of planHunts()){
+    if(!huntLive(hunt)) continue;
+    const s = (planOf(g, hid).stands || {})[p.id];
+    if(s && typeof s.no === 'number' && planPasses(g, hunt).some(q => q.id === p.id)) return {no:s.no, hunt:hunt.name || 'jakten'};
+  }
+  return {no:pinNo(p), hunt:null};
+}
+const ppMini = {map:null, el:null};
+function ppMiniGc(){ if(ppMini.map && !(ppMini.el && ppMini.el.isConnected)){ ppMini.map.remove(); ppMini.map = ppMini.el = null; } }
+/* Fyller popupens bild och lilla karta när popupen har lagts in på sidan */
+function pinPopupExtras(el, p){
+  const ph = el.querySelector('.pp-photo');
+  if(ph) photoGet(p).then(d => {
+    if(!d){ ph.hidden = true; return; }
+    const img = ph.querySelector('img'); img.src = d; ph.classList.add('ok');
+    ph.addEventListener('click', () => { map.closePopup(); openPhoto(p, d); });
+  });
+  const box = el.querySelector('.pp-map'); if(!box) return;
+  const draw = (tries) => {
+    if(!box.isConnected){ if(tries < 20) requestAnimationFrame(() => draw(tries + 1)); return; }
+    ppMiniGc(); if(ppMini.map){ ppMini.map.remove(); ppMini.map = null; }
+    const mm = L.map(box, {zoomControl:false, attributionControl:false, dragging:false, touchZoom:false, scrollWheelZoom:false, doubleClickZoom:false, boxZoom:false, keyboard:false, tap:false, zoomSnap:.25, fadeAnimation:false, zoomAnimation:false});
+    ppMini.map = mm; ppMini.el = box;
+    (BASES[state.settings.base] || BASES.osm).make().addTo(mm);
+    const {no} = pinNoNow(p), c = L.latLng(p.lat, p.lng);
+    for(const [i, n] of maskRuns(no)){ const from = i * 22.5 - 11.25; L.polygon(sectorPts(p, from, from + n * 22.5, PLAN_R), {color:'#dc2626', weight:1, opacity:.8, fillColor:'#dc2626', fillOpacity:.3, interactive:false}).addTo(mm); }
+    for(const x of pinNeighbors(p)) L.circleMarker([x.p.lat, x.p.lng], {radius:5, color:'#fff', weight:2, fillColor:'#1d4ed8', fillOpacity:1, interactive:false}).addTo(mm);
+    L.circleMarker(c, {radius:6, color:'#fff', weight:2, fillColor:'#c81e1e', fillOpacity:1, interactive:false}).addTo(mm);
+    mm.fitBounds(c.toBounds(PLAN_R * 2.4), {animate:false});
+  };
+  draw(0);
+}
+map.on('popupclose', () => setTimeout(ppMiniGc, 400));   // Leaflet tar bort popupen efter att den tonats ut (200 ms)

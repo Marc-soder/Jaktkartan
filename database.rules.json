@@ -160,7 +160,36 @@
             ".write": "(auth != null && (root.child('groups/'+$gid+'/members/'+auth.uid).child('role').val() === 'admin' || root.child('groups/'+$gid+'/members/'+auth.uid).child('role').val() === 'leader' || root.child('groups/'+$gid+'/members/'+auth.uid).child('role').val() === 'editor'))",
             ".validate": "($aid.matches(/^[A-Za-z0-9_-]+$/) && $aid.length <= 64)",
             "$pid": {
-              ".validate": "($pid.matches(/^[A-Za-z0-9_-]+$/) && $pid.length <= 64) && newData.child('lat').isNumber() && newData.child('lng').isNumber() && newData.child('typeId').isString()"
+              ".validate": "($pid.matches(/^[A-Za-z0-9_-]+$/) && $pid.length <= 64) && newData.child('lat').isNumber() && newData.child('lng').isNumber() && newData.child('typeId').isString()",
+              "no": {
+                ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 65535 && newData.val() % 1 === 0"
+              },
+              "ph": {
+                ".validate": "newData.isNumber() && newData.val() > 0"
+              }
+            }
+          }
+        },
+        "photos": {
+          ".read": "(auth != null && root.child('groups/'+$gid+'/members/'+auth.uid).exists())",
+          "$aid": {
+            ".read": "((auth != null && root.child('groups/'+$gid+'/guests/'+auth.uid).child('expires').val() > now) && root.child('groups/'+$gid+'/hunts/'+root.child('groups/'+$gid+'/guests/'+auth.uid).child('hid').val()+'/areas/'+$aid).val() === true)",
+            ".write": "(auth != null && (root.child('groups/'+$gid+'/members/'+auth.uid).child('role').val() === 'admin' || root.child('groups/'+$gid+'/members/'+auth.uid).child('role').val() === 'leader' || root.child('groups/'+$gid+'/members/'+auth.uid).child('role').val() === 'editor'))",
+            ".validate": "($aid.matches(/^[A-Za-z0-9_-]+$/) && $aid.length <= 64)",
+            "$pid": {
+              ".validate": "($pid.matches(/^[A-Za-z0-9_-]+$/) && $pid.length <= 64) && newData.hasChildren(['d','t'])",
+              "d": {
+                ".validate": "newData.isString() && newData.val().beginsWith('data:image/jpeg;base64,') && newData.val().length <= 400000"
+              },
+              "t": {
+                ".validate": "newData.isNumber() && newData.val() > 0"
+              },
+              "by": {
+                ".validate": "newData.isString() && newData.val().length <= 128"
+              },
+              "$other": {
+                ".validate": false
+              }
             }
           }
         },

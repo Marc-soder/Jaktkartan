@@ -311,7 +311,7 @@ async function inviteRevokeAll(){
   await B.uncheck(`[data-area="${aid2}"]`);
   check(await B.isVisible('#hfOk') && (await B.innerText('#hfPlan')) === 'Skapa och planera', 'formuläret har både Skapa jakt och Skapa och planera');
   await B.click('#hfPlan'); await W(B, 600);
-  check(await B.isVisible('#planBody') && (await B.innerText('#planBody')).includes('Pass') && (await B.innerText('#planBody')).includes('Rita såt'), 'Skapa och planera öppnar planeringen direkt för den nya jakten');
+  check(await B.isVisible('#planBody') && (await B.innerText('#planBody')).includes('3 – Kalhygget') && (await B.innerText('#planBody')).includes('Rita såt'), 'Skapa och planera öppnar planeringen direkt för den nya jakten');
   await B.click('#plClose'); await W(B, 200);
   const hid = Object.keys(data.groups[gid].hunts || {})[0], hunt = hid && data.groups[gid].hunts[hid];
   check(hunt && hunt.species.radjur && hunt.species.vildsvin && hunt.areas[aid] === true && !hunt.areas[aid2] && data.huntCodes[hunt.code].hid === hid, 'Bob (jaktledare) skapade jakt med vilt, ett område och jaktkod');
@@ -489,6 +489,51 @@ async function inviteRevokeAll(){
   await C.evaluate(([la, ln]) => __fk.showMe(la - 0.01, ln, 5), [pa.lat, pa.lng]); await head(5);
   check(await C.locator('#cmpNo path').count() === 0 && !(await C.evaluate(() => document.getElementById('compassBtn').classList.contains('nofire'))), 'mer än 300 m från passet: inga röda fält och ingen varning');
   await C.evaluate(() => __fk.showMe(58.72, 14.61, 12));
+  // ---- Skjutriktningar sparade på passet (gäller i alla jakter), jaktens egna, och popupen med bild och karta ----
+  await B.evaluate(([g, h]) => __fk.openPlan(__fk.cloud.groups[g], h), [gid, hid]); await W(B, 300);
+  await B.click(`[data-pl="dirs"][data-p="${pB}"]`); await W(B, 200);
+  check((await B.innerText('#roseBase')).includes('inga sparade') && await B.locator('#roseKeep').count() === 1, 'jaktledaren kan spara skjutriktningarna på passet');
+  await B.click('.rose-w[data-i="8"]'); await B.check('#roseKeep'); await B.click('#roseOk'); await W(B, 800);
+  check(data.groups[gid].pins[aid][pB].no === 256 && !('no' in ((plan().stands || {})[pB] || {})), `riktningen sparas på passet hos laget, inte i jakten (${data.groups[gid].pins[aid][pB].no})`);
+  await W(C, 400);
+  check(await cnt(C, 'plan-nofire') === 2, 'gästen ser också sektorn som är sparad på passet');
+  await B.click(`[data-pl="dirs"][data-p="${pB}"]`); await W(B, 200);
+  check(await B.locator('.rose-w.on').count() === 1 && (await B.innerText('#roseBase')).includes('ej mot S'), 'jaktens riktningar börjar från passets');
+  await B.click('.rose-w[data-i="8"]'); await B.click('.rose-w[data-i="4"]');
+  check((await B.innerText('#roseMode')).includes('bara den här jakten'), 'det syns att ändringen bara gäller den här jakten');
+  await B.click('#roseOk'); await W(B, 800);
+  check(plan().stands[pB].no === 16 && data.groups[gid].pins[aid][pB].no === 256 && (await B.innerText('#planBody')).includes('Ej mot O (ändrat för jakten)'), 'jaktens riktning sparas i jakten och passet är oförändrat');
+  await B.click('#plClose'); await W(B, 300);
+  // Bild på passet: väljs i nålens formulär, krymps till JPEG och delas med laget
+  await B.evaluate(p => __fk.openPinForm({id:p}), pB); await W(B, 300);
+  check(await B.isVisible('#pfDirs') && await B.locator('#pfRose .rose-w.on').count() === 1 && (await B.innerText('#pfRoseTxt')).includes('S.'), 'nålens formulär visar passets egna riktningar');
+  await B.setInputFiles('#pfPhotoFile', path.join(__dirname, 'tile_osm.png')); await W(B, 800);
+  check(await B.isVisible('#pfPhotoImg') && (await B.getAttribute('#pfPhotoImg', 'src')).startsWith('data:image/jpeg;base64,') && await B.isVisible('#pfPhotoDel'), 'bilden krymps till JPEG och visas i formuläret');
+  await B.click('#pinForm button[type=submit]'); await W(B, 1000);
+  const phB = (((data.groups[gid].photos || {})[aid] || {})[pB]) || {};
+  check(typeof phB.d === 'string' && phB.d.startsWith('data:image/jpeg;base64,') && phB.d.length <= 400000 && phB.t === data.groups[gid].pins[aid][pB].ph && phB.by === 'bob', 'bilden sparas hos laget, och nålen har bildens tid');
+  await W(C, 400);
+  await C.evaluate(p => { let m = null; __fk.map.eachLayer(l => { if(l.pinId === p) m = l; }); m.openPopup(); }, pB); await W(C, 900);
+  const ppNo = await C.innerText('.leaflet-popup .pp-no');
+  check(ppNo.includes('Skjut inte mot O') && ppNo.includes('ändrat för') && await C.locator('.leaflet-popup .pp-map .leaflet-tile-pane').count() === 1, `passets popup har jaktens förbjudna riktning och en liten karta: ${ppNo}`);
+  check(await C.evaluate(() => { let n = 0; __fk.ppMini.map.eachLayer(l => { if(l instanceof L.Polygon) n++; }); return n; }) === 1, 'den lilla kartan har en röd sektor');
+  check(await C.locator('.leaflet-popup .pp-photo.ok').count() === 1 && (await C.getAttribute('.leaflet-popup .pp-photo img', 'src')).startsWith('data:image/jpeg;base64,'), 'gästen ser passets bild i popupen');
+  await C.screenshot({path:shot('c_popup.png')});
+  await C.click('.leaflet-popup .pp-photo'); await W(C, 300);
+  check(await C.isVisible('.photo-full'), 'ett tryck på bilden visar den större');
+  await C.click('#phClose'); await W(C, 700);
+  check(await C.evaluate(() => !__fk.ppMini.map), 'den lilla kartan tas bort när popupen stängs');
+  // Som passet: jakten följer passet igen. Rensa och spara på passet: passet har inga riktningar.
+  await B.evaluate(([g, h]) => __fk.openPlan(__fk.cloud.groups[g], h), [gid, hid]); await W(B, 300);
+  await B.click(`[data-pl="dirs"][data-p="${pB}"]`); await W(B, 200); await B.click('#roseReset'); await B.click('#roseOk'); await W(B, 800);
+  check(!('no' in (plan().stands[pB] || {})) && plan().stands[pB].who === 'Kalle utan app', 'Som passet tar bort jaktens egna riktningar');
+  await B.click(`[data-pl="dirs"][data-p="${pB}"]`); await W(B, 200); await B.click('#roseClear'); await B.check('#roseKeep'); await B.click('#roseOk'); await W(B, 800);
+  check(!('no' in data.groups[gid].pins[aid][pB]) && !('no' in (plan().stands[pB] || {})), 'riktningarna kan tas bort från passet');
+  await B.click('#plClose'); await W(B, 300);
+  await B.evaluate(p => __fk.openPinForm({id:p}), pB); await W(B, 600);
+  check(await B.isVisible('#pfPhotoImg'), 'bilden visas när nålen ändras igen');
+  await B.click('#pfPhotoDel'); await B.click('#pinForm button[type=submit]'); await W(B, 900);
+  check(!(((data.groups[gid].photos || {})[aid] || {})[pB]) && !('ph' in data.groups[gid].pins[aid][pB]), 'bilden tas bort hos laget');
   // ---- Incheckning på passet ----
   const chk = () => (((data.groups[gid].huntCheck || {})[hid] || {})['anon-carl']) || null;
   await B.evaluate(() => { window.__toasts = []; const t = document.getElementById('toast'); new MutationObserver(() => window.__toasts.push(t.textContent)).observe(t, {childList:true, characterData:true, subtree:true}); });
@@ -1355,6 +1400,13 @@ async function inviteRevokeAll(){
   check(!D('a2').write('/groups/g', null).allowed && D('o').write('/groups/g', null).allowed, 'regel: bara ägaren kan ta bort laget');
   check(D('e').write('/groups/g/pins/ar/n', {lat:1, lng:2, typeId:'t'}).allowed && !D('v').write('/groups/g/pins/ar/n', {lat:1, lng:2, typeId:'t'}).allowed && !D('e').write('/groups/g/pins/ar/n', {lat:'x', lng:2, typeId:'t'}).allowed, 'regel: medlem skriver nål, läsare nekas, ogiltig nål nekas');
   check(!D('e').write('/groups/g/hunts/h2', {name:'J', expires:1, code:'ABCDEFGH'}).allowed && !D('e').write('/huntCodes/NEWCODE1', {gid:'g', hid:'h2', expires:1}).allowed, 'regel: vanlig medlem kan inte skapa jakt');
+  const NP = x => Object.assign({lat:1, lng:2, typeId:'t'}, x);
+  check(D('e').write('/groups/g/pins/ar/n', NP({no:256, ph:t0})).allowed && D('e').write('/groups/g/pins/ar/n', NP({no:65535})).allowed && [{no:0}, {no:70000}, {no:1.5}, {no:'S'}, {ph:'x'}, {ph:0}].every(x => !D('e').write('/groups/g/pins/ar/n', NP(x)).allowed), 'regel: passets skjutriktningar (heltal 1–65535) och bildens tid på nålen');
+  const PIC = {d:'data:image/jpeg;base64,/9j/AAAA', t:t0, by:'e'};
+  check(D('e').write('/groups/g/photos/ar/n', PIC).allowed && D('a2').write('/groups/g/photos/ar/n', PIC).allowed && !D('v').write('/groups/g/photos/ar/n', PIC).allowed && !D('gu').write('/groups/g/photos/ar/n', PIC).allowed && !D('x').write('/groups/g/photos/ar/n', PIC).allowed, 'regel: de som får ändra nålar sparar bilder, läsare, gäster och utomstående kan inte');
+  check([{d:'data:image/png;base64,AAAA', t:t0}, {d:'data:image/jpeg;base64,' + 'A'.repeat(400000), t:t0}, {d:PIC.d}, {d:PIC.d, t:'nu'}, Object.assign({x:1}, PIC), {d:'<script>', t:t0}].every(x => !D('e').write('/groups/g/photos/ar/n', x).allowed) && !D('e').write('/groups/g/photos/a r/n', PIC).allowed, 'regel: bara JPEG upp till 400 000 tecken, med tid, utan andra fält');
+  check(D('v').read('/groups/g/photos/ar').allowed && D('gu').read('/groups/g/photos/ar').allowed && !D('gu').read('/groups/g/photos').allowed && !D('x').read('/groups/g/photos/ar').allowed && !D('gu', t0 + 2000).read('/groups/g/photos/ar').allowed, 'regel: lagets medlemmar och jaktens gäster ser bilderna i jaktens områden, ingen annan');
+  check(D('e').write('/groups/g/photos/ar/n', null).allowed && D('e').write('/groups/g/photos/ar', null).allowed && !D('v').write('/groups/g/photos/ar', null).allowed, 'regel: bilder tas bort av den som får ändra nålar');
   check(D('gu').read('/groups/g/pins/ar').allowed && D('gu').read('/groups/g/hunts/h').allowed && !D('gu', t0 + 2000).read('/groups/g/pins/ar').allowed && !D('gu', t0 + 2000).read('/groups/g/meta').allowed, 'regel: gäståtkomst upphör av sig själv när tiden gått ut');
   check(D('y').write('/groups/g/guests/y', {hid:'h', code:'HUNTCODE', name:'Y', expires:t0 + 1000}).allowed && !D('y').write('/groups/g/guests/y', {hid:'h', code:'HUNTCODE', name:'Y', expires:t0 + 9e9}).allowed && !D('y', t0 + 2000).write('/groups/g/guests/y', {hid:'h', code:'HUNTCODE', name:'Y', expires:t0 + 1000}).allowed, 'regel: gäst kan inte förlänga sin tid eller gå med efter sluttid');
   const P = {lat:1, lng:1, t:1};

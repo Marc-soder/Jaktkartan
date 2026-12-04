@@ -329,6 +329,17 @@ body.loupe-on .compass,body.loupe-on .mode-chip,body.loupe-on .powerchip{visibil
 .rn-row.same .rn-new{font-weight:400;color:var(--muted)}
 .rn-bar{margin-top:12px}
 .rn-start .input{max-width:140px}
+.pp-photo{display:block;width:100%;height:140px;margin:6px 0;padding:0;border:0;border-radius:8px;overflow:hidden;background:var(--surface-2);cursor:zoom-in}
+.pp-photo img{display:block;width:100%;height:100%;object-fit:cover}
+.pp-photo:not(.ok) img{visibility:hidden}
+.pp-no{font-size:13px;font-weight:600;color:#b91c1c;margin:6px 0 4px}
+.pp-map{height:150px;border-radius:8px;border:1px solid var(--line);margin:0 0 6px;background:var(--surface-2)}
+.photo-full{display:block;max-width:100%;max-height:70dvh;margin:0 auto;border-radius:10px}
+.pf-photo{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.pf-photo img{width:96px;height:72px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
+.pf-rose .rose{width:min(300px,100%)}
+.rn-startrow{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap}
+.rn-startrow .btn{margin-bottom:2px}
 .heat-filters{display:grid;gap:6px;padding:0 8px 8px}
 .heat-filters .input{min-height:38px;padding:6px 10px;font-size:14px}
 .heat-canvas{position:absolute;left:0;top:0;pointer-events:none}
@@ -983,7 +994,7 @@ function defaultState(){
   const P = (name,typeId,areaId,lat,lng,note) => ({id:uid(),name,typeId,areaId,lat,lng,note:note||'',created:now,updated:now,example:true});
   const pins = [
     P('Tornet vid mossen','t-torn',exJ,58.7221,14.6052,'Bra utsikt mot mossen. Vind från väst är bäst.'),
-    P('Pass 3 – kalhygget','t-pass',exJ,58.7183,14.6210,''),
+    P('3 – Kalhygget','t-pass',exJ,58.7183,14.6210,''),
     P('Kamera vid vägen','t-kamera',exJ,58.7205,14.6128,'Byt batteri i oktober.'),
     P('Bommen','t-p',exJ,58.7262,14.5903,'Nyckel hos jaktledaren.'),
     P('Jaktstugan','t-hus',exJ,58.7281,14.5964,''),
@@ -1146,9 +1157,13 @@ function findMarker(id){ const c = pinMarkers.get(id); return c ? c.m : null; }
 
 function pinPopup(id){
   const p = pinById(id); const t = typeById(p.typeId); const a = p.areaId ? areaById(p.areaId) : null;
+  // Pass och torn: förbjudna skjutriktningar som text och på en liten karta. Bilden hämtas när popupen öppnas.
+  const nn = isStandType(t) ? pinNoNow(p) : {no:0}, dirs = maskDirs(nn.no);
   const el = h(`<div class="pp">
     <h4>${esc(p.name || t.name)}</h4>
     <div class="ptype">${swatch(t,'sm')}<span>${esc(t.name)}${a ? ' · ' + esc(a.name) : ''}</span></div>
+    ${p.ph ? `<button class="pp-photo" type="button" aria-label="Visa bilden större"><img alt="Bild på ${esc(p.name || t.name)}"></button>` : ''}
+    ${dirs.length ? `<div class="pp-no">Skjut inte mot ${esc(dirs.join(', '))}${nn.hunt ? ` <span class="muted">(ändrat för ${esc(nn.hunt)})</span>` : ''}</div><div class="pp-map" aria-label="Karta med förbjudna skjutriktningar"></div>` : ''}
     ${p.note ? `<div class="pnote">${esc(p.note)}</div>` : ''}
     <div class="pc">${fmtLatLng(p.lat,p.lng)}<br>SWEREF 99 TM ${fmtSweref(p.lat,p.lng)}${myPos ? '<br>' + fmtDist(distM(myPos,p)) + ' bort' : ''}</div>
     <div class="pbtns">
@@ -1156,6 +1171,7 @@ function pinPopup(id){
       ${canEditPin(p) ? '<button class="btn sm" type="button" data-act="edit">Redigera</button>' : ''}
     </div></div>`);
   const eb = el.querySelector('[data-act=edit]'); if(eb) eb.addEventListener('click', () => { map.closePopup(); openPinForm({id}); });
+  pinPopupExtras(el, p);
   return el;
 }
 const ICON_NAV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 11 20.5 3.5 13 20.5l-2-7.5Z"/></svg>';
@@ -1701,6 +1717,8 @@ function openPinForm(opts){
   let areaId = fromPin ? p.areaId : (opts.areaId !== undefined ? opts.areaId : autoArea(typeId));
   if(areaId && !areaById(areaId)) areaId = null;
   const nameVal = fromPin ? p.name : (opts.name || ''), noteVal = fromPin ? p.note : (opts.note || '');
+  // Förbjudna skjutriktningar (pass och torn) och bild. photo: undefined = oförändrad, null = ta bort, sträng = ny bild.
+  let no = opts.no !== undefined ? opts.no : (editing ? pinNo(p) : 0), photo = opts.photo;
   openModal(`<h2>${editing ? 'Ändra nål' : 'Ny nål'}</h2>
     <form id="pinForm">
       <label class="field"><span>Namn</span><input class="input" id="pfName" maxlength="80" value="${esc(nameVal)}" placeholder="t.ex. Tornet vid mossen"></label>
@@ -1711,6 +1729,14 @@ function openPinForm(opts){
       <p class="pwarn" id="pfPriv" hidden>Utan område är nålen privat: bara du ser den. Välj ett område märkt ”delat” för att jaktlaget ska se den.</p>
       <p class="pwarn" id="pfShare" hidden>Svampnålen delas med jaktlaget i det här området. Välj Utan område eller ett eget område för att bara du ska se den.</p>
       <label class="field"><span>Anteckning</span><textarea class="input" id="pfNote" maxlength="2000" placeholder="Vindriktning, bästa tid, nyckel …">${esc(noteVal)}</textarea></label>
+      <div class="field" id="pfDirs" hidden><span>Förbjudna skjutriktningar</span>
+        <p class="small muted" style="margin:0">Tryck på riktningarna där det är förbjudet att skjuta. De gäller i alla jakter, och jaktledaren kan ändra dem för en enskild jakt. Siffrorna är de närmaste passen och tornen i området.</p>
+        <div id="pfRose" class="pf-rose"></div><p class="small" id="pfRoseTxt" style="margin:0"></p>
+        <div class="btnrow"><button class="btn sm ghost" type="button" id="pfRoseClear">Rensa riktningarna</button></div></div>
+      <div class="field"><span>Bild</span><div class="pf-photo"><img id="pfPhotoImg" alt="Nålens bild" hidden>
+        <label class="btn sm" id="pfPhotoAdd"><input type="file" id="pfPhotoFile" accept="image/*" hidden><span>Lägg till bild</span></label>
+        <button class="btn sm ghost" type="button" id="pfPhotoDel" hidden>Ta bort bilden</button></div>
+        <p class="small muted" id="pfPhotoNote" style="margin:0">Bilden krymps innan den sparas. I ett delat område ser jaktlaget den.</p></div>
       <div class="coordbox"><b>WGS 84</b>${fmtLatLng(lat,lng)}<br><b>SWEREF 99 TM</b>${fmtSweref(lat,lng)}</div>
       <div class="actions">
         <button class="btn primary grow" type="submit">Spara</button>
@@ -1726,13 +1752,38 @@ function openPinForm(opts){
       m.querySelector('#pfShare').hidden = !sv || !isShared(v); };
     let areaTouched = false;
     m.querySelector('#pfArea').addEventListener('change', () => { areaTouched = true; priv(); }); priv();
-    const collect = () => ({lat, lng, name:m.querySelector('#pfName').value.trim(), note:m.querySelector('#pfNote').value, typeId:typeId, areaId:m.querySelector('#pfArea').value === '__new' ? areaId : (m.querySelector('#pfArea').value || null)});
+    const collect = () => ({lat, lng, no, photo, name:m.querySelector('#pfName').value.trim(), note:m.querySelector('#pfNote').value, typeId:typeId, areaId:m.querySelector('#pfArea').value === '__new' ? areaId : (m.querySelector('#pfArea').value || null)});
+    // Skjutriktningar: visas för pass och torn
+    const dirs = () => {
+      const box = m.querySelector('#pfDirs'); box.hidden = !isStandType(typeById(typeId)); if(box.hidden) return;
+      const v = m.querySelector('#pfArea').value, nb = pinNeighbors({id:editing ? p.id : '', lat, lng, areaId:v && v !== '__new' ? v : null});
+      m.querySelector('#pfRose').innerHTML = roseSvg(no, nb);
+      const d = maskDirs(no); m.querySelector('#pfRoseTxt').textContent = d.length ? `Förbjudet att skjuta mot ${d.join(', ')}.` : 'Inga förbjudna riktningar.';
+    };
+    const tog = (w, focus) => { if(!w) return; const i = w.dataset.i; no ^= 1 << +i; dirs(); if(focus){ const n = m.querySelector(`#pfRose .rose-w[data-i="${esc(i)}"]`); if(n) n.focus(); } };
+    m.querySelector('#pfRose').addEventListener('click', e => tog(e.target.closest('.rose-w')));
+    m.querySelector('#pfRose').addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); tog(e.target.closest('.rose-w'), true); } });
+    m.querySelector('#pfRoseClear').addEventListener('click', () => { no = 0; dirs(); });
+    m.querySelector('#pfArea').addEventListener('change', dirs);
+    dirs();
+    // Bild
+    const showPhoto = d => { const im = m.querySelector('#pfPhotoImg'); im.hidden = !d; if(d) im.src = d; else im.removeAttribute('src');
+      m.querySelector('#pfPhotoDel').hidden = !d; m.querySelector('#pfPhotoAdd span').textContent = d ? 'Byt bild' : 'Lägg till bild'; };
+    if(typeof photo === 'string') showPhoto(photo);
+    else if(photo === undefined && editing && p.ph) photoGet(p).then(d => { if(photo === undefined && d && m.isConnected) showPhoto(d); });
+    m.querySelector('#pfPhotoFile').addEventListener('change', e => {
+      const f = e.target.files && e.target.files[0]; e.target.value = ''; if(!f) return;
+      m.querySelector('#pfPhotoNote').textContent = 'Krymper bilden …';
+      photoShrink(f).then(d => { photo = d; showPhoto(d); m.querySelector('#pfPhotoNote').textContent = 'Bilden sparas när du trycker Spara.'; })
+        .catch(() => { m.querySelector('#pfPhotoNote').textContent = 'Bilden kunde inte läsas. Välj en annan bild (JPEG eller PNG).'; });
+    });
+    m.querySelector('#pfPhotoDel').addEventListener('click', () => { photo = null; showPhoto(null); m.querySelector('#pfPhotoNote').textContent = 'Bilden tas bort när du trycker Spara.'; });
     m.querySelector('#pfType').addEventListener('change', e => {
       if(e.target.value !== '__new'){
         typeId = e.target.value;
         // Har man inte valt område själv följer det med typen: svamp privat, jaktnålar i lagets område
         if(autoPick && !areaTouched){ const a = autoArea(typeId) || '', sel = m.querySelector('#pfArea'); if([...sel.options].some(o => o.value === a)) sel.value = a; }
-        priv(); return;
+        priv(); dirs(); return;
       }
       const draft = collect(); closeModal();
       openTypeForm(null, newType => openPinForm(Object.assign(editing ? {id:opts.id, draft:true} : {}, draft, {typeId:newType ? newType.id : draft.typeId})));
@@ -1748,6 +1799,8 @@ function openPinForm(opts){
       else { pin = {id:uid(), name, note, typeId:tId, areaId:aId, lat, lng, created:Date.now(), updated:Date.now()}; state.pins.push(pin); }
       lastTypeId = tId; lastAreaId = aId;
       const t = typeById(tId); const a = aId ? areaById(aId) : null;
+      if(isStandType(t) && no) pin.no = no; else delete pin.no;
+      if(photo === null) photoSet(pin, null); else if(typeof photo === 'string') photoSet(pin, photo);
       if(!editing){
         if(t.visible === false && !state.settings.svampMode) t.visible = true;
         if(a && a.visible === false) a.visible = true;
@@ -1760,7 +1813,7 @@ function openPinForm(opts){
     if(editing){
       m.querySelector('#pfMove').addEventListener('click', () => { closeModal(); startPlacing({mode:'move', id:p.id}); });
       const del = m.querySelector('#pfDel');
-      del.addEventListener('click', () => confirmClick(del, 'Bekräfta borttagning', () => { state.pins = state.pins.filter(x => x.id !== p.id); save(); closeModal(); renderAll(); toast('Nålen togs bort'); }));
+      del.addEventListener('click', () => confirmClick(del, 'Bekräfta borttagning', () => { state.pins = state.pins.filter(x => x.id !== p.id); if(p.ph) photoSet(p, null); save(); closeModal(); renderAll(); toast('Nålen togs bort'); }));
     }
   });
 }
@@ -2251,7 +2304,7 @@ document.addEventListener('focusout', () => setTimeout(unscroll, 50));
 window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { setSheet(sheet, true); map.invalidateSize(); }, 120); });
 
 /* Testkrok */
-window.__fk = {fromSweref99, parseBorderFile, simplifyRing, pinLook, pinGeom, setPinLook, pinSvg, areaAt, setLastArea:v => { lastAreaId = v; }, driveFocus, passMatrixHtml, planMap, planMapStart, planMapStop, pocket, pocketOn, pocketOff, posLost, gpsPos, webHide, posMarkers:() => posMarkers, calIcs, icsFold, calGcalUrl, natQ, natUpdAsk, NAT, natTok, natId, natGpsStart, checkedIn, huntInvitesCheck, calInvites, joinByCode, renderPositions, follow, posFocus, pinVisible, renderAreaView, nav, setTab, openTeam, navBack, drawerOpen, docsPdf, docs, openDocs, docsLock, docsRemind, planStands, planFocus, driveList, lottery, passIssues, renderDriveBar, driveBarHide:() => driveBar.hide, swUpd, openCal, calHunts, startHunt, isoWeek, huntState, passNeighbors, pinById, roseSvg, neighborList, sosOthers, renderSos, power, powerUpdate, gpsMode:() => ({watch:cloud.watchId != null, timer:!!cloud.gpsTimer}), checkPass, sunTimes, msgPlain:() => msgPlain, msgPeopleFor:(gid, hid) => msgPeople(cloud.groups[gid], hid), compassState:() => ({heading:compass.heading, rot:compass.rot}), planHunts, maskRuns, maskDirs, openPlan, planLayer:() => planLayer, meRings:() => meRings.radii.slice(), meRingRadii, setMeRings, forgetMe, fmtDist, panLine:() => pan.line, renumberPlan, passRest, openRenumber, undoRenumber, heat, heatPoints, zoomToArea, startCompass, compass, renderObs, wind, pan, measure:() => measure, distM, bearingDeg, crossLatLng, crossPoint, panToCross, setSheet, sheet:() => sheet, renderAll, drawingPts:() => drawing && drawing.pts, shots:() => shots, shotImgToLatLng, loupe, trail, showMe, personColor, areaHa, parseBorder, parseRing, startDrawing, openAreaForm, roads, cloud, VILT, viltLawful, viltRows, parseCfg, state:() => state, toSweref99TM, parseKML, parseGPX, parseCSV, parseGeoJSON, map, gbif, setSvampMode, loadGbifInView, fitAll, startPlacing, openPinForm};
+window.__fk = {photoShrink, photoSet, photoGet, photoMem, pinNoNow, pinNo:p => pinNo(p), noOf:(s, p) => noOf(s, p), openDirs, ppMini, fromSweref99, parseBorderFile, simplifyRing, pinLook, pinGeom, setPinLook, pinSvg, areaAt, setLastArea:v => { lastAreaId = v; }, driveFocus, passMatrixHtml, planMap, planMapStart, planMapStop, pocket, pocketOn, pocketOff, posLost, gpsPos, webHide, posMarkers:() => posMarkers, calIcs, icsFold, calGcalUrl, natQ, natUpdAsk, NAT, natTok, natId, natGpsStart, checkedIn, huntInvitesCheck, calInvites, joinByCode, renderPositions, follow, posFocus, pinVisible, renderAreaView, nav, setTab, openTeam, navBack, drawerOpen, docsPdf, docs, openDocs, docsLock, docsRemind, planStands, planFocus, driveList, lottery, passIssues, renderDriveBar, driveBarHide:() => driveBar.hide, swUpd, openCal, calHunts, startHunt, isoWeek, huntState, passNeighbors, pinById, roseSvg, neighborList, sosOthers, renderSos, power, powerUpdate, gpsMode:() => ({watch:cloud.watchId != null, timer:!!cloud.gpsTimer}), checkPass, sunTimes, msgPlain:() => msgPlain, msgPeopleFor:(gid, hid) => msgPeople(cloud.groups[gid], hid), compassState:() => ({heading:compass.heading, rot:compass.rot}), planHunts, maskRuns, maskDirs, openPlan, planLayer:() => planLayer, meRings:() => meRings.radii.slice(), meRingRadii, setMeRings, forgetMe, fmtDist, panLine:() => pan.line, renumberPlan, renumberNext, passRest, passNum, passName, openRenumber, undoRenumber, heat, heatPoints, zoomToArea, startCompass, compass, renderObs, wind, pan, measure:() => measure, distM, bearingDeg, crossLatLng, crossPoint, panToCross, setSheet, sheet:() => sheet, renderAll, drawingPts:() => drawing && drawing.pts, shots:() => shots, shotImgToLatLng, loupe, trail, showMe, personColor, areaHa, parseBorder, parseRing, startDrawing, openAreaForm, roads, cloud, VILT, viltLawful, viltRows, parseCfg, state:() => state, toSweref99TM, parseKML, parseGPX, parseCSV, parseGeoJSON, map, gbif, setSvampMode, loadGbifInView, fitAll, startPlacing, openPinForm};
 })();
 </script>
 </body>
