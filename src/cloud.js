@@ -481,7 +481,9 @@ const trail = {own:[], watchId:null, wake:null, timer:null, nat:false};
 const trailRec = () => trail.watchId != null || trail.nat;
 try { const v = JSON.parse(lsGet(TRAIL_KEY) || '[]'); if(Array.isArray(v)) trail.own = v.filter(p => p && typeof p.lat === 'number' && typeof p.lng === 'number' && Date.now() - p.t < TRAIL_KEEP); } catch(e){}
 const trailMinutes = () => { const v = state.settings.trailMin; return typeof v === 'number' && v >= 0 ? v : 30; };
+/* Det egna spåret sparas bara när Spela in mitt spår är på. (Delar man positionen under jakten ser laget ändå jaktens spår.) */
 function trailAdd(lat, lng, acc){
+  if(!trailRec()) return;
   if(acc > 100) return;
   const now = Date.now(), last = trail.own[trail.own.length - 1];
   if(last && now - last.t < 60000 && distM(last, {lat, lng}) < 5) return;
