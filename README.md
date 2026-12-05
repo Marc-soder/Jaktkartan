@@ -33,6 +33,8 @@ Efter merge klistrar du in den nya filen i Firebase-konsolen under Realtime Data
 | `src/overlay.js` | Skärmdumpar ovanpå kartan, som hjälp att rita gränser och lägga ut pass. Sparas bara i webbläsaren. |
 | `src/plan.js` | Jaktplan: vem som står på vilket pass, förbjudna skjutriktningar, såtar och vägar för hundförare och drevkarlar. |
 | `src/msg.js` | Krypterade meddelanden mellan jaktens deltagare. |
+| `src/wx.js` | Väder och vind för planerade jakter: prognosen för jaktdagen från Open-Meteo, timme för timme under jakttiden, på jaktens kort och i Planera jakten. Under Placera skyttar visar vindpilarna prognosens vind för vald timme. |
+| `src/offmap.js` | Kartor offline: Lantmäteriets Topografiska webbkarta som bakgrund, och nedladdning av ett område (zoomnivå 8–15) till IndexedDB. Kräver ett eget konto hos Lantmäteriet, som bara sparas på enheten. |
 | `src/mesh.js` | Skicka meddelanden, nödlarm och min position via Meshtastic. Öppnar Meshtastic-appen med texten ifylld i vald kanal (Meshtastic-appen har inget gränssnitt för andra appar sedan version 2.8.0). |
 | `src/sw.js`, `src/manifest.webmanifest`, `src/icons/` | Offline och installation på hemskärmen. Byggs till roten (`sw.js` får en version från `index.html`). Ändra inte i roten. |
 | `src/cal.js` | Kalendern: planerade jakter och inbjudningar för varje användare. |

@@ -949,6 +949,14 @@ body.loupe-on .compass,body.loupe-on .mode-chip,body.loupe-on .powerchip{visibil
 .chat-bar{position:sticky;bottom:-24px;z-index:2;display:flex;align-items:flex-end;gap:6px;margin:8px -4px -24px;padding:8px 4px 24px;background:var(--bg)}
 .chat-bar textarea.input{flex:1;height:40px;min-height:40px;max-height:120px;resize:none;padding:8px 10px;font-size:15px;line-height:1.4}
 .chat-bar .btn,.chat-bar .iconbtn{flex:none;height:40px}
+.lm-frame{position:absolute;z-index:650;inset:18% 12% 30%;border:3px dashed var(--accent);border-radius:6px;box-shadow:0 0 0 9999px rgba(0,0,0,.28);pointer-events:none}
+@media (min-width:860px){.lm-frame{inset:12% 12% 24%}}
+.lm-row{display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.lm-prog{display:grid;gap:4px;margin-top:8px}
+.lm-bar{height:8px;border-radius:4px;background:var(--surface-2);overflow:hidden}
+.lm-bar span{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+.mesh-count{text-align:right}
+.mesh-count.over{color:var(--danger);font-weight:700}
 .iconbtn.mesh-tg.on{background:var(--accent);border-color:var(--accent);color:#fff}
 .chat-bar.mesh textarea.input{border-color:var(--accent)}
 .msg{padding:8px 10px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line)}
@@ -956,6 +964,22 @@ body.loupe-on .compass,body.loupe-on .mode-chip,body.loupe-on .powerchip{visibil
 .msg-h{font-size:13px}
 .msg-t{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:2px}
 .tab.has-news::after{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);margin-left:4px;vertical-align:top}
+.fc{margin:6px 0 4px}
+.fc-sum{font-size:14px;line-height:1.45}
+.fc-i svg,.fc-w svg{width:14px;height:14px;vertical-align:-2px;color:#1a73e8}
+.fc-tab{margin-top:8px;border:1px solid var(--line);border-radius:10px;max-height:300px;overflow-y:auto;overscroll-behavior:contain}
+.fc-row{display:grid;grid-template-columns:2.2em minmax(6.8em,auto) 2.6em 5.4em minmax(0,1fr);gap:6px;align-items:center;width:100%;padding:6px 8px;border:0;border-top:1px solid var(--line);background:none;color:inherit;font:inherit;font-size:13px;line-height:1.25;text-align:left}
+.fc-row:first-child{border-top:0}
+.fc-row.fc-head{position:sticky;top:0;z-index:1;background:var(--surface-2);color:var(--muted);font-size:12px;font-weight:600}
+button.fc-row{cursor:pointer}
+button.fc-row.on{background:var(--accent-soft);box-shadow:inset 3px 0 0 var(--accent)}
+.fc-t{font-family:var(--font-mono);font-size:12px}
+.fc-x{overflow-wrap:anywhere}
+.fc-src{margin-top:4px}
+details.fc-box{margin:8px 0;padding:8px 10px;border-radius:10px;background:var(--surface-2);border:1px solid var(--line)}
+details.fc-box summary{cursor:pointer;font-size:14px;line-height:1.4}
+details.fc-box .fc-tab{background:var(--surface)}
+.pm-wind{display:flex;align-items:center;gap:6px;font-size:14px}.pm-wind .fc-w{flex:1;min-width:0}
 .sunbox{display:grid;gap:3px;margin:8px 0;padding:8px 10px;border-radius:10px;background:var(--surface-2);border:1px solid var(--line)}
 .sun-i{display:inline-block;width:1.3em}
 .powerchip{position:fixed;z-index:950;left:calc(96px + var(--sal));top:calc(14px + var(--sat));padding:5px 10px;border-radius:999px;border:1px solid #15803d;background:var(--surface);color:#15803d;font:600 12px/1 var(--font-body);box-shadow:0 1px 4px rgba(0,0,0,.2)}
@@ -1321,6 +1345,7 @@ input[type=color].color-opt::-webkit-color-swatch{border:0;border-radius:50%}
   </button>
   <div class="ctrl-gap"></div>
   <button class="ctrl" id="btnObs" type="button" title="Viltobservation i jakten" aria-label="Lägg in viltobservation" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.5" cy="15.5" r="3.5"/><circle cx="17.5" cy="15.5" r="3.5"/><path d="M10 15.5h4M4 13l2-7h3l1 6M20 13l-2-7h-3l-1 6"/></svg></button>
+  <button class="ctrl" id="btnMesh" type="button" title="Meshtastic" aria-label="Skicka via Meshtastic" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 13v8"/><circle cx="12" cy="11" r="2"/><path d="M8.5 7.5a5 5 0 0 0 0 7M15.5 7.5a5 5 0 0 1 0 7M5.6 4.6a9 9 0 0 0 0 12.8M18.4 4.6a9 9 0 0 1 0 12.8"/></svg></button>
   <button class="ctrl sos" id="btnSos" type="button" title="Nödläge" aria-label="Nödläge: skicka nödlarm till jaktlaget" hidden>SOS</button>
   <button class="ctrl" id="btnMeasure" type="button" title="Mät avstånd" aria-label="Mät avstånd" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/></svg></button>
   <button class="ctrl" id="btnZoomIn" type="button" title="Zooma in" aria-label="Zooma in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
@@ -1330,12 +1355,13 @@ input[type=color].color-opt::-webkit-color-swatch{border:0;border-radius:50%}
 <div class="layer-pop" id="layerPop" hidden role="dialog" aria-label="Kartlager">
   <h3 class="sec">Bakgrund</h3>
   <div id="baseOpts"></div>
+  <button class="base-opt" type="button" id="popOffline" style="width:100%;border:0;background:none;text-align:left;color:inherit;font:inherit"><span style="width:18px;text-align:center;font-weight:700;color:var(--accent)" aria-hidden="true">↓</span><span><strong>Kartor offline</strong><small>Ladda ned Lantmäteriets karta för jaktmarken, så att den syns utan täckning</small></span></button>
   <label class="base-opt" id="satLabelsRow"><input type="checkbox" id="satLabels"><span>Ortnamn och gränser på satellit</span></label>
   <div class="pop-sep"></div>
   <label class="base-opt"><input type="checkbox" id="popRoads"><span><strong>Skogsvägar och stigar</strong><small id="roadNote">Från OpenStreetMap, syns när du zoomat in</small></span></label>
   <button class="base-opt" type="button" id="popDrawLine" style="width:100%;border:0;background:none;text-align:left;color:inherit;font:inherit"><span style="width:18px;text-align:center;font-weight:700;color:var(--accent)">+</span><span><strong>Rita egen väg, stig eller bäck</strong><small>Saknas en väg eller bäck? Rita den så syns den för jaktlaget</small></span></button>
   <a class="base-opt" href="https://minkarta.lantmateriet.se/" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><span style="width:18px"></span><span><strong>Fastighetsgränser</strong><small>Öppnas i Lantmäteriets Min karta</small></span></a>
-  <label class="base-opt"><input type="checkbox" id="popWind"><span><strong>Vindriktning</strong><small id="windNote">Gult område där vittringen driver, med pilar som visar vinden</small></span></label>
+  <label class="base-opt"><input type="checkbox" id="popWind"><span><strong>Vindriktning</strong><small id="windNote">Blå pilar som visar vart vinden blåser</small></span></label>
   <label class="base-opt" id="planRow" hidden><input type="checkbox" id="popPlan"><span><strong>Jaktplan</strong><small>Såtar, vägar, vem som står var och förbjudna skjutriktningar</small></span></label>
   <label class="base-opt"><input type="checkbox" id="popPower"><span><strong>Sparläge på passet</strong><small>GPS, sändning och animationer går långsammare när du är incheckad och inte rör skärmen, och när batteriet är lågt</small></span></label>
   <label class="base-opt"><input type="checkbox" id="popCompass"><span><strong>Kompass</strong><small>Visar åt vilket håll telefonen pekar</small></span></label>
@@ -1413,11 +1439,10 @@ input[type=color].color-opt::-webkit-color-swatch{border:0;border-radius:50%}
   <div class="dr-list">
     <button class="tab dr-item" type="button" data-tab="konto" aria-selected="false" id="tab-konto">Mitt konto</button>
     <button class="tab dr-item" type="button" data-tab="kalender" aria-selected="false" id="tab-kalender">Kalender</button>
-    <button class="tab dr-item" type="button" data-tab="jakt" aria-selected="false" id="tab-jakt">Jakt</button>
+    <button class="tab dr-item" type="button" data-tab="jakt" aria-selected="true" id="tab-jakt">Jakt</button>
     <div class="dr-teams" id="drTeams"></div>
     <button class="tab dr-item" type="button" data-tab="vilt" aria-selected="false" id="tab-vilt">Vilt</button>
-    <button class="tab dr-item" type="button" data-tab="list" aria-selected="true" id="tab-list">Nålar</button>
-    <button class="tab dr-item" type="button" data-tab="filter" aria-selected="false" id="tab-filter">Filter</button>
+    <button class="tab dr-item" type="button" data-tab="filter" aria-selected="false" id="tab-filter">Sök och filter</button>
     <button class="tab dr-item" type="button" data-tab="data" aria-selected="false" id="tab-data">Data</button>
     <button class="tab dr-item" type="button" data-tab="svamp" aria-selected="false" id="tab-svamp">Svamp</button>
   </div>
@@ -1428,15 +1453,14 @@ input[type=color].color-opt::-webkit-color-swatch{border:0;border-radius:50%}
   <div class="p-head" id="pHead">
     <button class="iconbtn p-menu" id="btnMenu" type="button" aria-label="Meny" aria-controls="drawer" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     <button class="iconbtn p-back" id="pBack" type="button" aria-label="Tillbaka" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
-    <h1 class="p-title" id="pTitle">Nålar</h1>
+    <h1 class="p-title" id="pTitle">Jakt</h1>
     <span class="p-stat" id="pStat"></span>
   </div>
   <div class="tabs" id="subTabs" role="tablist" aria-label="Jaktlaget" hidden></div>
   <div class="p-body" id="pBody">
-    <section data-pane="list" id="paneList"></section>
     <section data-pane="konto" id="paneKonto" hidden></section>
-    <section data-pane="filter" id="paneFilter" hidden></section>
-    <section data-pane="jakt" id="paneJakt" hidden></section>
+    <section data-pane="filter" id="paneFilter" hidden><div id="findBox"></div><div id="filterBody"></div></section>
+    <section data-pane="jakt" id="paneJakt"></section>
     <section data-pane="kalender" id="paneKalender" hidden><div id="calInv"></div><div id="calBox"></div></section>
     <section data-pane="vilt" id="paneVilt" hidden></section>
     <section data-pane="svamp" id="paneSvamp" hidden></section>
@@ -1738,6 +1762,7 @@ const canvasR = L.canvas({padding:0.5});
 const BASES = {
   osm:  {label:'Karta', sub:'OpenStreetMap', make:() => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:20,maxNativeZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-bidragsgivare'})},
   topo: {label:'Terräng', sub:'OpenTopoMap, höjdkurvor', make:() => L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{subdomains:'abc',maxZoom:20,maxNativeZoom:17,attribution:'Kartdata © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, SRTM · Kartstil © <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)'})},
+  lm:   {label:'Terrängkarta', sub:'Lantmäteriet, kan laddas ned för offline', make:() => lmLayer()},
   sat:  {label:'Satellit', sub:'Esri World Imagery', make:() => L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:18,attribution:'Bilder © Esri, Maxar, Earthstar Geographics m.fl.'})},
 };
 const satLabelLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:18,pane:'labels'});
@@ -1754,6 +1779,7 @@ function setBase(key){
     tileStat.err++;
     if(!tileStat.warned && tileStat.err >= 4 && tileStat.ok === 0){
       tileStat.warned = true;
+      if(key === 'lm' && !lmCred()){ toast('Lantmäteriets karta kräver ett konto hos Lantmäteriet. Lägg in det under Kartlager, Kartor offline.', 8000); return; }
       toast(location.protocol === 'file:' && key === 'osm'
         ? 'OpenStreetMap laddas inte när filen öppnas lokalt. Välj Terräng eller Satellit, eller lägg filen på en webbadress.'
         : 'Kartbilderna laddas inte. Öppna sidan i Chrome eller Safari – förhandsvisningar i appar blockerar kartbilder. Annars: kontrollera nätverket.', 9000);
@@ -2031,20 +2057,73 @@ function bottomPad(){ return isDesktop() ? 0 : (parseFloat(getComputedStyle(docu
     const hpx = Math.max(minH() + safeBottom(), Math.min(window.innerHeight - 40, startH + dy)); panel.style.height = hpx + 'px'; document.documentElement.style.setProperty('--sheet-h', (hpx - safeBottom()) + 'px'); syncCross(); if(typeof renderCompass === 'function') renderCompass(); };
   const up = e => { if(!active) return; active = false; panel.classList.remove('dragging');
     if(!moved){ if(e.currentTarget.id === 'handle') setSheet(sheet === 'min' ? 'peek' : sheet === 'peek' ? 'half' : sheet === 'half' ? 'full' : 'peek'); else setSheet(sheet); return; }
-    const hpx = panel.getBoundingClientRect().height - safeBottom(), opts = ['min','peek','half','full'];
-    let best = 'peek', bd = Infinity; for(const o of opts){ const d = Math.abs(sheetHeight(o) - hpx); if(d < bd){ bd = d; best = o; } }
-    setSheet(best); };
+    setSheet(sheetSnap(panel.getBoundingClientRect().height - safeBottom(), 0)); };
   for(const el of [$('#handle'), $('#pHead')]){
     el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move);
     el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
   }
 })();
+/* Läget som panelen stannar i efter ett drag: det närmaste. Efter en snabb svepning nedåt (v > 0, px/ms) det närmaste under. */
+function sheetSnap(hpx, v){
+  const opts = ['min','peek','half','full'];
+  if(v > 0.5){ const below = opts.filter(o => sheetHeight(o) < hpx - 8); if(below.length) return below[below.length - 1]; return 'min'; }
+  let best = 'peek', bd = Infinity; for(const o of opts){ const d = Math.abs(sheetHeight(o) - hpx); if(d < bd){ bd = d; best = o; } }
+  return best;
+}
+/* ---------- Dra nedåt i menyerna ----------
+   På mobilen kan panelen och rutorna dras nedåt var som helst, inte bara i handtaget, så fort innehållet är
+   rullat högst upp. Panelen fälls ned, så att kartan och menyknappen syns, och en ruta stängs.
+   Drar man uppåt rullar innehållet som vanligt. Fält, reglage och kartor tar emot sina egna drag. */
+function swipeDown(root, o){
+  let s = null;
+  const atTop = el => { for(let n = el; n && n.nodeType === 1; n = n.parentElement){ if(n.scrollTop > 0.5) return false; if(n === root) break; } return true; };
+  const skip = t => !t.closest || t.closest('input,textarea,select,[contenteditable="true"],.leaflet-container,[data-noswipe]' + (o.skip ? ',' + o.skip : ''));
+  const end = (e, cancel) => {
+    const st = s; s = null; if(!st || !st.on) return;
+    // Lyfter man fingret efter att ha hållit still räknas det inte som en svepning
+    const v = cancel || (e && e.timeStamp - st.lt > 120) ? 0 : st.v;
+    o.end(st.dy, v);
+  };
+  root.addEventListener('touchstart', e => {
+    s = null;
+    if(e.touches.length !== 1 || (o.ok && !o.ok()) || skip(e.target)) return;
+    const t = e.touches[0]; s = {x:t.clientX, y:t.clientY, on:false, dy:0, v:0, ly:t.clientY, lt:e.timeStamp, el:e.target};
+  }, {passive:true});
+  root.addEventListener('touchmove', e => {
+    if(!s) return;
+    if(e.touches.length !== 1){ end(e, true); return; }
+    const t = e.touches[0], dx = t.clientX - s.x, dy = t.clientY - s.y;
+    if(!s.on){
+      if(Math.max(Math.abs(dx), Math.abs(dy)) < 4) return;
+      // Bara ett drag nedåt, mest lodrätt, när det som rullar redan är högst upp. Annars får webbläsaren draget.
+      if(dy <= 0 || Math.abs(dx) > Math.abs(dy) || !atTop(s.el)){ s = null; return; }
+      s.on = true; s.y = t.clientY; s.ly = t.clientY; s.lt = e.timeStamp; if(o.start) o.start();
+    }
+    if(e.cancelable) e.preventDefault();
+    const dt = e.timeStamp - s.lt; if(dt > 0) s.v = 0.7 * ((t.clientY - s.ly) / dt) + 0.3 * s.v;
+    s.ly = t.clientY; s.lt = e.timeStamp; s.dy = t.clientY - s.y;
+    o.move(s.dy);
+  }, {passive:false});
+  root.addEventListener('touchend', e => end(e, false));
+  root.addEventListener('touchcancel', e => end(e, true));
+}
+/* Panelen: dra nedåt i innehållet. Handtaget och rubriken har redan sitt eget drag ovan. */
+(function(){
+  const panel = $('#panel'); let h0 = 0;
+  swipeDown(panel, {
+    ok: () => !isDesktop(), skip: '#handle,#pHead',
+    start: () => { h0 = panel.getBoundingClientRect().height; panel.classList.add('dragging'); },
+    move: dy => { const hpx = Math.max(minH() + safeBottom(), Math.min(window.innerHeight - 40, h0 - dy)); panel.style.height = hpx + 'px'; document.documentElement.style.setProperty('--sheet-h', (hpx - safeBottom()) + 'px'); syncCross(); if(typeof renderCompass === 'function') renderCompass(); },
+    end: (dy, v) => { panel.classList.remove('dragging'); if(Math.abs(dy) <= 6){ setSheet(sheet); return; } setSheet(sheetSnap(panel.getBoundingClientRect().height - safeBottom(), v)); }
+  });
+})();
 /* ---------- Navigering: sidomenyn och panelen ----------
-   Sidomenyn väljer vad panelen visar (Mitt konto, Nålar, Filter, Svamp, Data, Jakt, Kalender, Vilt).
+   Sidomenyn väljer vad panelen visar (Mitt konto, Sök och filter, Svamp, Data, Jakt, Kalender, Vilt).
+   Appen startar i Jakt. (En egen flik Nålar fanns tidigare: sökningen finns nu överst i Sök och filter.)
    Under Jakt finns en rad per jaktlag: jaktlagets egen vy har flikarna Jakt, Planera, Områden och Medlemmar.
    Pennan vid ett område öppnar områdets vy. Tillbaka-pilen går ett steg tillbaka. */
-const nav = {tab:'list', team:null, sub:'jakt', area:null, from:null};
-const NAV_TITLE = {list:'Nålar', konto:'Mitt konto', filter:'Filter', jakt:'Jakt', kalender:'Kalender', vilt:'Vilt', svamp:'Svamp', data:'Data', area:'Område'};
+const nav = {tab:'jakt', team:null, sub:'jakt', area:null, from:null};
+const NAV_TITLE = {konto:'Mitt konto', filter:'Sök och filter', jakt:'Jakt', kalender:'Kalender', vilt:'Vilt', svamp:'Svamp', data:'Data', area:'Område'};
 function showPane(tab){
   $$('.tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
   $$('[data-pane]').forEach(p => { p.hidden = p.dataset.pane !== tab; });
@@ -2096,14 +2175,18 @@ $('#drawer').addEventListener('click', e => {
   else if(b){ drawerOpen(false); setTab(b.dataset.tab); }
 });
 
-/* ---------- Nållista ---------- */
+/* ---------- Hitta nål (överst i Filter) ----------
+   Det fanns tidigare en egen flik med alla nålar. Nålarna i ett område finns under områdets vy, och en nål kan
+   navigeras till från nålens ruta på kartan. Här finns det som inte finns någon annanstans: sökning bland alla nålar,
+   de närmaste nålarna, och nålar som inte ligger i något område. */
 let listQuery = '';
+const NEAR_MAX = 15;
 function ensureListShell(){
-  const pane = $('#paneList');
+  const pane = $('#findBox');
   if($('#listSearch')) return;
-  pane.innerHTML = `<div id="listBanner"></div><div class="listbar"><input class="input" id="listSearch" type="search" placeholder="Sök nål" aria-label="Sök nål" autocomplete="off">
+  pane.innerHTML = `<h3 class="sec" style="margin-top:0">Hitta nål</h3><div id="listBanner"></div><div class="listbar"><input class="input" id="listSearch" type="search" placeholder="Sök nål" aria-label="Sök nål på namn, anteckning eller typ" autocomplete="off">
     <select class="input" id="listSort" aria-label="Sortering">
-      <option value="type">Typ</option><option value="area">Område</option><option value="name">Namn</option><option value="dist">Avstånd</option>
+      <option value="type">Typ</option><option value="area">Område</option><option value="name">Namn</option><option value="dist">Närmast</option>
     </select></div><div id="listItems"></div>`;
   $('#listSearch').addEventListener('input', e => { listQuery = e.target.value; renderList(); });
   $('#listSort').addEventListener('change', e => { state.settings.sort = e.target.value; save(); if(e.target.value === 'dist' && !myPos) locate(false); renderList(); });
@@ -2119,18 +2202,18 @@ function renderList(){
   $('#listBanner').innerHTML = hasExample ? `<div class="banner"><span>Exempelnålar visas så att du ser hur det ser ut.</span><button class="linkbtn" type="button" data-act="clear-ex">Rensa exempel</button></div>` : '';
   let html = '';
   const hiddenCount = state.pins.length - visible.length;
+  const noArea = visible.filter(p => !p.areaId || !areaById(p.areaId));
   if(!state.pins.length){
     html += `<div class="empty">Inga nålar ännu. Tryck på <b>+</b> och placera korset där nålen ska ligga.</div>`;
+  } else if(!q && sort !== 'dist'){
+    // Utan sökning visas inte alla nålar: bara de som inte ligger i något område (dem når man inte från ett område)
+    html += `<p class="note" style="margin-top:0">Sök på namn, anteckning eller typ, eller välj Närmast. Ett områdes nålar finns också under pennan vid området.</p>`;
+    if(noArea.length) html += `<div class="group${state.settings.closedGroups['a:none'] ? ' closed' : ''}"><button class="group-h" type="button" data-act="group" data-key="a:none" aria-expanded="${!state.settings.closedGroups['a:none']}"><span class="gname">Nålar utan område</span><span class="gcount">${noArea.length}</span>${ICON_CHEV}</button><div class="rows">${noArea.slice().sort((a, b) => (a.name || '').localeCompare(b.name || '', 'sv')).map(pinRow(sort)).join('')}</div></div>`;
   } else if(!items.length){
     html += `<div class="empty">${q ? 'Inga nålar matchar sökningen.' : 'Alla nålar är dolda av filtret.'}</div>`;
   } else {
     const byName = (a,b) => (a.name||'').localeCompare(b.name||'', 'sv');
-    const row = p => {
-      const t = typeById(p.typeId), a = p.areaId ? areaById(p.areaId) : null;
-      const meta = [sort !== 'type' ? t.name : null, sort !== 'area' && a ? a.name : null, myPos ? fmtDist(distM(myPos,p)) : null].filter(Boolean).join(' · ');
-      return `<div class="pin-row"><button class="main" type="button" data-act="goto" data-id="${esc(p.id)}">${swatch(t)}<span class="txt"><div class="nm">${esc(p.name || t.name)}</div>${meta ? `<div class="meta">${esc(meta)}</div>` : ''}</span></button>
-        <a class="navbtn" href="${navUrl(p.lat,p.lng)}" target="_blank" rel="noopener" aria-label="Navigera till ${esc(p.name || t.name)} med Google Maps">${ICON_NAV}Navigera</a></div>`;
-    };
+    const row = pinRow(sort);
     const group = (key, headInner, list) => {
       const closed = !!state.settings.closedGroups[key];
       return `<div class="group${closed ? ' closed' : ''}"><button class="group-h" type="button" data-act="group" data-key="${esc(key)}" aria-expanded="${!closed}">${headInner}<span class="gcount">${list.length}</span>${ICON_CHEV}</button><div class="rows">${list.map(row).join('')}</div></div>`;
@@ -2145,15 +2228,25 @@ function renderList(){
       groups.push({key:'a:none', name:'Utan område', list:items.filter(p => !p.areaId || !areaById(p.areaId))});
       for(const g of groups){ if(g.list.length) html += group(g.key, `<span class="gname">${esc(g.name)}</span>`, g.list.sort(byName)); }
     } else {
-      const list = items.slice().sort(sort === 'dist' && myPos ? (a,b) => distM(myPos,a) - distM(myPos,b) : byName);
+      let list = items.slice().sort(sort === 'dist' && myPos ? (a,b) => distM(myPos,a) - distM(myPos,b) : byName);
+      // Närmast utan sökord: bara de närmaste, inte alla nålar
+      const cut = sort === 'dist' && !q && list.length > NEAR_MAX;
+      if(cut) list = list.slice(0, NEAR_MAX);
       html += `<div class="rows">${list.map(row).join('')}</div>`;
+      if(cut) html += `<p class="note">De ${NEAR_MAX} närmaste av ${items.length}. Skriv för att söka bland alla.</p>`;
       if(sort === 'dist' && !myPos) html += `<p class="note">Tryck på positionsknappen för att sortera efter avstånd.</p>`;
     }
   }
-  if(passPins().length >= 2 || renumberUndo) html += `<div class="btnrow rn-bar">${passPins().length >= 2 ? '<button class="btn sm" type="button" data-act="renumber" id="btnRenumber">Numrera om pass och torn</button>' : ''}${renumberUndo ? '<button class="btn sm ghost" type="button" data-act="renumber-undo" id="btnRenumberUndo">Ångra numreringen</button>' : ''}</div>`;
   if(hiddenCount > 0) html += `<p class="note">${hiddenCount} ${hiddenCount === 1 ? 'nål är dold' : 'nålar är dolda'} av ${state.settings.svampMode ? 'svampkartan' : 'filtret'}.</p>`;
   $('#listItems').innerHTML = html;
 }
+/* En rad i sökresultatet: tryck för att visa nålen på kartan, eller Navigera. */
+const pinRow = sort => p => {
+  const t = typeById(p.typeId), a = p.areaId ? areaById(p.areaId) : null;
+  const meta = [sort !== 'type' ? t.name : null, sort !== 'area' && a ? a.name : null, myPos ? fmtDist(distM(myPos,p)) : null].filter(Boolean).join(' · ');
+  return `<div class="pin-row"><button class="main" type="button" data-act="goto" data-id="${esc(p.id)}">${swatch(t)}<span class="txt"><div class="nm">${esc(p.name || t.name)}</div>${meta ? `<div class="meta">${esc(meta)}</div>` : ''}</span></button>
+    <a class="navbtn" href="${navUrl(p.lat,p.lng)}" target="_blank" rel="noopener" aria-label="Navigera till ${esc(p.name || t.name)} med Google Maps">${ICON_NAV}Navigera</a></div>`;
+};
 function gotoPin(id){
   const p = pinById(id); if(!p) return;
   if(!isDesktop()) setSheet('peek');
@@ -2164,7 +2257,7 @@ function gotoPin(id){
 
 /* ---------- Filter: områden och typer ---------- */
 function renderFilter(){
-  const pane = $('#paneFilter');
+  const pane = $('#filterBody');
   const cnt = (fn) => state.pins.filter(fn).length;
   const sm = state.settings.svampMode;
   let html = `<h3 class="sec">Områden <span><button class="linkbtn" type="button" data-act="areas-all">Visa alla</button> · <button class="linkbtn" type="button" data-act="areas-none">Dölj alla</button></span></h3><div>`;
@@ -2331,9 +2424,30 @@ function openModal(html, onReady){
   modalEl = h(`<div class="modal-back"><div class="modal" role="dialog" aria-modal="true">${html}</div></div>`);
   modalEl.addEventListener('click', e => { if(e.target === modalEl) closeModal(); });
   document.body.appendChild(modalEl);
+  modalSwipe(modalEl.querySelector('.modal'));
   if(onReady) onReady(modalEl.querySelector('.modal'));
   const f = modalEl.querySelector('input:not([type=hidden]):not([type=radio]):not([type=checkbox]),select,textarea');
   if(f && isDesktop()) f.focus();
+}
+/* Rutan följer fingret nedåt och stängs om den dras en bit eller svepas. Har man skrivit något i den
+   stängs den inte av ett drag, så att inget försvinner av misstag: då används Avbryt eller Spara. */
+function modalSwipe(m){
+  let dirty = false; const back = m.parentNode;
+  m.addEventListener('input', () => { dirty = true; }); m.addEventListener('change', () => { dirty = true; });
+  swipeDown(m, {
+    start: () => { m.style.transition = 'none'; },
+    move: dy => { m.style.transform = dy > 0 ? `translateY(${dy}px)` : ''; },
+    end: (dy, v) => {
+      const far = dy > Math.min(140, m.offsetHeight * 0.3) || (v > 0.5 && dy > 30);
+      if(far && !dirty){
+        m.style.transition = 'transform .18s ease-in'; m.style.transform = `translateY(${m.offsetHeight + 40}px)`;
+        setTimeout(() => { if(modalEl === back) closeModal(); }, 180); return;
+      }
+      if(far) toast('Du har skrivit i rutan. Tryck Spara eller Avbryt för att stänga den.', 5000);
+      m.style.transition = 'transform .2s ease-out'; m.style.transform = '';
+      setTimeout(() => { m.style.transition = ''; }, 220);
+    }
+  });
 }
 function closeModal(){ if(modalEl){ modalEl.remove(); modalEl = null; if(lastFocus && lastFocus.focus) try{ lastFocus.focus(); }catch(e){} } }
 document.addEventListener('keydown', e => { if(e.key === 'Escape'){ if(!$('#drawer').hidden){ drawerOpen(false); return; } if(modalEl) closeModal(); else if(!$('#layerPop').hidden) toggleLayerPop(false); else if(placing) endPlacing(); } });
@@ -4282,6 +4396,7 @@ function huntCard(g, hid, hunt, lead){
     ${!live ? `<div class="small muted">Tas bort automatiskt ${esc(fmtTime(hunt.expires + cloud.cleanAfter))}, och observationerna sparas till värmekartan.</div>` : ''}
     <div class="small muted">${esc(fmtDay(hunt.day))}${hunt.lan ? ' · ' + esc(hunt.lan) : ''}${st === 'planned' ? ' · startas av jaktledaren' : st === 'upcoming' ? ` · startar automatiskt ${esc(fmtTime(hunt.starts))}` : hunt.starts && st === 'live' ? ` · startade ${esc(fmtTime(hunt.starts))}` : ''} · gäller till ${esc(fmtTime(hunt.expires))}</div>
     ${live ? sunHtml(hunt.day || todayISO(), huntPlace(g, hunt)) : ''}
+    ${upcoming ? fcBoxHtml(g, hid, hunt, 'card') : ''}
     <div class="lbl">Jaktbart vilt</div>${huntChips(hunt)}
     ${live ? rsvpHtml(g, hid) : ''}
     ${live ? planCardHtml(g, hid, hunt, lead) : ''}
@@ -5533,17 +5648,13 @@ const metersPerPixel = (lat, z) => 40075016.686 * Math.cos(lat * Math.PI / 180) 
 const blocked = () => placing || drawing || (typeof cal !== 'undefined' && cal) || (typeof adj !== 'undefined' && adj);
 
 /* ---------- Vindriktning ----------
-   Vinden hämtas från Open-Meteo (gratis, utan nyckel). Det gula området visar vart vittringen driver från din position,
-   och visas bara när positionen är känd (det följer alltså aldrig kartans mitt). De blå pilarna rör sig med vinden
-   över hela den synliga kartan. */
-const WIND_LEN = 600;
+   Vinden hämtas från Open-Meteo (gratis, utan nyckel). De blå pilarna rör sig med vinden över hela den synliga kartan
+   och visar vart vittringen driver. (Ett gult område från min position fanns tidigare, men togs bort: pilarna räcker.) */
 map.createPane('wind'); map.getPane('wind').style.zIndex = 450; map.getPane('wind').style.pointerEvents = 'none';
-const wind = {data:null, at:0, from:null, busy:false, layer:L.layerGroup().addTo(map), canvas:null, raf:0, sector:null, timer:null};
+const wind = {data:null, fc:null, at:0, from:null, busy:false, canvas:null, raf:0, timer:null};
 // Påslagen från början. Bara den som själv stängt av den (wind === false) har den avstängd.
 const windOn = () => state.settings.wind !== false;
 function windOrigin(){ return myPos ? L.latLng(myPos.lat, myPos.lng) : map.getCenter(); }
-/* Hur brett området är: svag vind vänder mer, så då blir det bredare. */
-const windHalf = s => s < 1.5 ? 45 : s < 4 ? 30 : 20;
 async function windFetch(force){
   if(!windOn() || wind.busy) return;
   const o = windOrigin();
@@ -5559,35 +5670,27 @@ async function windFetch(force){
   } catch(e){ if(!wind.data) toast('Vinden kunde inte hämtas just nu.'); }
   wind.busy = false; windRender();
 }
-/* Det gula området: spets i origo, öppning mot det håll vinden blåser. */
-function windSector(){
-  const d = wind.data; if(!d || !myPos) return null;
-  const o = L.latLng(myPos.lat, myPos.lng);
-  const axis = (d.dir + 180) % 360, half = windHalf(d.speed), pts = [o];
-  for(let a = -half; a <= half + 1e-9; a += half / 8) pts.push(destPoint(o, WIND_LEN, axis + a));
-  return {o, axis, half, pts};
-}
+/* Vinden som pilarna visar: prognosens vind under Placera skyttar (wind.fc, se wx.js), annars vinden just nu. */
+const windCur = () => wind.fc || wind.data;
+const windShown = () => windOn() || !!wind.fc;
 function windRender(){
-  wind.layer.clearLayers(); wind.sector = null;
-  if(!windOn() || !wind.data){ windChip(); windAnim(false); renderWindNote(); return; }
-  const s = wind.sector = windSector();
-  if(s) L.polygon(s.pts, {color:'#e8b500', weight:2, opacity:.9, fillColor:'#ffd400', fillOpacity:.28, interactive:false, className:'wind-sector'}).addTo(wind.layer);
+  if(!windShown() || !windCur()){ windChip(); windAnim(false); renderWindNote(); return; }
   windChip(); windAnim(true); renderWindNote();
 }
 function windChip(){
   const el = $('#windChip'); if(!el) return;
-  el.hidden = !windOn();
-  if(!windOn()) return;
-  const d = wind.data;
-  el.innerHTML = d ? `<svg viewBox="0 0 24 24" style="transform:rotate(${(d.dir + 180) % 360}deg)" aria-hidden="true"><path d="M12 3l5 9h-3.5v9h-3v-9H7z" fill="currentColor"/></svg><span><b>${dirName(d.dir)}</b> ${fmtNum(d.speed)} m/s${d.gust != null ? ` <span class="muted">byar ${fmtNum(d.gust)}</span>` : ''}</span>`
+  el.hidden = !windShown();
+  if(!windShown()) return;
+  const d = windCur(), f = wind.fc;
+  el.innerHTML = d ? `<svg viewBox="0 0 24 24" style="transform:rotate(${(d.dir + 180) % 360}deg)" aria-hidden="true"><path d="M12 3l5 9h-3.5v9h-3v-9H7z" fill="currentColor"/></svg><span><b>${dirName(d.dir)}</b> ${fmtNum(d.speed)} m/s${d.gust != null ? ` <span class="muted">byar ${fmtNum(d.gust)}</span>` : ''}${f ? ` <span class="muted">prognos kl. ${String(f.h).padStart(2, '0')}</span>` : ''}</span>`
     : `<span>${wind.busy ? 'Hämtar vind …' : 'Ingen vinddata'}</span>`;
-  el.title = d ? `Vind från ${dirName(d.dir)} (${Math.round(d.dir)}°). Tryck för att hämta igen.` : '';
+  el.title = !d ? '' : f ? `Prognos för jakten kl. ${String(f.h).padStart(2, '0')}: vind från ${dirName(d.dir)} (${Math.round(d.dir)}°).` : `Vind från ${dirName(d.dir)} (${Math.round(d.dir)}°). Tryck för att hämta igen.`;
 }
 const fmtNum = v => (Math.round(v * 10) / 10).toLocaleString('sv-SE');
 function renderWindNote(){
   const n = $('#windNote'); if(!n) return;
   const d = wind.data;
-  n.textContent = !windOn() ? 'Gult område där vittringen driver, med pilar som visar vinden' : d ? `Vind från ${dirName(d.dir)}, ${fmtNum(d.speed)} m/s. ${myPos ? 'Gula området utgår från din position.' : 'Gula området visas när din position är känd.'} Open-Meteo.` : 'Hämtar …';
+  n.textContent = !windOn() ? 'Blå pilar som visar vart vinden blåser' : d ? `Vind från ${dirName(d.dir)}, ${fmtNum(d.speed)} m/s. Pilarna visar vart vinden blåser. Open-Meteo.` : 'Hämtar …';
   const c = $('#popWind'); if(c) c.checked = windOn();
 }
 function setWind(on){
@@ -5605,7 +5708,7 @@ function windAnim(on){
 }
 function windFrame(t){
   wind.raf = 0;
-  const d = wind.data, cv = wind.canvas; if(!d || !cv || cv.hidden) return;
+  const d = windCur(), cv = wind.canvas; if(!d || !cv || cv.hidden) return;
   // Utan sparläge: rita bara om cirka 30 gånger i sekunden (varannan skärmuppdatering)
   if(!power.on && t - (wind.lastT || 0) < WIND_FRAME_MS - 4){ wind.raf = requestAnimationFrame(windFrame); return; }
   wind.lastT = t;
@@ -5645,7 +5748,10 @@ function windFrame(t){
 }
 map.on('moveend', () => { if(windOn()) windFetch(); });
 $('#popWind').addEventListener('change', e => setWind(e.target.checked));
-$('#windChip').addEventListener('click', () => { windFetch(true); toast('Hämtar vinden igen …', 1500); });
+$('#windChip').addEventListener('click', () => {
+  if(wind.fc){ toast(`Pilarna visar prognosen för jakten kl. ${String(wind.fc.h).padStart(2, '0')}. Byt timme i listen nedanför.`, 4000); return; }
+  windFetch(true); toast('Hämtar vinden igen …', 1500);
+});
 
 /* ---------- Kryss med avståndsringar ----------
    Visas i mitten av den synliga kartan medan man panorerar och zoomar, och en stund efteråt.
@@ -6063,7 +6169,7 @@ function openRenumber(areaId){
       state.settings.renumber = {area:areaKey, dir, cont, starts};
       renumberUndo = changed ? undo : null;
       save(); closeModal(); renderAll();
-      toast(changed ? `${changed} pass och torn har numrerats om. Ångra under Nålar eller i områdets vy.` : 'Passen var redan i ordning.', 4500);
+      toast(changed ? `${changed} pass och torn har numrerats om. Ångra i områdets vy.` : 'Passen var redan i ordning.', 4500);
     });
     preview();
   });
@@ -6670,6 +6776,8 @@ function planBodyRender(force){
   };
   const now = Date.now(), upcoming = !live && hunt.expires > now;
   let h = `<p class="note" style="margin-top:0"><b>${esc(hunt.name)}</b> · ${upcoming ? (hunt.manual ? 'planerad' : 'startar ' + esc(fmtTime(hunt.starts))) : 'pågår'}. Planen syns för alla i jakten, även gästerna, och tas bort när jakten avslutas.</p>`;
+  // Väder och vind för jaktdagen (se wx.js)
+  h += `<h3 class="sec">Väder och vind</h3>${fcBoxHtml(g, hid, hunt, 'plan')}`;
   // Pass: egenskaper, förbjudna riktningar, och vem som står var när jakten inte är uppdelad i såtar
   h += `<h3 class="sec">Pass och jakttorn</h3><p class="note" style="margin-top:0">${ds.length ? 'Vem som står var väljs för varje såt längre ned.' : 'Vem som står var gäller hela jakten. Rita såtar längre ned för att dela upp jakten.'} Lättillgängligt, hagel eller kula och skjutriktningarna sparas på passet och gäller i alla jakter. Skjutriktningarna kan ändras för bara den här jakten.</p>`;
   if(!passes.length) h += `<p class="note" style="margin-top:0">Det finns inga pass eller jakttorn i jaktens områden. Lägg ut nålar av typen Pass eller Jakttorn i ett område som delas med laget.</p>`;
@@ -6922,7 +7030,8 @@ function planMapStart(g, hid, did){
   Object.assign(planMap, {on:true, gid:g.id, hid, did:did || null});
   closeModal(); map.closePopup();
   if(!isDesktop()) setSheet('peek');
-  const c = planMapCtx(), pts = c ? c.passes.map(p => [p.lat, p.lng]) : [];
+  const c = planMapCtx(); let pts = c ? c.passes.map(p => [p.lat, p.lng]) : [];
+  if(!pts.length && c) pts = fcAreaPts(c.g, c.hunt);
   if(pts.length === 1) map.setView(pts[0], 16, {animate:false});
   else if(pts.length) map.fitBounds(L.latLngBounds(pts).pad(0.25), {maxZoom:17, animate:false});
   renderPlan();
@@ -6931,12 +7040,13 @@ function planMapStop(back){
   const g = cloud.groups[planMap.gid], hid = planMap.hid;
   planMap.on = false; if(planMap.layer) planMap.layer.clearLayers();
   const bar = document.getElementById('planMapBar'); if(bar) bar.hidden = true;
+  fcMapWind();
   renderPlan();
   if(back && g && (g.hunts || {})[hid]) openPlan(g, hid);
 }
 function planMapRender(){
   const bar = document.getElementById('planMapBar');
-  if(!planMap.on){ if(planMap.layer) planMap.layer.clearLayers(); if(bar) bar.hidden = true; return; }
+  if(!planMap.on){ if(planMap.layer) planMap.layer.clearLayers(); if(bar) bar.hidden = true; fcMapWind(); return; }
   const c = planMapCtx();
   if(!c){ planMapStop(false); toast('Jakten finns inte längre.'); return; }
   if(!planMap.layer) planMap.layer = L.layerGroup().addTo(map);
@@ -6950,12 +7060,15 @@ function planMapRender(){
     L.marker([p.lat, p.lng], {icon:L.divIcon({className:'pm-icon' + (who ? ' set' : ' free') + (warn ? ' warn' : ''), html:who ? `<span class="pm-ring"></span><span class="pm-lbl">${esc(who)}${warn ? ' ⚠' : ''}</span>` : '<span class="pm-hit"></span>', iconSize:[44, 44], iconAnchor:[22, Math.round(22 + head)]}), zIndexOffset:3000, keyboard:true, title:`${p.name || 'Pass'}: ${who || 'ledigt'}`})
       .on('click', () => planMapPick(p.id)).addTo(planMap.layer);
   }
+  fcMapWind();
   if(!bar) return;
   bar.hidden = false;
-  bar.innerHTML = `<div class="pm-head"><b>Placera skyttar</b><span class="small muted">${set} av ${c.passes.length} pass har en skytt. Tryck på ett pass.</span></div>
+  bar.innerHTML = `<div class="pm-head"><b>Placera skyttar</b><span class="small muted">${c.passes.length ? `${set} av ${c.passes.length} pass har en skytt. Tryck på ett pass.` : 'Det finns inga pass eller jakttorn i jaktens områden.'}</span></div>
+    ${fcMapRowHtml(c.g, c.hid, c.hunt)}
     ${c.ds.length ? `<select class="input" id="pmScope" aria-label="Såt">${c.ds.map(([k, d], i) => `<option value="${esc(k)}"${k === c.did ? ' selected' : ''}>${i + 1}. ${esc(driveName(d))}</option>`).join('')}</select>` : ''}
     <div class="actions"><button class="btn primary grow" type="button" id="pmDone">Klar</button></div>`;
   bar.querySelector('#pmDone').addEventListener('click', () => planMapStop(true));
+  bar.querySelectorAll('[data-fcs]').forEach(b => b.addEventListener('click', () => fcMapStep(+b.dataset.fcs)));
   const sc = bar.querySelector('#pmScope'); if(sc) sc.addEventListener('change', () => { planMap.did = sc.value; renderPlan(); });
 }
 function planMapPick(pid){
@@ -7134,6 +7247,183 @@ function openDirs(g, hid, pid){
   });
 }
 $('#popPlan').addEventListener('change', e => { state.settings.planOn = e.target.checked; save(); renderPlan(); });
+
+/* ---------- Väder och vind för planerade jakter ----------
+   Prognosen för jaktdagen hämtas från Open-Meteo (gratis, utan nyckel), för mitten av jaktens områden.
+   Den visas på jaktens kort under Planera och överst i Planera jakten: väder, temperatur, nederbörd och vind
+   timme för timme under jakttiden. Prognosen räcker 16 dagar fram (i dag och 15 dagar till).
+   Under Placera skyttar på kartan visar de blå pilarna prognosens vind för vald timme i stället för vinden just nu.
+   Saknas ett värde i svaret visas raden ändå, utan det värdet. */
+const FC_DAYS = 16, FC_TTL = 30 * 60000, FC_RETRY = 60000;
+const fc = {cache:{}, busy:{}, sel:{}, open:{}, place:{}};
+const WMO = {0:'Klart', 1:'Mest klart', 2:'Halvklart', 3:'Mulet', 45:'Dimma', 48:'Dimma med rimfrost',
+  51:'Lätt duggregn', 53:'Duggregn', 55:'Tätt duggregn', 56:'Underkylt duggregn', 57:'Underkylt duggregn',
+  61:'Lätt regn', 63:'Regn', 65:'Kraftigt regn', 66:'Underkylt regn', 67:'Kraftigt underkylt regn',
+  71:'Lätt snöfall', 73:'Snöfall', 75:'Kraftigt snöfall', 77:'Snökorn', 80:'Lätta regnskurar', 81:'Regnskurar',
+  82:'Kraftiga regnskurar', 85:'Snöbyar', 86:'Kraftiga snöbyar', 95:'Åska', 96:'Åska med hagel', 99:'Åska med kraftigt hagel'};
+const wmoText = c => WMO[c] || '';
+const pad2 = n => String(n).padStart(2, '0');
+const fcIso = t => { const d = new Date(t); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
+const fcArrow = dir => `<svg viewBox="0 0 24 24" style="transform:rotate(${Math.round((dir + 180) % 360)}deg)" aria-hidden="true"><path d="M12 3l5 9h-3.5v9h-3v-9H7z" fill="currentColor"/></svg>`;
+
+/* Platsen: mitten av jaktens områden, annars passen, annars min position eller kartans mitt (som då sparas,
+   så att prognosen inte hämtas på nytt varje gång kartan flyttas). */
+function fcAreaPts(g, hunt){
+  const pts = [];
+  for(const aid of planAreaIds(g, hunt)){ const a = areaById(aid); if(a) for(const r of areaRings(a)) for(const q of r) pts.push(q); }
+  return pts;
+}
+function fcPlace(g, hid, hunt){
+  let pts = fcAreaPts(g, hunt);
+  if(!pts.length) pts = planPasses(g, hunt).map(p => [p.lat, p.lng]);
+  if(pts.length){ const c = L.latLngBounds(pts).getCenter(); return {lat:c.lat, lng:c.lng}; }
+  const k = g.id + '/' + hid;
+  if(!fc.place[k]){ const c = myPos ? myPos : map.getCenter(); fc.place[k] = {lat:c.lat, lng:c.lng}; }
+  return fc.place[k];
+}
+/* Timmarna som visas: jakttiden. En jakt som startas för hand har ingen starttid: då dagtid, 06 till 18.
+   Under en pågående jakt: från timmen nu. */
+function fcHours(hunt){
+  const now = Date.now(), live = huntLive(hunt, now), timed = !hunt.manual && !!hunt.starts;
+  let a = live ? new Date(now).getHours() : timed ? new Date(hunt.starts).getHours() : 6, b = new Date(hunt.expires).getHours();
+  if(!timed && !live) b = Math.min(b, 18);
+  if(live && fcIso(hunt.expires) !== fcIso(now)) b = 23;
+  if(b < a) b = live ? 23 : Math.max(a, 18);
+  return [a, b];
+}
+/* Prognosen för jakten: läget och, om den är hämtad, timmarna under jakttiden. Hämtar den om det behövs. */
+function fcGet(g, hid, hunt){
+  const live = huntLive(hunt), day = live ? todayISO() : huntDay(hunt), p = fcPlace(g, hid, hunt);
+  const ahead = Math.round((dayMs(day) - dayMs(todayISO())) / 864e5);
+  const key = `${day}@${p.lat.toFixed(2)},${p.lng.toFixed(2)}`;
+  const x = {key, day, p, ahead, far:ahead >= FC_DAYS, past:ahead < 0, live};
+  if(x.far || x.past) return x;
+  const c = fc.cache[key];
+  if(!c || Date.now() - c.at > (c.err ? FC_RETRY : FC_TTL)) fcLoad(key, day, p);
+  x.busy = !!fc.busy[key];
+  if(c && c.rows){ const [a, b] = fcHours(hunt); x.rows = c.rows.filter(r => r.h >= a && r.h <= b); x.err = !x.rows.length; }
+  else x.err = !!(c && c.err);
+  return x;
+}
+async function fcLoad(key, day, p){
+  if(fc.busy[key]) return;
+  fc.busy[key] = true;
+  try {
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${p.lat.toFixed(3)}&longitude=${p.lng.toFixed(3)}&hourly=temperature_2m,precipitation,precipitation_probability,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=ms&timezone=auto&start_date=${day}&end_date=${day}`);
+    if(!r.ok) throw new Error('http');
+    const H = (await r.json()).hourly || {}, T = Array.isArray(H.time) ? H.time : [];
+    const v = (k, i) => Array.isArray(H[k]) && typeof H[k][i] === 'number' ? H[k][i] : null;
+    const rows = T.map((t, i) => ({day:String(t).slice(0, 10), h:+String(t).slice(11, 13), temp:v('temperature_2m', i), pr:v('precipitation', i), pp:v('precipitation_probability', i),
+      code:v('weather_code', i), speed:v('wind_speed_10m', i), dir:v('wind_direction_10m', i), gust:v('wind_gusts_10m', i)}))
+      .filter(x => x.day === day && x.speed != null && x.dir != null);
+    if(!rows.length) throw new Error('data');
+    fc.cache[key] = {at:Date.now(), rows};
+  } catch(e){ fc.cache[key] = {at:Date.now(), err:true}; }
+  fc.busy[key] = false;
+  fcPaint(key);
+}
+/* Sammanfattning: vanligaste vädret (vid lika det sämre), temperaturen, nederbörden och vinden.
+   Vindriktningen är medelvärdet av timmarnas vindar, där en starkare vind väger mer. */
+function fcSum(rows){
+  let x = 0, y = 0, pr = 0, hasPr = false, gust = null; const temps = [], speeds = [], codes = {};
+  for(const r of rows){
+    const a = r.dir * Math.PI / 180; x += Math.sin(a) * (r.speed || 0.1); y += Math.cos(a) * (r.speed || 0.1);
+    speeds.push(r.speed); if(r.temp != null) temps.push(r.temp);
+    if(r.pr != null){ pr += r.pr; hasPr = true; }
+    if(r.gust != null) gust = Math.max(gust == null ? 0 : gust, r.gust);
+    if(r.code != null) codes[r.code] = (codes[r.code] || 0) + 1;
+  }
+  const code = Object.keys(codes).map(Number).sort((a, b) => codes[b] - codes[a] || b - a)[0];
+  return {dir:(Math.atan2(x, y) * 180 / Math.PI + 360) % 360, smin:Math.min(...speeds), smax:Math.max(...speeds), gust,
+    tmin:temps.length ? Math.min(...temps) : null, tmax:temps.length ? Math.max(...temps) : null, pr:hasPr ? pr : null, code:code == null ? null : code};
+}
+const fcSpan = (a, b, u) => Math.round(a) === Math.round(b) ? `${Math.round(a)} ${u}` : `${Math.round(a)}–${Math.round(b)} ${u}`;
+const fcSel = (g, hid, rows) => { const s = fc.sel[g.id + '/' + hid]; return rows.find(r => r.h === s) || rows[0]; };
+
+/* Rutan med prognosen. mode 'plan': i Planera jakten, där en timme kan väljas och visas på kartan.
+   mode 'card': på jaktens kort, hopfälld till en rad. */
+function fcBoxHtml(g, hid, hunt, mode){
+  const x = fcGet(g, hid, hunt);
+  return `<div class="fc fc-${mode}" data-fc="${esc(x.key)}" data-g="${esc(g.id)}" data-h="${esc(hid)}" data-mode="${mode}">${fcInner(g, hid, hunt, mode, x)}</div>`;
+}
+function fcInner(g, hid, hunt, mode, x){
+  x = x || fcGet(g, hid, hunt);
+  const k = g.id + '/' + hid;
+  if(x.far){ const from = fcIso(dayMs(x.day) - (FC_DAYS - 1) * 864e5); return `<div class="small muted">Väderprognosen för ${esc(fmtDay(x.day))} kommer ${esc(fmtDay(from))}. Den räcker ${FC_DAYS} dagar fram.</div>`; }
+  if(x.past) return '';
+  if(!x.rows){
+    if(x.err) return `<div class="small muted">Väderprognosen kunde inte hämtas. <button class="linkbtn" type="button" data-fcr>Försök igen</button></div>`;
+    return `<div class="small muted">Hämtar väderprognosen …</div>`;
+  }
+  const s = fcSum(x.rows), sel = fcSel(g, hid, x.rows), [a, b] = fcHours(hunt);
+  const when = `kl. ${pad2(a)}–${pad2(b)}`;
+  const weather = [s.code != null ? wmoText(s.code) : '', s.tmin != null ? fcSpan(s.tmin, s.tmax, '°C') : '', s.pr != null ? (s.pr >= 0.1 ? fmtNum(Math.round(s.pr * 10) / 10) + ' mm' : 'uppehåll') : ''].filter(Boolean).join(', ');
+  const windTxt = `vind från <b>${dirName(s.dir)}</b>, ${fcSpan(s.smin, s.smax, 'm/s')}${s.gust != null ? `, byar upp till ${Math.round(s.gust)} m/s` : ''}`;
+  const head = `<div class="fc-row fc-head" aria-hidden="true"><span>Tid</span><span>Vind m/s (byar)</span><span>Temp</span><span>Nederbörd</span><span>Väder</span></div>`;
+  const row = r => {
+    const cells = `<span class="fc-t">${pad2(r.h)}</span><span class="fc-w">${fcArrow(r.dir)} ${dirName(r.dir)} ${Math.round(r.speed)}${r.gust != null ? ` <span class="muted">(${Math.round(r.gust)})</span>` : ''}</span><span>${r.temp != null ? Math.round(r.temp) + '°' : ''}</span><span>${r.pr != null && r.pr >= 0.1 ? fmtNum(Math.round(r.pr * 10) / 10) + ' mm' : r.pp ? `<span class="muted">${Math.round(r.pp)} %</span>` : ''}</span><span class="fc-x">${esc(wmoText(r.code))}</span>`;
+    const label = `Kl. ${pad2(r.h)}: vind från ${dirName(r.dir)} ${Math.round(r.speed)} meter per sekund${r.gust != null ? `, byar ${Math.round(r.gust)}` : ''}${r.temp != null ? `, ${Math.round(r.temp)} grader` : ''}${r.code != null ? ', ' + wmoText(r.code).toLowerCase() : ''}`;
+    return mode === 'plan' && !x.live ? `<button class="fc-row${r === sel ? ' on' : ''}" type="button" data-fch="${r.h}" aria-pressed="${r === sel}" aria-label="${esc(label)}">${cells}</button>`
+      : `<div class="fc-row" role="listitem" aria-label="${esc(label)}">${cells}</div>`;
+  };
+  const table = `<div class="fc-tab" role="list">${head}${x.rows.map(row).join('')}</div>`;
+  const src = `<div class="small muted fc-src">Prognos från Open-Meteo för mitten av jaktens område${x.live ? ', resten av dagen' : ''}. Pilarna visar vart vinden blåser. Nedtonad procent: risken för nederbörd.</div>`;
+  if(mode === 'card'){
+    const open = fc.open[k] ? ' open' : '';
+    return `<details class="fc-box" data-hk="${esc(k)}"${open}><summary><span class="fc-i">${fcArrow(s.dir)}</span> Väder ${esc(when)}: ${esc(weather)}${weather ? ', ' : ''}${windTxt}</summary>${table}${src}</details>`;
+  }
+  const sun = sunTimes(x.day, x.p.lat, x.p.lng);
+  const sunTxt = sun.polar ? '' : ` Solen går upp ${hm(sun.rise)} och ned ${hm(sun.set)}.`;
+  return `<div class="fc-sum">${esc(fmtDay(x.day))} ${esc(when)}: ${esc(weather)}${weather ? '.' : ''} <span class="fc-i">${fcArrow(s.dir)}</span> ${windTxt.charAt(0).toUpperCase() + windTxt.slice(1)}.${sunTxt}</div>
+    ${table}${src}
+    ${x.live ? '' : `<div class="btnrow"><button class="btn sm" type="button" data-fcmap>Visa vinden kl. ${pad2(sel.h)} på kartan</button></div>`}`;
+}
+/* Ritar om rutorna för en prognos när den är hämtad, utan att rita om resten av panelen eller dialogen. */
+function fcPaint(key){
+  for(const el of $$('.fc[data-fc]')){
+    if(el.dataset.fc !== key) continue;
+    const g = cloud.groups[el.dataset.g], hunt = g && (g.hunts || {})[el.dataset.h];
+    if(hunt) el.innerHTML = fcInner(g, el.dataset.h, hunt, el.dataset.mode);
+  }
+  if(planMap.on) planMapRender();
+}
+document.addEventListener('toggle', e => { const d = e.target; if(d.matches && d.matches('details.fc-box')) fc.open[d.dataset.hk] = d.open; }, true);
+document.addEventListener('click', e => {
+  const box = e.target.closest && e.target.closest('.fc[data-fc]'); if(!box) return;
+  const b = e.target.closest('[data-fch],[data-fcr],[data-fcmap]'); if(!b) return;
+  const g = cloud.groups[box.dataset.g], hid = box.dataset.h, hunt = g && (g.hunts || {})[hid]; if(!hunt) return;
+  if('fcr' in b.dataset){ delete fc.cache[box.dataset.fc]; fcGet(g, hid, hunt); fcPaint(box.dataset.fc); }
+  else if('fch' in b.dataset){ fc.sel[g.id + '/' + hid] = +b.dataset.fch; fcPaint(box.dataset.fc); }
+  else planMapStart(g, hid);
+});
+
+/* Placera skyttar på kartan: pilarna visar prognosens vind för vald timme (inte under en pågående jakt,
+   då visar de vinden just nu). Raden i listen väljer timme. */
+function fcMapRowHtml(g, hid, hunt){
+  if(huntLive(hunt)) return '';
+  const x = fcGet(g, hid, hunt);
+  if(x.far) return `<div class="small muted">Väderprognosen kommer ${esc(fmtDay(fcIso(dayMs(x.day) - (FC_DAYS - 1) * 864e5)))}.</div>`;
+  if(!x.rows) return `<div class="small muted">${x.err ? 'Väderprognosen kunde inte hämtas.' : 'Hämtar väderprognosen …'}</div>`;
+  const r = fcSel(g, hid, x.rows), i = x.rows.indexOf(r);
+  return `<div class="pm-wind"><button class="iconbtn" type="button" data-fcs="-1" aria-label="Timmen före"${i <= 0 ? ' disabled' : ''}>‹</button>
+    <span class="fc-w">${fcArrow(r.dir)} Prognos kl. ${pad2(r.h)}: vind från <b>${dirName(r.dir)}</b> ${Math.round(r.speed)} m/s${r.gust != null ? `, byar ${Math.round(r.gust)}` : ''}</span>
+    <button class="iconbtn" type="button" data-fcs="1" aria-label="Timmen efter"${i >= x.rows.length - 1 ? ' disabled' : ''}>›</button></div>`;
+}
+function fcMapStep(d){
+  const g = cloud.groups[planMap.gid], hid = planMap.hid, hunt = g && (g.hunts || {})[hid]; if(!hunt) return;
+  const x = fcGet(g, hid, hunt); if(!x.rows) return;
+  const i = Math.max(0, Math.min(x.rows.length - 1, x.rows.indexOf(fcSel(g, hid, x.rows)) + d));
+  fc.sel[g.id + '/' + hid] = x.rows[i].h; planMapRender();
+}
+function fcMapWind(){
+  let w = null;
+  if(planMap.on){
+    const g = cloud.groups[planMap.gid], hunt = g && (g.hunts || {})[planMap.hid];
+    if(hunt && !huntLive(hunt)){ const x = fcGet(g, planMap.hid, hunt); if(x.rows){ const r = fcSel(g, planMap.hid, x.rows); w = {dir:r.dir, speed:r.speed, gust:r.gust, h:r.h}; } }
+  }
+  const was = wind.fc; wind.fc = w;
+  if(JSON.stringify(was || null) !== JSON.stringify(w)) windRender();
+}
 
 /* ---------- Krypterade meddelanden i jakten ----------
    Varje enhet har ett eget nyckelpar (ECDH P-256). Den privata nyckeln skapas i webbläsaren, kan inte exporteras
@@ -7550,6 +7840,245 @@ function meshToggle(){
   toast(meshVia() ? `Skickar via Meshtastic, ${meshChName(meshCfg().ch)}. Meddelandet går till alla på kanalen.` : 'Skickar via internet, krypterat i Jaktkartan.', 4000);
 }
 
+/* Knappen på kartan: skriv och skicka via Meshtastic utan att vara i en jakt. Behöver varken nät eller Firebase,
+   så den fungerar även i flygplansläge (med Bluetooth påslaget, så att Meshtastic-appen når radion). */
+function openMeshBox(){
+  openModal(`<h2>Meshtastic</h2>
+    <p class="note" style="margin-top:0">Går till alla på ${esc(meshChName(meshCfg().ch))}. Fungerar utan mobilnät, även i flygplansläge, om Bluetooth är på och Meshtastic-appen är ansluten till radion.</p>
+    <label class="field"><span>Meddelande</span><textarea class="input" id="meshText" rows="3" maxlength="${MESH_MAX}" placeholder="Skriv här"></textarea></label>
+    <div class="small muted mesh-count" id="meshCount">0 / ${MESH_MAX} byte</div>
+    <div class="actions"><button class="btn primary grow" type="button" id="meshSend">Skicka</button><button class="btn" type="button" id="meshPos">Skicka min position</button><button class="btn ghost" type="button" id="meshClose">Stäng</button></div>`, m => {
+    const ta = m.querySelector('#meshText'), cnt = m.querySelector('#meshCount');
+    ta.addEventListener('input', () => { const n = utf8Len(ta.value); cnt.textContent = `${n} / ${MESH_MAX} byte`; cnt.classList.toggle('over', n > MESH_MAX); });
+    m.querySelector('#meshClose').addEventListener('click', closeModal);
+    m.querySelector('#meshPos').addEventListener('click', () => { if(!meshPos()){ meshSendPos(); return; } closeModal(); meshSendPos(); });
+    m.querySelector('#meshSend').addEventListener('click', () => {
+      const text = ta.value.trim(); if(!text){ toast('Skriv ett meddelande.'); ta.focus(); return; }
+      if(meshSendText(text)) closeModal();
+    });
+    setTimeout(() => ta.focus(), 50);
+  });
+}
+function meshRender(){ const b = $('#btnMesh'); if(b) b.hidden = !meshOn(); }
+$('#btnMesh').addEventListener('click', openMeshBox);
+
+/* ---------- Kartor offline: Lantmäteriets Topografiska webbkarta ----------
+   Kartan (Topografisk webbkarta Visning, cache) är öppna data från Lantmäteriet, men tjänsten kräver inloggning:
+   ett eget, kostnadsfritt konto hos Lantmäteriet (Geotorget). Användarnamn och lösenord sparas bara på enheten
+   (localStorage 'jk.lm') och skickas bara till Lantmäteriet. De ligger aldrig i koden eller i Firebase.
+   Kartrutorna hämtas med fetch, eftersom en vanlig <img> inte kan skicka inloggningen.
+   Ett område (det som syns på kartan, eller en jaktmark) kan laddas ned för zoomnivå 8–15 och sparas i IndexedDB
+   ('jk-lm', nyckel 'z/x/y'). Sparade rutor används först, även med nät. Rutor som bara visas sparas inte.
+   Lantmäteriets karta finns till och med zoomnivå 15 och förstoras därefter.
+   Nedladdade områden: state.settings.offAreas = [{id, name, s, w, n, e, z0, z1, tiles, bytes, t}] */
+const LM = {maxZ:15, z0:8, z1:15, cap:4000, kbEst:20, run:null, pick:null};
+const LM_URL = (z, x, y) => `https://maps.lantmateriet.se/open/topowebb-ccby/v1/wmts/1.0.0/topowebb/default/3857/${z}/${y}/${x}.png`;
+const LMKEY = 'jk.lm';
+function lmCred(){ try { const v = JSON.parse(lsGet(LMKEY) || 'null'); return v && v.u && v.p ? v : null; } catch(e){ return null; } }
+const lmAuth = c => 'Basic ' + btoa(unescape(encodeURIComponent(c.u + ':' + c.p)));
+
+/* IndexedDB för rutorna */
+let lmDbP = null;
+function lmDb(){
+  if(lmDbP) return lmDbP;
+  lmDbP = new Promise((res, rej) => {
+    const o = indexedDB.open('jk-lm', 1);
+    o.onupgradeneeded = () => o.result.createObjectStore('t');
+    o.onsuccess = () => res(o.result); o.onerror = () => rej(o.error);
+  });
+  lmDbP.catch(() => { lmDbP = null; });
+  return lmDbP;
+}
+function lmTx(mode, fn){
+  return lmDb().then(db => new Promise((res, rej) => {
+    const tx = db.transaction('t', mode), r = fn(tx.objectStore('t'));
+    tx.oncomplete = () => res(r && r.result); tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error);
+  }));
+}
+const lmGet = k => lmTx('readonly', s => s.get(k));
+const lmPut = (k, v) => lmTx('readwrite', s => s.put(v, k));
+const lmDelMany = keys => lmTx('readwrite', s => { keys.forEach(k => s.delete(k)); });
+
+/* Rutor i ett område (Web Mercator, samma numrering som OpenStreetMap) */
+const lmX = (lng, z) => Math.min(2 ** z - 1, Math.max(0, Math.floor((lng + 180) / 360 * 2 ** z)));
+const lmY = (lat, z) => { const r = lat * Math.PI / 180; return Math.min(2 ** z - 1, Math.max(0, Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * 2 ** z))); };
+function lmRange(b, z){ return {x0:lmX(b.w, z), x1:lmX(b.e, z), y0:lmY(b.n, z), y1:lmY(b.s, z)}; }
+function lmCount(b, z0, z1){ let n = 0; for(let z = z0; z <= z1; z++){ const r = lmRange(b, z); n += (r.x1 - r.x0 + 1) * (r.y1 - r.y0 + 1); } return n; }
+function lmKeys(b, z0, z1){
+  const out = [];
+  for(let z = z0; z <= z1; z++){ const r = lmRange(b, z); for(let x = r.x0; x <= r.x1; x++) for(let y = r.y0; y <= r.y1; y++) out.push(z + '/' + x + '/' + y); }
+  return out;
+}
+const lmCovers = (a, k) => { const [z, x, y] = k.split('/').map(Number); if(z < a.z0 || z > a.z1) return false; const r = lmRange(a, z); return x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1; };
+
+/* En ruta: den sparade om den finns, annars från Lantmäteriet (kräver inloggning). */
+async function lmFetch(z, x, y, c){
+  const r = await fetch(LM_URL(z, x, y), {headers:{Authorization:lmAuth(c)}, credentials:'omit', cache:'no-store'});
+  if(!r.ok) throw new Error('http ' + r.status);
+  return r.blob();
+}
+async function lmTile(z, x, y){
+  let hit = null; try { hit = await lmGet(z + '/' + x + '/' + y); } catch(e){}
+  if(hit && hit.b) return hit.b;
+  const c = lmCred(); if(!c) throw new Error('nokey');
+  return lmFetch(z, x, y, c);
+}
+const LmLayer = L.GridLayer.extend({
+  createTile(c, done){
+    const img = document.createElement('img'); img.alt = ''; img.setAttribute('role', 'presentation');
+    lmTile(c.z, c.x, c.y).then(b => {
+      const u = URL.createObjectURL(b);
+      img.onload = () => { URL.revokeObjectURL(u); done(null, img); };
+      img.onerror = () => { URL.revokeObjectURL(u); done(new Error('bild'), img); };
+      img.src = u;
+    }).catch(e => done(e, img));
+    return img;
+  }
+});
+function lmLayer(){ return new LmLayer({maxZoom:20, maxNativeZoom:LM.maxZ, attribution:'© <a href="https://www.lantmateriet.se/">Lantmäteriet</a>'}); }
+
+/* Inloggningen prövas med en ruta. Är användarnamn eller lösenord fel svarar Lantmäteriet utan CORS-rubriker,
+   så webbläsaren ser bara att anropet misslyckades: då kan det lika gärna vara nätet. */
+async function lmTest(c){
+  const z = 8;   // en ruta mitt i Sverige, som alltid finns
+  try { await lmFetch(z, lmX(15, z), lmY(59, z), c); return true; } catch(e){ return false; }
+}
+
+/* Vad som kan laddas ned: det som syns på kartan, eller en jaktmark (med lite marginal runt). */
+function lmSources(){
+  const v = map.getBounds(), out = [{id:'view', name:'Det som syns på kartan', b:{s:v.getSouth(), w:v.getWest(), n:v.getNorth(), e:v.getEast()}}];
+  if(LM.pick) out.push({id:'pick', name:'Valt på kartan', b:LM.pick});
+  for(const a of state.areas){
+    const pts = []; areaRings(a).forEach(r => r.forEach(p => pts.push(p)));
+    if(pts.length < 3) continue;
+    const bb = L.latLngBounds(pts).pad(0.15);
+    out.push({id:a.id, name:a.name || 'Jaktmark', b:{s:bb.getSouth(), w:bb.getWest(), n:bb.getNorth(), e:bb.getEast()}});
+  }
+  return out;
+}
+const fmtMB = bytes => bytes >= 1e6 ? (bytes / 1e6).toLocaleString('sv-SE', {maximumFractionDigits:1}) + ' MB' : Math.max(1, Math.round(bytes / 1e3)) + ' kB';
+
+/* Laddar ned rutorna, fyra åt gången. Rutor som redan finns hoppas över. */
+async function lmDownload(src, onProgress){
+  const c = lmCred(); if(!c) throw new Error('nokey');
+  const keys = lmKeys(src.b, LM.z0, LM.z1), run = {stop:false, done:0, fail:0, bytes:0, n:keys.length};
+  LM.run = run;
+  try { if(navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch(e){}
+  let i = 0;
+  const worker = async () => {
+    while(!run.stop && i < keys.length){
+      const k = keys[i++];
+      try {
+        const hit = await lmGet(k).catch(() => null);
+        if(hit && hit.b) run.bytes += hit.b.size;
+        else { const [z, x, y] = k.split('/').map(Number), b = await lmFetch(z, x, y, c); await lmPut(k, {b, t:Date.now()}); run.bytes += b.size; }
+      } catch(e){ run.fail++; }
+      run.done++; if(onProgress) onProgress(run);
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  LM.run = null;
+  return run;
+}
+/* Tar bort ett nedladdat område. Rutor som också hör till ett annat sparat område ligger kvar. */
+async function lmRemove(id){
+  const list = state.settings.offAreas || [], a = list.find(x => x.id === id); if(!a) return;
+  const rest = list.filter(x => x.id !== id);
+  const keys = lmKeys(a, a.z0, a.z1).filter(k => !rest.some(o => lmCovers(o, k)));
+  try { await lmDelMany(keys); } catch(e){}
+  state.settings.offAreas = rest; save();
+}
+
+/* Fönstret Kartor offline: inloggning, ladda ned, sparade områden */
+function openOffline(){
+  const c = lmCred(), list = state.settings.offAreas || [], srcs = lmSources();
+  const est = s => { const n = lmCount(s.b, LM.z0, LM.z1); return {n, txt:`${n.toLocaleString('sv-SE')} kartrutor, cirka ${fmtMB(n * LM.kbEst * 1000)}`}; };
+  openModal(`<h2>Kartor offline</h2>
+    <p class="note" style="margin-top:0">Lantmäteriets terrängkarta kan laddas ned och visas utan täckning, till exempel i flygplansläge. Kartan är öppna data men kräver ett eget, kostnadsfritt konto hos Lantmäteriet (Geotorget) med tillgång till <b>Topografisk webbkarta Visning, cache</b>.</p>
+    ${c ? `<div class="userrow"><span class="grow">Lantmäteriet: <b>${esc(c.u)}</b></span><button class="btn sm ghost" type="button" id="lmForget">Ta bort inloggningen</button></div>`
+    : `<label class="field"><span>Användarnamn hos Lantmäteriet</span><input class="input" id="lmU" autocomplete="username" autocapitalize="off" spellcheck="false"></label>
+      <label class="field"><span>Lösenord</span><input class="input" id="lmP" type="password" autocomplete="current-password"></label>
+      <div class="btnrow"><button class="btn sm primary" type="button" id="lmSave">Spara och prova</button><a class="btn sm ghost" href="https://geotorget.lantmateriet.se/" target="_blank" rel="noopener">Skapa konto</a></div>
+      <p class="note" style="margin-top:2px">Sparas bara i den här telefonen och skickas bara till Lantmäteriet.</p>`}
+    ${c ? `<h3 class="sec">Ladda ned</h3>
+      <label class="field" style="margin-top:0"><span>Område</span><select class="input" id="lmSrc">${srcs.map((s, i) => `<option value="${esc(s.id)}"${(LM.pick ? s.id === 'pick' : i === Math.min(1, srcs.length - 1)) ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}<option value="__pick">Välj på kartan …</option></select></label>
+      <label class="field"><span>Namn</span><input class="input" id="lmName" maxlength="40"></label>
+      <p class="note" id="lmEst" style="margin-top:0"></p>
+      <div class="btnrow"><button class="btn sm primary" type="button" id="lmGo">Ladda ned</button><button class="btn sm ghost" type="button" id="lmStop" hidden>Avbryt</button></div>
+      <div class="lm-prog" id="lmProg" hidden><div class="lm-bar"><span id="lmBar"></span></div><span class="small" id="lmProgTxt"></span></div>` : ''}
+    <h3 class="sec">Sparade kartor</h3>
+    <div id="lmList">${list.length ? list.map(a => `<div class="lm-row"><span class="grow"><b>${esc(a.name)}</b><br><span class="small muted">${a.tiles.toLocaleString('sv-SE')} rutor · ${fmtMB(a.bytes)} · ${esc(new Date(a.t).toLocaleDateString('sv-SE'))}</span></span>
+      <button class="btn sm" type="button" data-lm-show="${esc(a.id)}">Visa</button><button class="btn sm ghost" type="button" data-lm-del="${esc(a.id)}">Ta bort</button></div>`).join('') : '<p class="note" style="margin-top:0">Inga ännu.</p>'}</div>
+    <p class="note">Kartan visas när du väljer <b>Terrängkarta, Lantmäteriet</b> under Bakgrund. Zoomnivå 8–15 laddas ned, vilket räcker från länsnivå till enskilda stigar. Högst ${LM.cap.toLocaleString('sv-SE')} rutor åt gången.</p>
+    <div class="actions">${state.settings.base !== 'lm' ? '<button class="btn primary grow" type="button" id="lmUse">Visa Lantmäteriets karta</button>' : ''}<button class="btn ghost" type="button" id="lmClose">Stäng</button></div>`, m => {
+    const q = s => m.querySelector(s);
+    q('#lmClose').addEventListener('click', () => { if(LM.run) LM.run.stop = true; closeModal(); });
+    const use = q('#lmUse'); if(use) use.addEventListener('click', () => { closeModal(); setBase('lm'); });
+    if(q('#lmForget')) q('#lmForget').addEventListener('click', e => confirmClick(e.currentTarget, 'Tryck igen för att ta bort', () => { try { localStorage.removeItem(LMKEY); } catch(er){} closeModal(); openOffline(); }));
+    if(q('#lmSave')) q('#lmSave').addEventListener('click', async e => {
+      const btn = e.currentTarget, u = q('#lmU').value.trim(), p = q('#lmP').value;
+      if(!u || !p){ toast('Fyll i användarnamn och lösenord.'); return; }
+      btn.disabled = true;
+      const ok = await lmTest({u, p});
+      if(!ok){ btn.disabled = false; toast(navigator.onLine === false ? 'Ingen täckning. Prova igen när du har nät.' : 'Lantmäteriet godtog inte inloggningen. Kontrollera användarnamn och lösenord, och att kontot har tillgång till Topografisk webbkarta Visning, cache.', 8000); return; }
+      lsSet(LMKEY, JSON.stringify({u, p})); toast('Inloggningen fungerar.'); closeModal(); openOffline();
+    });
+    const sel = q('#lmSrc');
+    const upd = () => { if(sel.value === '__pick'){ closeModal(); lmPick(); return; }
+      const s = srcs.find(x => x.id === sel.value), e = est(s), big = e.n > LM.cap;
+      q('#lmEst').textContent = big ? `${e.txt}. Det är för stort: zooma in på kartan eller välj en mindre jaktmark.` : e.txt + '.';
+      q('#lmGo').disabled = big; q('#lmName').value = s.id === 'view' || s.id === 'pick' ? 'Kartutsnitt ' + new Date().toLocaleDateString('sv-SE') : s.name; };
+    if(sel){ sel.addEventListener('change', upd); upd(); }
+    if(q('#lmGo')) q('#lmGo').addEventListener('click', async () => {
+      const s = srcs.find(x => x.id === sel.value); if(lmCount(s.b, LM.z0, LM.z1) > LM.cap) return;
+      const name = q('#lmName').value.trim() || s.name;
+      q('#lmGo').hidden = true; q('#lmStop').hidden = false; q('#lmProg').hidden = false; sel.disabled = true;
+      if(s.id === 'pick') LM.pick = null;
+      const run = await lmDownload(s, r => { if(!modalEl || !modalEl.contains(q('#lmBar'))) return; q('#lmBar').style.width = (100 * r.done / r.n) + '%'; q('#lmProgTxt').textContent = `${r.done} av ${r.n} · ${fmtMB(r.bytes)}`; });
+      if(run.stop){ toast('Nedladdningen avbröts. Det som hann laddas ned ligger kvar tills du laddar ned eller tar bort området.', 6000); }
+      else {
+        const list2 = (state.settings.offAreas || []).filter(a => !(a.name === name && a.s === s.b.s && a.n === s.b.n && a.w === s.b.w && a.e === s.b.e));
+        list2.push(Object.assign({id:'o' + uid().replace(/[^a-z0-9]/gi, ''), name, z0:LM.z0, z1:LM.z1, tiles:run.n - run.fail, bytes:run.bytes, t:Date.now()}, s.b));
+        state.settings.offAreas = list2; save();
+        toast(run.fail ? `${run.n - run.fail} av ${run.n} rutor laddades ned. ${run.fail} gick inte att hämta: prova igen med bättre täckning.` : `Kartan för ${name} är nedladdad (${fmtMB(run.bytes)}). Den visas nu även utan täckning.`, 7000);
+      }
+      if(modalEl){ closeModal(); openOffline(); }
+    });
+    if(q('#lmStop')) q('#lmStop').addEventListener('click', () => { if(LM.run) LM.run.stop = true; });
+    q('#lmList').addEventListener('click', e => {
+      const show = e.target.closest('[data-lm-show]'), del = e.target.closest('[data-lm-del]');
+      if(show){ const a = (state.settings.offAreas || []).find(x => x.id === show.dataset.lmShow); if(!a) return; closeModal(); if(state.settings.base !== 'lm') setBase('lm'); map.fitBounds([[a.s, a.w], [a.n, a.e]]); }
+      if(del) confirmClick(del, 'Tryck igen', async () => { await lmRemove(del.dataset.lmDel); closeModal(); openOffline(); toast('Den nedladdade kartan är borttagen.'); });
+    });
+  });
+}
+/* Välj på kartan: en ram mitt på kartan. Man flyttar och zoomar kartan tills ramen täcker det som ska laddas ned.
+   Fungerar på telefonen, där man inte kan dra upp en ruta utan att kartan flyttas. */
+function lmPickBounds(){
+  const f = document.getElementById('lmFrame'); if(!f) return null;
+  const r = f.getBoundingClientRect(), m = map.getContainer().getBoundingClientRect();
+  const a = map.containerPointToLatLng([r.left - m.left, r.bottom - m.top]), b = map.containerPointToLatLng([r.right - m.left, r.top - m.top]);
+  return {s:a.lat, w:a.lng, n:b.lat, e:b.lng};
+}
+function lmPick(){
+  lmPickEnd();
+  const prev = sheet; if(!isDesktop()) setSheet('min');
+  const frame = L.DomUtil.create('div', 'lm-frame', map.getContainer()); frame.id = 'lmFrame';
+  const bar = document.createElement('div'); bar.className = 'placebar'; bar.id = 'lmPickBar';
+  bar.innerHTML = `<p>Flytta och zooma kartan så att ramen täcker det du vill ladda ned.</p><p class="small" id="lmPickEst"></p>
+    <div class="btnrow"><button class="btn primary" type="button" id="lmPickOk">Välj det här området</button><button class="btn ghost" type="button" id="lmPickNo">Avbryt</button></div>`;
+  document.body.appendChild(bar);
+  const upd = () => { const b = lmPickBounds(); if(!b) return; const n = lmCount(b, LM.z0, LM.z1), big = n > LM.cap;
+    bar.querySelector('#lmPickEst').textContent = `${n.toLocaleString('sv-SE')} kartrutor, cirka ${fmtMB(n * LM.kbEst * 1000)}${big ? '. För stort: zooma in.' : ''}`;
+    bar.querySelector('#lmPickOk').disabled = big; };
+  map.on('moveend zoomend', upd); LM.pickOff = () => { map.off('moveend zoomend', upd); frame.remove(); bar.remove(); if(!isDesktop()) setSheet(prev); };
+  bar.querySelector('#lmPickOk').addEventListener('click', () => { LM.pick = lmPickBounds(); lmPickEnd(); openOffline(); });
+  bar.querySelector('#lmPickNo').addEventListener('click', () => { lmPickEnd(); openOffline(); });
+  upd();
+}
+function lmPickEnd(){ if(LM.pickOff){ LM.pickOff(); LM.pickOff = null; } }
+$('#popOffline').addEventListener('click', () => { toggleLayerPop(false); openOffline(); });
+
 /* ---------- Nödläge ----------
    Knappen SOS skickar ett nödlarm med min position till alla i mina jaktlag (medlemmar, och gäster i pågående jakter).
    Larmet ligger i groups/<lag>/sos/<uid> = {t, name, lat, lng, acc}. Positionen uppdateras medan larmet är aktivt.
@@ -7687,6 +8216,7 @@ function sosOnData(g, prev){
 }
 /* Kartan: röda markeringar för aktiva larm. Knappen och raden för mitt eget larm. */
 function renderSos(){
+  meshRender();
   sosLayer.clearLayers();
   for(const {uid:u, s} of sosOthers()){
     if(typeof s.lat !== 'number' || typeof s.lng !== 'number') continue;
@@ -8300,7 +8830,7 @@ document.addEventListener('focusout', () => setTimeout(unscroll, 50));
 window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { setSheet(sheet, true); map.invalidateSize(); }, 120); });
 
 /* Testkrok */
-window.__fk = {MESH, meshUrl, meshFit, meshSosText, meshMeText, meshOn, meshVia, utf8Len, stopSharing, loc, locFix, locStop, locate, photoShrink, photoSet, photoGet, photoMem, pinNoNow, pinNo:p => pinNo(p), noOf:(s, p) => noOf(s, p), openDirs, ppMini, fromSweref99, parseBorderFile, simplifyRing, pinLook, pinGeom, setPinLook, pinSvg, areaAt, setLastArea:v => { lastAreaId = v; }, driveFocus, passMatrixHtml, planMap, planMapStart, planMapStop, pocket, pocketOn, pocketOff, posLost, gpsPos, webHide, posMarkers:() => posMarkers, calIcs, icsFold, calGcalUrl, natQ, natUpdAsk, NAT, natTok, natId, natGpsStart, checkedIn, huntInvitesCheck, calInvites, joinByCode, renderPositions, follow, posFocus, pinVisible, renderAreaView, nav, setTab, openTeam, navBack, drawerOpen, docsPdf, docs, openDocs, docsLock, docsRemind, planStands, planFocus, driveList, lottery, passIssues, renderDriveBar, driveBarHide:() => driveBar.hide, swUpd, openCal, calHunts, startHunt, isoWeek, huntState, passNeighbors, pinById, roseSvg, neighborList, sosOthers, renderSos, power, powerUpdate, gpsMode:() => ({watch:cloud.watchId != null, timer:!!cloud.gpsTimer}), checkPass, sunTimes, msgPlain:() => msgPlain, msgPeopleFor:(gid, hid) => msgPeople(cloud.groups[gid], hid), compassState:() => ({heading:compass.heading, rot:compass.rot}), planHunts, maskRuns, maskDirs, openPlan, planLayer:() => planLayer, meRings:() => meRings.radii.slice(), meRingRadii, setMeRings, forgetMe, fmtDist, panLine:() => pan.line, renumberPlan, renumberNext, passRest, passNum, passName, openRenumber, undoRenumber, heat, heatPoints, zoomToArea, startCompass, compass, renderObs, wind, pan, measure:() => measure, distM, bearingDeg, crossLatLng, crossPoint, panToCross, setSheet, sheet:() => sheet, renderAll, drawingPts:() => drawing && drawing.pts, shots:() => shots, shotImgToLatLng, loupe, trail, showMe, personColor, areaHa, parseBorder, parseRing, startDrawing, openAreaForm, roads, cloud, VILT, viltLawful, viltRows, parseCfg, state:() => state, toSweref99TM, parseKML, parseGPX, parseCSV, parseGeoJSON, map, gbif, setSvampMode, loadGbifInView, fitAll, startPlacing, openPinForm};
+window.__fk = {fc, fcGet, fcSum, fcHours, fcMapWind, wmoText, windCur, LM, lmPick, lmPickBounds, lmCred, lmKeys, lmCount, lmGet, lmTile, lmSources, openOffline, openMeshBox, MESH, meshUrl, meshFit, meshSosText, meshMeText, meshOn, meshVia, utf8Len, stopSharing, loc, locFix, locStop, locate, photoShrink, photoSet, photoGet, photoMem, pinNoNow, pinNo:p => pinNo(p), noOf:(s, p) => noOf(s, p), openDirs, ppMini, fromSweref99, parseBorderFile, simplifyRing, pinLook, pinGeom, setPinLook, pinSvg, areaAt, setLastArea:v => { lastAreaId = v; }, driveFocus, passMatrixHtml, planMap, planMapStart, planMapStop, pocket, pocketOn, pocketOff, posLost, gpsPos, webHide, posMarkers:() => posMarkers, calIcs, icsFold, calGcalUrl, natQ, natUpdAsk, NAT, natTok, natId, natGpsStart, checkedIn, huntInvitesCheck, calInvites, joinByCode, renderPositions, follow, posFocus, pinVisible, renderAreaView, nav, setTab, openTeam, navBack, drawerOpen, docsPdf, docs, openDocs, docsLock, docsRemind, planStands, planFocus, driveList, lottery, passIssues, renderDriveBar, driveBarHide:() => driveBar.hide, swUpd, openCal, calHunts, startHunt, isoWeek, huntState, passNeighbors, pinById, roseSvg, neighborList, sosOthers, renderSos, power, powerUpdate, gpsMode:() => ({watch:cloud.watchId != null, timer:!!cloud.gpsTimer}), checkPass, sunTimes, msgPlain:() => msgPlain, msgPeopleFor:(gid, hid) => msgPeople(cloud.groups[gid], hid), compassState:() => ({heading:compass.heading, rot:compass.rot}), planHunts, maskRuns, maskDirs, openPlan, planLayer:() => planLayer, meRings:() => meRings.radii.slice(), meRingRadii, setMeRings, forgetMe, fmtDist, panLine:() => pan.line, renumberPlan, renumberNext, passRest, passNum, passName, openRenumber, undoRenumber, heat, heatPoints, zoomToArea, startCompass, compass, renderObs, wind, pan, measure:() => measure, distM, bearingDeg, crossLatLng, crossPoint, panToCross, setSheet, sheet:() => sheet, renderAll, drawingPts:() => drawing && drawing.pts, shots:() => shots, shotImgToLatLng, loupe, trail, showMe, personColor, areaHa, parseBorder, parseRing, startDrawing, openAreaForm, roads, cloud, VILT, viltLawful, viltRows, parseCfg, state:() => state, toSweref99TM, parseKML, parseGPX, parseCSV, parseGeoJSON, map, gbif, setSvampMode, loadGbifInView, fitAll, startPlacing, openPinForm};
 })();
 </script>
 </body>

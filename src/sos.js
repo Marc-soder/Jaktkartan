@@ -135,6 +135,7 @@ function sosOnData(g, prev){
 }
 /* Kartan: röda markeringar för aktiva larm. Knappen och raden för mitt eget larm. */
 function renderSos(){
+  meshRender();
   sosLayer.clearLayers();
   for(const {uid:u, s} of sosOthers()){
     if(typeof s.lat !== 'number' || typeof s.lng !== 'number') continue;

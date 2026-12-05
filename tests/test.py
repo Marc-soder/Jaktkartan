@@ -20,6 +20,13 @@ def check(cond, msg):
     print(('PASS ' if cond else 'FAIL ') + msg)
     if not cond: fails.append(msg)
 
+def swipe(cdp, x, y, dy, steps=10, dx=0):
+    """Ett riktigt fingerdrag (touchstart, touchmove, touchend), så att webbläsaren också kan rulla."""
+    cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': x, 'y': y}]})
+    for i in range(1, steps + 1):
+        cdp.send('Input.dispatchTouchEvent', {'type': 'touchMove', 'touchPoints': [{'x': x + dx * i / steps, 'y': y + dy * i / steps}]})
+    cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+
 def route(r):
     u = r.request.url
     if offline(r):
@@ -65,7 +72,7 @@ with sync_playwright() as p:
     pg.goto(APP); pg.wait_for_timeout(1200)
     n0 = pg.locator('.pin-icon').count()
     check(n0 == 8, f'8 exempelnålar på kartan (fick {n0})')
-    check(pg.locator('.group').count() == 8, f'listan grupperad på 8 typer (fick {pg.locator(".group").count()})')
+    check(pg.inner_text('#pTitle') == 'Jakt' and pg.is_visible('#paneJakt') and pg.locator('.pin-row').count() == 0, f'appen startar i Jakt, utan en lista över alla nålar ({pg.inner_text("#pTitle")})')
     check('8 nålar' in pg.inner_text('#pStat'), 'statusrad visar 8 nålar')
     pg.screenshot(path=f'{SHOTS}/d1_start.png')
 
@@ -169,24 +176,32 @@ with sync_playwright() as p:
     ft = [t for t in pg.evaluate('__fk.state().types') if t['name'] == 'Foderautomat'][0]
     check(p2['name'] == 'Saltsten omdöpt' and p2['typeId'] == ft['id'], 'redigerad nål fick nytt namn och typ')
 
-    # Lista: klick på rad öppnar popup, navigeringslänk rätt
-    nav(pg, 'list'); pg.wait_for_timeout(150)
-    href = pg.locator('.pin-row .navbtn').first.get_attribute('href')
-    check(href.startswith('https://www.google.com/maps/dir/?api=1&destination='), f'navigeringslänk: {href}')
-    pg.locator('.pin-row .main').first.click(); pg.wait_for_timeout(800)
-    check(pg.locator('.leaflet-popup .pp').count() == 1, 'klick i listan öppnar popup')
-    check('SWEREF 99 TM N' in pg.inner_text('.leaflet-popup .pp'), 'popup visar SWEREF')
-    pg.screenshot(path=f'{SHOTS}/d4_popup.png')
+    # Ingen egen flik Nålar: sökningen ligger överst i Sök och filter
+    check(pg.locator('#tab-list').count() == 0 and pg.locator('#paneList').count() == 0 and pg.inner_text('#tab-filter') == 'Sök och filter', 'menyn har ingen flik Nålar, och Filter heter Sök och filter')
+    nav(pg, 'filter'); pg.wait_for_timeout(150)
+    check(pg.is_visible('#listSearch') and pg.locator('#paneFilter .pin-row').count() == 0 and 'Områden'.upper() in pg.inner_text('#paneFilter').upper(), 'Sök och filter börjar med sökrutan, utan en lista över alla nålar, och har kvar områdena och typerna')
 
-    # Sökning
+    # Sökning: klick på rad öppnar popup, navigeringslänk rätt
     pg.fill('#listSearch', 'torn'); pg.wait_for_timeout(150)
     check(pg.locator('.pin-row').count() == 1, f'sök "torn" ger 1 rad (fick {pg.locator(".pin-row").count()})')
     check(pg.evaluate('document.activeElement.id') == 'listSearch', 'sökfältet behåller fokus')
-    pg.fill('#listSearch', '')
-    pg.select_option('#listSort', 'area'); pg.wait_for_timeout(150)
-    gn = pg.locator('.group .gname').all_inner_texts()
-    check([g.lower() for g in gn[:2]] == ['exempel: jaktmarken', 'exempel: svampskogen'], f'sortering per område: {gn}')
-    pg.select_option('#listSort', 'type')
+    href = pg.locator('.pin-row .navbtn').first.get_attribute('href')
+    check(href.startswith('https://www.google.com/maps/dir/?api=1&destination='), f'navigeringslänk: {href}')
+    pg.locator('.pin-row .main').first.click(); pg.wait_for_timeout(800)
+    check(pg.locator('.leaflet-popup .pp').count() == 1, 'klick på en träff öppnar popup')
+    check('SWEREF 99 TM N' in pg.inner_text('.leaflet-popup .pp'), 'popup visar SWEREF')
+    pg.screenshot(path=f'{SHOTS}/d4_popup.png')
+    pg.fill('#listSearch', 'e'); pg.select_option('#listSort', 'area'); pg.wait_for_timeout(150)
+    gn = pg.locator('#findBox .group .gname').all_inner_texts()
+    check([g.lower() for g in gn[:2]] == ['exempel: jaktmarken', 'exempel: svampskogen'], f'träffarna sorterade per område: {gn}')
+    pg.fill('#listSearch', ''); pg.select_option('#listSort', 'dist'); pg.wait_for_timeout(150)
+    nv = pg.evaluate("__fk.state().pins.filter(__fk.pinVisible).length")
+    check(pg.locator('#findBox .pin-row').count() == min(15, nv) and 'positionsknappen' in pg.inner_text('#findBox'), f'Närmast utan sökord visar de närmaste nålarna ({pg.locator("#findBox .pin-row").count()} av {nv})')
+    pg.select_option('#listSort', 'type'); pg.wait_for_timeout(100)
+    # Nålar utan område finns inte under något område: de listas här
+    pg.evaluate("(() => { const s = __fk.state(); s.pins.push({id:'na1', name:'Saltsten vid vägen', typeId:s.types[0].id, lat:58.71, lng:14.6, note:'', created:1, updated:1}); __fk.renderAll(); })()"); pg.wait_for_timeout(150)
+    check('NÅLAR UTAN OMRÅDE' in pg.inner_text('#findBox').upper() and pg.locator('#findBox .pin-row').count() == 1 and 'Saltsten vid vägen' in pg.inner_text('#findBox .pin-row'), f'nålar utan område listas under sökrutan ({pg.locator("#findBox .pin-row").count()} {pg.evaluate("__fk.state().pins.filter(p => !p.areaId).map(p => p.name)")})')
+    pg.evaluate("(() => { const s = __fk.state(); s.pins = s.pins.filter(p => p.id !== 'na1'); __fk.renderAll(); })()")
 
     # Visa alla
     pg.evaluate('__fk.map.setView([62,15],5)'); pg.wait_for_timeout(200)
@@ -300,9 +315,9 @@ with sync_playwright() as p:
       P('rn4', '3. Bäcken', 'a-rn', 58.71, 14.58); P('rn5', 'Tornet', 'a-rn', 58.68, 14.60, 't-torn');
       P('rn6', 'Pass 1', 'a-rn2', 58.75, 14.60); P('rn7', 'Pass 2', 'a-rn2', 58.74, 14.60);
       s.settings.svampMode = false; __fk.renderAll(); })()""")
-    nav(pg, 'list'); pg.wait_for_timeout(200)
-    check(pg.is_visible('#btnRenumber') and pg.inner_text('#btnRenumber') == 'Numrera om pass och torn', 'knappen Numrera om pass och torn finns under Nålar')
-    pg.click('#btnRenumber'); pg.wait_for_timeout(200)
+    pg.evaluate("__fk.openAreaForm('a-rn')"); pg.wait_for_timeout(200)
+    check(pg.is_visible('#afRenumber') and pg.inner_text('#afRenumber') == 'Numrera om pass och torn', 'knappen Numrera om pass och torn finns i områdets vy')
+    pg.click('#afRenumber'); pg.wait_for_timeout(200)
     pg.select_option('#rnArea', 'a-rn'); pg.select_option('#rnDir', 'sn'); pg.wait_for_timeout(100)
     prev = pg.locator('#rnPreview .rn-new').all_inner_texts()
     check(prev == ['1 – Tornet', '2', '3 – stora stenen', '4 – Bäcken', '5 – Granpasset'], f'förhandsvisning söder till norr, tornet i samma nummerserie som passen {prev}')
@@ -320,11 +335,11 @@ with sync_playwright() as p:
     names = pg.evaluate("Object.fromEntries(__fk.state().pins.filter(p => p.id.startsWith('rn')).map(p => [p.id, p.name]))")
     check(names == {'rn1': '5 – Granpasset', 'rn2': '2', 'rn3': '3 – stora stenen', 'rn4': '4 – Bäcken', 'rn5': '1 – Tornet', 'rn6': 'Pass 1', 'rn7': 'Pass 2'},
           f'pass och torn numrerade söder till norr, andra marken orörd {names}')
-    pg.click('#btnRenumberUndo'); pg.wait_for_timeout(300)
+    pg.click('#paneArea [data-act="renumber-undo"]'); pg.wait_for_timeout(300)
     names = pg.evaluate("Object.fromEntries(__fk.state().pins.filter(p => p.id.startsWith('rn')).map(p => [p.id, p.name]))")
-    check(names['rn1'] == 'Granpasset' and names['rn3'] == 'Pass 7 – stora stenen' and names['rn5'] == 'Tornet' and not pg.is_visible('#btnRenumberUndo'), f'numreringen kan ångras {names}')
+    check(names['rn1'] == 'Granpasset' and names['rn3'] == 'Pass 7 – stora stenen' and names['rn5'] == 'Tornet' and not pg.is_visible('#paneArea [data-act="renumber-undo"]'), f'numreringen kan ångras {names}')
     # Startnumret sparas per jaktmark: andra marken börjar på 16, testmarken behåller 1
-    pg.click('#btnRenumber'); pg.wait_for_timeout(200)
+    pg.click('#afRenumber'); pg.wait_for_timeout(200)
     pg.select_option('#rnArea', 'a-rn2'); pg.wait_for_timeout(100)
     check(pg.input_value('#rnStart') == '1', 'en jaktmark utan sparat startnummer börjar på 1')
     pg.click('#rnNext'); pg.wait_for_timeout(100)
@@ -341,7 +356,8 @@ with sync_playwright() as p:
     starts = pg.evaluate("__fk.state().settings.renumber.starts")
     check(names['rn6'] == '17' and names['rn7'] == '16' and names['rn1'] == 'Granpasset' and starts.get('a-rn2') == 16 and starts.get('a-rn') == 1,
           f'andra marken blir 16–17 och testmarken rörs inte, startnumret sparas per jaktmark {names} {starts}')
-    pg.click('#btnRenumber'); pg.wait_for_timeout(200)
+    pg.evaluate("__fk.openAreaForm('a-rn2')"); pg.wait_for_timeout(200)
+    pg.click('#afRenumber'); pg.wait_for_timeout(200)
     check(pg.input_value('#rnStart') == '16', 'startnumret föreslås nästa gång jaktmarken numreras om')
     pg.select_option('#rnArea', '*'); pg.wait_for_timeout(100)
     check(pg.is_visible('#rnContRow') and not pg.is_visible('#rnNext'), 'alla jaktmarker kan numreras löpande')
@@ -361,7 +377,7 @@ with sync_playwright() as p:
     check(nums == [3, 12, 4, None, 12, 4, None], f'numret i början av namnet på pass och torn {nums}')
     rn = pg.evaluate("[__fk.passName(3, 'Kalhygget'), __fk.passName(3, ''), __fk.passRest('3 – Kalhygget'), __fk.passRest(__fk.passName(7, __fk.passRest('Pass 2 – Kalhygget')))]")
     check(rn == ['3 – Kalhygget', '3', 'Kalhygget', 'Kalhygget'], f'bara numret byts, det korta namnet behålls {rn}')
-    txt = pg.inner_text('#paneList')
+    txt = pg.inner_text('#paneFilter')
     check('Håll fingret' not in txt and 'högerklicka' not in txt, 'inget tips om långt tryck, som inte längre lägger ut nålar')
     plan = pg.evaluate("__fk.renumberPlan('a-rn', 'wo').map(x => x.pin.id)")
     check(plan == ['rn4', 'rn5', 'rn1', 'rn2', 'rn3'], f'väster till öster, tornet med {plan}')
@@ -445,9 +461,10 @@ with sync_playwright() as p:
       s.pins.push({id:bad, name:'Elak nål', typeId:'t-pass', areaId:bad, lat:58.72, lng:14.6, note:'', created:1, updated:1});
       s.types.push({id:bad, name:'Elak typ', color:'#123456', icon:'dot', text:'', visible:true});
       __fk.renderAll(); })()""")
-    nav(pg, 'list'); pg.wait_for_timeout(150); nav(pg, 'filter'); pg.wait_for_timeout(150)
+    nav(pg, 'filter'); pg.fill('#listSearch', 'Elak'); pg.wait_for_timeout(150)
     pg.evaluate("document.querySelectorAll('*').forEach(e => e.dispatchEvent(new MouseEvent('mouseover', {bubbles:true})))")
     check(pg.evaluate("document.querySelectorAll('[onmouseover]').length") == 0 and not pg.evaluate("window.__pwn"), 'id:n med citattecken escapas och blir inte kod i sidan')
+    pg.fill('#listSearch', '')
     pg.evaluate("(() => { const s = __fk.state(), bad = s.pins.find(p => p.name === 'Elak nål').id; s.pins = s.pins.filter(p => p.id !== bad); s.areas = s.areas.filter(a => a.id !== bad); s.types = s.types.filter(t => t.id !== bad); __fk.renderAll(); })()")
     # Typfilter per område: en typ kan döljas i ett område men synas i ett annat
     pg.evaluate("""(() => { const s = __fk.state(), a = s.areas.find(x => x.name === 'Exempel: Svampskogen');
@@ -473,6 +490,105 @@ with sync_playwright() as p:
     check(not errors, f'inga JS-fel på dator: {errors[:3]}')
     ctx.close()
 
+    # ---------- Kartor offline (Lantmäteriet) och Meshtastic utan nät ----------
+    lm = {'calls': 0, 'net': True}
+    LM_AUTH = 'Basic ' + __import__('base64').b64encode('testare:hemligt'.encode()).decode()
+    def lm_route(r):
+        u = r.request.url
+        if 'maps.lantmateriet.se' in u:
+            h = {'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization', 'Access-Control-Allow-Methods': 'GET, OPTIONS'}
+            if r.request.method == 'OPTIONS':
+                return r.fulfill(status=204, headers=h)
+            if not lm['net']:
+                return r.abort('internetdisconnected')
+            lm['calls'] += 1
+            if r.request.headers.get('authorization') != LM_AUTH:
+                return r.fulfill(status=401, body='Unauthorized', content_type='text/html', headers={'WWW-Authenticate': 'Basic realm="x"'})   # utan CORS, som hos Lantmäteriet
+            return r.fulfill(status=200, body=tile['osm'], content_type='image/png', headers=h)
+        return route(r)
+    ctx = br.new_context(viewport={'width': 1280, 'height': 820}, color_scheme='light')
+    ctx.route('**/*', lm_route)
+    pg = ctx.new_page(); lerr = []
+    pg.on('pageerror', lambda e: lerr.append(str(e)))
+    pg.goto(APP); pg.wait_for_timeout(1000)
+    pg.evaluate("""window.__toasts = []; new MutationObserver(() => window.__toasts.push(document.getElementById('toast').textContent)).observe(document.getElementById('toast'), {childList:true, characterData:true, subtree:true});
+      window.__mesh = []; document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('a'); if(a && a.href.startsWith('meshtastic:')){ e.preventDefault(); window.__mesh.push(a.href); } }, true);""")
+    pg.click('#btnLayers'); pg.wait_for_timeout(150)
+    check(pg.is_visible('#popOffline') and 'Terrängkarta' in pg.inner_text('#baseOpts'), 'Kartlager har Terrängkarta (Lantmäteriet) och knappen Kartor offline')
+    pg.click('#popOffline'); pg.wait_for_timeout(200)
+    check(pg.is_visible('#lmU') and pg.is_visible('#lmP') and not pg.is_visible('#lmGo'), 'utan inloggning frågar Kartor offline efter användarnamn och lösenord hos Lantmäteriet')
+    pg.fill('#lmU', 'testare'); pg.fill('#lmP', 'fel'); pg.click('#lmSave'); pg.wait_for_timeout(600)
+    check(any('godtog inte inloggningen' in t for t in pg.evaluate('window.__toasts')) and pg.evaluate('__fk.lmCred()') is None, 'fel lösenord: Lantmäteriet godtar inte inloggningen och den sparas inte')
+    pg.fill('#lmP', 'hemligt'); pg.click('#lmSave'); pg.wait_for_timeout(600)
+    check(pg.evaluate('__fk.lmCred() && __fk.lmCred().u') == 'testare' and pg.is_visible('#lmGo') and 'testare' in pg.inner_text('.modal'), 'rätt inloggning sparas på enheten och nedladdning visas')
+    pg.click('#lmClose')
+    # En jaktmark med gräns går att välja, och för stora områden går inte att ladda ned
+    pg.evaluate("(() => { const a = __fk.state().areas[0]; a.border = '58.715,14.595;58.725,14.595;58.725,14.615;58.715,14.615'; __fk.map.setView([58.72, 14.60], 9); })()"); pg.wait_for_timeout(300)
+    pg.evaluate('__fk.openOffline()'); pg.wait_for_timeout(200)
+    opts = pg.eval_on_selector_all('#lmSrc option', 'o => o.map(x => x.textContent)')
+    check(opts[0] == 'Det som syns på kartan' and 'Exempel: Jaktmarken' in opts, f'man kan ladda ned det som syns eller en jaktmark ({opts})')
+    check(pg.input_value('#lmSrc') != 'view', 'finns en jaktmark med gräns är den förvald')
+    pg.select_option('#lmSrc', 'view'); pg.wait_for_timeout(100)
+    check(pg.is_disabled('#lmGo') and 'för stort' in pg.inner_text('#lmEst'), 'ett för stort område (hela kartvyn på zoomnivå 9) kan inte laddas ned')
+    pg.select_option('#lmSrc', label='Exempel: Jaktmarken'); pg.wait_for_timeout(100)
+    n_est = pg.evaluate("(() => { const s = __fk.lmSources().find(x => x.name === 'Exempel: Jaktmarken'); return __fk.lmCount(s.b, 8, 15); })()")
+    check(not pg.is_disabled('#lmGo') and pg.input_value('#lmName') == 'Exempel: Jaktmarken' and f'{n_est} kartrutor' in pg.inner_text('#lmEst'), f'jaktmarken: {n_est} rutor för zoomnivå 8–15, med namnet förifyllt')
+    c0 = lm['calls']
+    pg.click('#lmGo')
+    for _ in range(40):
+        pg.wait_for_timeout(150)
+        if pg.evaluate('(__fk.state().settings.offAreas || []).length'): break
+    pg.wait_for_timeout(300)
+    oa = pg.evaluate('__fk.state().settings.offAreas')
+    check(len(oa) == 1 and oa[0]['tiles'] == n_est and lm['calls'] - c0 == n_est and oa[0]['bytes'] > 0 and 'Exempel: Jaktmarken' in pg.inner_text('#lmList'), f'jaktmarken laddas ned: {lm["calls"] - c0} rutor hämtade med inloggning och sparade ({oa and oa[0]["tiles"]})')
+    pg.screenshot(path=f'{SHOTS}/d_kartor_offline.png')
+    # Utan nät: kartan visas från de sparade rutorna, och inget hämtas från Lantmäteriet
+    lm['net'] = False; c1 = lm['calls']
+    pg.click('#lmClose'); pg.evaluate("document.querySelector('input[name=base][value=lm]').click()"); pg.wait_for_timeout(200)
+    pg.evaluate('__fk.map.setView([58.72, 14.605], 14)'); pg.wait_for_timeout(1500)
+    loaded = pg.evaluate("document.querySelectorAll('.leaflet-tile-loaded').length")
+    check(pg.evaluate('__fk.state().settings.base') == 'lm' and loaded >= 4 and lm['calls'] == c1, f'utan nät visas Lantmäteriets karta från de sparade rutorna ({loaded} rutor)')
+    pg.evaluate('__fk.map.setView([58.72, 14.605], 17)'); pg.wait_for_timeout(1200)
+    check(pg.evaluate("document.querySelectorAll('.leaflet-tile-loaded').length") >= 1, 'på zoomnivå 17 förstoras zoomnivå 15, även utan nät')
+    pg.screenshot(path=f'{SHOTS}/d_lantmateriet_offline.png')
+    pg.evaluate('__fk.openOffline()'); pg.wait_for_timeout(200)
+    pg.click('[data-lm-del]'); pg.click('[data-lm-del]'); pg.wait_for_timeout(600)
+    k = pg.evaluate("__fk.lmKeys(__fk.lmSources().find(x => x.name === 'Exempel: Jaktmarken').b, 15, 15)[0]")
+    check(pg.evaluate('(__fk.state().settings.offAreas || []).length') == 0 and pg.evaluate(f"__fk.lmGet('{k}').then(v => !v)"), 'Ta bort raderar den nedladdade kartan från telefonen')
+    pg.click('#lmClose')
+    # Välj på kartan: en ram som man flyttar och zoomar kartan under
+    pg.evaluate('__fk.map.setView([58.72, 14.605], 13)'); pg.wait_for_timeout(300)
+    pg.evaluate('__fk.openOffline()'); pg.wait_for_timeout(200)
+    pg.select_option('#lmSrc', '__pick'); pg.wait_for_timeout(300)
+    check(pg.is_visible('#lmFrame') and pg.is_visible('#lmPickBar') and not pg.is_visible('.modal') and 'kartrutor' in pg.inner_text('#lmPickEst'), 'Välj på kartan visar en ram och hur mycket den rymmer')
+    fb = pg.evaluate('__fk.lmPickBounds()'); mb = pg.evaluate("(() => { const b = __fk.map.getBounds(); return {s:b.getSouth(), n:b.getNorth(), w:b.getWest(), e:b.getEast()}; })()")
+    check(mb['s'] < fb['s'] < fb['n'] < mb['n'] and mb['w'] < fb['w'] < fb['e'] < mb['e'], f'ramen ligger innanför kartvyn ({fb})')
+    pg.evaluate('__fk.map.setZoom(8, {animate:false})'); pg.wait_for_timeout(400)
+    check(pg.is_disabled('#lmPickOk') and 'För stort' in pg.inner_text('#lmPickEst'), 'zoomar man ut för långt går ramen inte att välja')
+    pg.evaluate('__fk.map.setZoom(13, {animate:false})'); pg.wait_for_timeout(400)
+    pg.screenshot(path=f'{SHOTS}/d_valj_pa_kartan.png')
+    pg.click('#lmPickOk'); pg.wait_for_timeout(300)
+    check(not pg.is_visible('#lmFrame') and not pg.is_visible('#lmPickBar') and pg.input_value('#lmSrc') == 'pick' and pg.input_value('#lmName').startswith('Kartutsnitt') and not pg.is_disabled('#lmGo'), 'Välj det här området: tillbaka i Kartor offline med området förvalt')
+    pg.click('#lmClose')
+    # Meshtastic-knappen på kartan: fungerar utan nät och utan jaktlag (som i flygplansläge)
+    check(not pg.is_visible('#btnMesh'), 'utan Meshtastic finns ingen Meshtastic-knapp på kartan')
+    pg.evaluate("(() => { __fk.MESH.force = true; __fk.state().settings.mesh = {on:true, ch:1, via:'net'}; __fk.renderAll(); })()"); pg.wait_for_timeout(200)
+    check(pg.is_visible('#btnMesh'), 'med Meshtastic påslaget finns knappen på kartan, även utan inloggning och jakt')
+    pg.click('#btnMesh'); pg.wait_for_timeout(200)
+    check('kanal 1' in pg.inner_text('.modal') and 'flygplansläge' in pg.inner_text('.modal'), 'fönstret säger kanal och att det fungerar i flygplansläge')
+    pg.fill('#meshText', 'ö' * 110); pg.wait_for_timeout(100)
+    check(pg.inner_text('#meshCount').startswith('220 / 200') and 'over' in pg.get_attribute('#meshCount', 'class'), 'räknaren visar byte och blir röd över 200')
+    pg.click('#meshSend'); pg.wait_for_timeout(200)
+    check(pg.evaluate('window.__mesh.length') == 0 and pg.is_visible('#meshText'), 'för lång text skickas inte')
+    pg.fill('#meshText', 'Samling vid vägen'); pg.click('#meshSend'); pg.wait_for_timeout(200)
+    u = pg.evaluate('window.__mesh[0] || ""')
+    check(u.startswith('meshtastic://meshtastic/messages?contactKey=1%5Eall&message=') and urllib.parse.unquote(u.split('message=')[1]) == 'Samling vid vägen' and not pg.is_visible('#meshText'), f'Skicka öppnar Meshtastic med texten i kanal 1 ({u[:80]})')
+    pg.evaluate('__fk.showMe(58.72, 14.61, 6)'); pg.click('#btnMesh'); pg.wait_for_timeout(150); pg.click('#meshPos'); pg.wait_for_timeout(200)
+    u = urllib.parse.unquote(pg.evaluate('window.__mesh[1] || ""'))
+    check('58.72000, 14.61000' in u and 'SWEREF' in u, 'Skicka min position fungerar från knappen på kartan')
+    check(not lerr, f'kartor offline och Meshtastic: inga JS-fel {lerr[:2]}')
+    ctx.close()
+
     # ---------- Mobil, mörkt läge ----------
     for scheme in ('light', 'dark'):
         ctx = br.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True, color_scheme=scheme)
@@ -483,7 +599,7 @@ with sync_playwright() as p:
         sh = pg.evaluate('getComputedStyle(document.documentElement).getPropertyValue("--sheet-h")')
         check(pg.locator('.pin-icon').count() == 8, f'mobil {scheme}: 8 nålar, låda {sh}')
         pg.screenshot(path=f'{SHOTS}/m_{scheme}_peek.png')
-        nav(pg, 'list'); pg.wait_for_timeout(400)
+        nav(pg, 'filter'); pg.wait_for_timeout(400)
         pg.screenshot(path=f'{SHOTS}/m_{scheme}_list.png')
         sw = pg.evaluate('document.documentElement.scrollWidth')
         check(sw <= 390, f'mobil {scheme}: ingen horisontell scroll ({sw})')
@@ -515,6 +631,50 @@ with sync_playwright() as p:
                 pg.evaluate(f"__fk.setSheet('{st}', true)"); pg.wait_for_timeout(350)
                 dims = pg.evaluate('[document.documentElement.scrollHeight, document.documentElement.scrollWidth, innerHeight, innerWidth]')
                 check(dims[0] <= dims[2] and dims[1] <= dims[3], f'mobil, låda {st}: sidan ryms på skärmen {dims}')
+            # dra nedåt var som helst i panelen och i rutorna, inte bara i handtaget
+            cdp = ctx.new_cdp_session(pg)
+            pg.evaluate("__fk.setTab('filter')"); pg.evaluate("__fk.setSheet('half', true)"); pg.wait_for_timeout(350)
+            pb = pg.locator('#pBody').bounding_box(); y1 = pg.locator('#findBox .listbar').bounding_box(); y1 = y1['y'] + y1['height'] + 20
+            swipe(cdp, 200, y1, 220); pg.wait_for_timeout(400)
+            mb = pg.locator('#btnMenu').bounding_box()
+            check(pg.evaluate('__fk.sheet()') in ('peek', 'min') and pg.evaluate('pBody.scrollTop') == 0, f'drag nedåt i listan fäller ned panelen ({pg.evaluate("__fk.sheet()")})')
+            check(pg.evaluate('__fk.sheet()') == 'peek' and mb and mb['y'] + mb['height'] <= 844 and pg.is_visible('#btnMenu'), 'efter draget syns kartan och menyknappen')
+            pg.evaluate("__fk.setSheet('half', true)"); pg.wait_for_timeout(350)
+            swipe(cdp, 200, pb['y'] + 200, -150); pg.wait_for_timeout(400)
+            st = pg.evaluate('pBody.scrollTop')
+            check(pg.evaluate('__fk.sheet()') == 'half' and st > 50, f'drag uppåt rullar listan som vanligt, panelen ligger kvar ({st})')
+            swipe(cdp, 200, pb['y'] + 100, 80); pg.wait_for_timeout(400)
+            st2 = pg.evaluate('pBody.scrollTop')
+            check(pg.evaluate('__fk.sheet()') == 'half' and st2 < st, f'är listan nedrullad rullar draget nedåt först upp listan ({st} -> {st2})')
+            pg.evaluate('pBody.scrollTop = 0'); pg.wait_for_timeout(100)
+            swipe(cdp, 200, pb['y'] + 100, 120, dx=200); pg.wait_for_timeout(400)
+            check(pg.evaluate('__fk.sheet()') == 'half', 'ett drag mest åt sidan fäller inte ned panelen')
+            pg.evaluate("__fk.setSheet('full', true)"); pg.wait_for_timeout(350)
+            # snabb svepning: händelserna skapas i sidan, så att hastigheten inte beror på hur snabb testmaskinen är
+            pg.evaluate("""(() => { const el = document.querySelector('#paneFilter'), r = document.querySelector('#findBox .listbar').getBoundingClientRect(), y = r.bottom + 20;
+              const ev = (type, yy) => { const t = yy == null ? [] : [new Touch({identifier:1, target:el, clientX:200, clientY:yy})]; el.dispatchEvent(new TouchEvent(type, {touches:t, targetTouches:t, changedTouches:t.length ? t : [new Touch({identifier:1, target:el, clientX:200, clientY:y + 60})], bubbles:true, cancelable:true})); };
+              const wait = ms => { const t0 = performance.now(); while(performance.now() - t0 < ms); };
+              ev('touchstart', y); [10, 20, 40, 60].forEach(d => { wait(3); ev('touchmove', y + d); }); wait(3); ev('touchend', null); })()"""); pg.wait_for_timeout(400)
+            check(pg.evaluate('__fk.sheet()') == 'half', f'en snabb svepning nedåt går ett läge ned ({pg.evaluate("__fk.sheet()")})')
+            pg.evaluate("__fk.setSheet('half', true)"); pg.wait_for_timeout(350)
+            fb = pg.locator('#listSearch').bounding_box()
+            swipe(cdp, fb['x'] + 20, fb['y'] + fb['height'] / 2, 220); pg.wait_for_timeout(400)
+            check(pg.evaluate('__fk.sheet()') == 'half', 'drag som börjar i ett textfält fäller inte ned panelen')
+            # rutor (till exempel nålens formulär): dra nedåt för att stänga
+            pg.evaluate("__fk.setSheet('peek', true)")
+            pg.click('#btnAdd'); pg.wait_for_timeout(400); pg.click('#placeOk'); pg.wait_for_timeout(400)
+            hb2 = pg.locator('.modal h2').bounding_box()
+            swipe(cdp, 200, hb2['y'] + 5, 40, steps=8); pg.wait_for_timeout(350)
+            check(pg.locator('.modal').count() == 1 and pg.evaluate("getComputedStyle(document.querySelector('.modal')).transform") == 'none', 'ett kort drag stänger inte rutan, den glider tillbaka')
+            swipe(cdp, 200, hb2['y'] + 5, 260, steps=12); pg.wait_for_timeout(400)
+            check(pg.locator('.modal').count() == 0, 'ruta stängs när den dras nedåt')
+            pg.click('#btnAdd'); pg.wait_for_timeout(400); pg.click('#placeOk'); pg.wait_for_timeout(400)
+            pg.locator('.modal input.input').first.fill('Testnål')
+            hb2 = pg.locator('.modal h2').bounding_box()
+            swipe(cdp, 200, hb2['y'] + 5, 260, steps=12); pg.wait_for_timeout(400)
+            check(pg.locator('.modal').count() == 1 and 'Spara eller Avbryt' in pg.inner_text('#toast'), 'har man skrivit i rutan stängs den inte av ett drag, och man får veta varför')
+            pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
+            if pg.is_visible('#placeCancel'): pg.click('#placeCancel'); pg.wait_for_timeout(300)
             pg.evaluate("__fk.setSheet('peek', true)"); pg.wait_for_timeout(350)
             pg.evaluate('window.scrollTo(0, 400); document.body.scrollTop = 400; document.documentElement.scrollTop = 400')
             pg.wait_for_timeout(100)

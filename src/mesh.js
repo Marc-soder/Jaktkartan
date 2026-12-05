@@ -90,3 +90,25 @@ function meshToggle(){
   renderJakt();
   toast(meshVia() ? `Skickar via Meshtastic, ${meshChName(meshCfg().ch)}. Meddelandet går till alla på kanalen.` : 'Skickar via internet, krypterat i Jaktkartan.', 4000);
 }
+
+/* Knappen på kartan: skriv och skicka via Meshtastic utan att vara i en jakt. Behöver varken nät eller Firebase,
+   så den fungerar även i flygplansläge (med Bluetooth påslaget, så att Meshtastic-appen når radion). */
+function openMeshBox(){
+  openModal(`<h2>Meshtastic</h2>
+    <p class="note" style="margin-top:0">Går till alla på ${esc(meshChName(meshCfg().ch))}. Fungerar utan mobilnät, även i flygplansläge, om Bluetooth är på och Meshtastic-appen är ansluten till radion.</p>
+    <label class="field"><span>Meddelande</span><textarea class="input" id="meshText" rows="3" maxlength="${MESH_MAX}" placeholder="Skriv här"></textarea></label>
+    <div class="small muted mesh-count" id="meshCount">0 / ${MESH_MAX} byte</div>
+    <div class="actions"><button class="btn primary grow" type="button" id="meshSend">Skicka</button><button class="btn" type="button" id="meshPos">Skicka min position</button><button class="btn ghost" type="button" id="meshClose">Stäng</button></div>`, m => {
+    const ta = m.querySelector('#meshText'), cnt = m.querySelector('#meshCount');
+    ta.addEventListener('input', () => { const n = utf8Len(ta.value); cnt.textContent = `${n} / ${MESH_MAX} byte`; cnt.classList.toggle('over', n > MESH_MAX); });
+    m.querySelector('#meshClose').addEventListener('click', closeModal);
+    m.querySelector('#meshPos').addEventListener('click', () => { if(!meshPos()){ meshSendPos(); return; } closeModal(); meshSendPos(); });
+    m.querySelector('#meshSend').addEventListener('click', () => {
+      const text = ta.value.trim(); if(!text){ toast('Skriv ett meddelande.'); ta.focus(); return; }
+      if(meshSendText(text)) closeModal();
+    });
+    setTimeout(() => ta.focus(), 50);
+  });
+}
+function meshRender(){ const b = $('#btnMesh'); if(b) b.hidden = !meshOn(); }
+$('#btnMesh').addEventListener('click', openMeshBox);

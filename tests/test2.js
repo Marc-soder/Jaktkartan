@@ -9,6 +9,13 @@ const SHOTS = path.join(__dirname, 'shots'); fs.mkdirSync(SHOTS, {recursive:true
 const shot = n => path.join(SHOTS, n);
 const tile = fs.readFileSync(path.join(__dirname, 'tile_osm.png'));
 let data = {}, clock = () => Date.now(); const ghCalls = [];
+/* Låtsad väderprognos från Open-Meteo: 24 timmar för den begärda dagen. Vinden vrider 5° i timmen från syd. */
+const fcUrls = []; let fcFail = false;
+function fcBody(u){
+  const day = new URL(u).searchParams.get('start_date'), hs = [...Array(24).keys()];
+  return JSON.stringify({hourly:{time:hs.map(h => `${day}T${String(h).padStart(2, '0')}:00`), temperature_2m:hs.map(h => -3 + h * 0.5), precipitation:hs.map(h => h === 12 ? 1.2 : 0),
+    precipitation_probability:hs.map(h => h * 3), weather_code:hs.map(h => h < 12 ? 3 : 61), wind_speed_10m:hs.map(h => 2 + h * 0.25), wind_direction_10m:hs.map(h => 180 + h * 5), wind_gusts_10m:hs.map(h => 5 + h * 0.25)}});
+}
 const subs = []; // {page, id, path, uid, last}
 const fails = []; let passes = 0;
 const check = (c, msg) => { if(c) passes++; else fails.push(msg); console.log((c ? 'PASS ' : 'FAIL ') + msg); };
@@ -90,6 +97,7 @@ async function mkPage(browser, who, hash, opts){
     if(u.includes('gstatic.com/firebasejs')) return r.fulfill({status:200, contentType:'text/javascript', body:''});
     if(u.startsWith('https://api.github.com/')){ ghCalls.push({native:!!native, url:u}); return r.fulfill({status:200, contentType:'application/json', headers:{'Access-Control-Allow-Origin':'*'},
       body:JSON.stringify({tag_name:'app-1.6', assets:[{name:'Jaktkartan-1.6.apk', browser_download_url:'https://github.com/Marc-soder/Jaktkartan/releases/download/app-1.6/Jaktkartan-1.6.apk'}]})}); }
+    if(u.includes('api.open-meteo.com') && u.includes('hourly=')){ fcUrls.push(u); return fcFail ? r.fulfill({status:500, body:''}) : r.fulfill({status:200, contentType:'application/json', headers:{'Access-Control-Allow-Origin':'*'}, body:fcBody(u)}); }
     if(u.includes('api.open-meteo.com')) return r.fulfill({status:200, contentType:'application/json', headers:{'Access-Control-Allow-Origin':'*'}, body:JSON.stringify({current:{wind_speed_10m:3, wind_direction_10m:270, wind_gusts_10m:5}})});
     if(u.startsWith('file:') || u.includes('localhost:8765')) return r.continue();
     if(u.includes('fonts.')) return r.abort();
@@ -158,7 +166,7 @@ async function inviteRevokeAll(){
   check((await A.innerText('#paneJakt')).toLowerCase().includes('älglaget') && await A.locator(`#paneJakt .team-row[data-g="${gid}"]`).count() === 1, 'laget visas som en rad under Jakt');
   await A.click('#btnMenu'); await W(A, 150);
   check(await A.isVisible('#drawer') && await A.locator(`#drTeams [data-team="${gid}"]`).count() === 1 && (await A.innerText('#drawer')).includes('Älglaget'), 'sidomenyn visar jaktlaget under Jakt');
-  check((await A.locator('#drawer .dr-item').allInnerTexts()).join() === 'Mitt konto,Kalender,Jakt,Vilt,Nålar,Filter,Data,Svamp', `menyns ordning: ${(await A.locator('#drawer .dr-item').allInnerTexts()).join()}`);
+  check((await A.locator('#drawer .dr-item').allInnerTexts()).join() === 'Mitt konto,Kalender,Jakt,Vilt,Sök och filter,Data,Svamp', `menyns ordning: ${(await A.locator('#drawer .dr-item').allInnerTexts()).join()}`);
   await A.click(`#drTeams [data-team="${gid}"]`); await W(A, 300);
   check(!(await A.isVisible('#drawer')) && (await A.innerText('#pTitle')) === 'Älglaget' && await A.isVisible('#subTabs') && (await A.locator('#subTabs .stab').allInnerTexts()).join() === 'JAKT,PLANERA,OMRÅDEN,MEDLEMMAR', 'jaktlaget öppnas nerifrån med flikarna Jakt, Planera, Områden och Medlemmar');
   await A.click('#sub-med'); await W(A, 200);
@@ -1343,6 +1351,52 @@ async function inviteRevokeAll(){
   await B.fill('#hfStart', '08:30'); await B.click('#hfOk'); await W(B, 700);
   check(!H3().manual && H3().starts === new Date(futD.getFullYear(), futD.getMonth(), futD.getDate(), 8, 30).getTime() && (await B.innerText(`#hc-${gid}-${h3}`)).includes('startar automatiskt') && (await B.innerText(`#hc-${gid}-${h3}`)).toUpperCase().includes('KOMMANDE'), 'jakten startar automatiskt kl. 08.30 den dagen');
   await A.click(`[data-j="rsvp-no"][data-h="${h3}"]`); await W(A, 500);
+  // ---- Väder och vind för den planerade jakten ----
+  { const card = () => B.innerText(`#hc-${gid}-${h3}`);
+    check((await card()).includes('Väderprognosen för') && (await card()).includes('kommer') && !fcUrls.some(u => u.includes(futISO)), 'en jakt mer än 16 dagar fram: kortet säger när prognosen kommer, och ingen prognos hämtas');
+    const tom = new Date(); tom.setDate(tom.getDate() + 1);
+    const tomISO = `${tom.getFullYear()}-${String(tom.getMonth() + 1).padStart(2, '0')}-${String(tom.getDate()).padStart(2, '0')}`;
+    await B.click(`[data-j="hunt-edit"][data-h="${h3}"]`); await W(B, 300);
+    await B.fill('#hfDay', tomISO); await B.dispatchEvent('#hfDay', 'change'); await B.fill('#hfStart', '08:30'); await B.fill('#hfEnd', '16:00'); await B.click('#hfOk'); await W(B, 900);
+    const fu = fcUrls.filter(u => u.includes(`start_date=${tomISO}&end_date=${tomISO}`)), q = fu.length ? new URL(fu[0]).searchParams : null;
+    check(H3().day === tomISO && fu.length >= 1 && Math.abs(+q.get('latitude') - 58.72) < 0.05 && Math.abs(+q.get('longitude') - 14.6) < 0.05 && q.get('wind_speed_unit') === 'ms' && ['wind_direction_10m', 'wind_gusts_10m', 'weather_code', 'temperature_2m', 'precipitation'].every(v => q.get('hourly').split(',').includes(v)),
+      `prognosen för jaktdagen hämtas för jaktens område (${fu.length} anrop, ${q && q.get('latitude')}, ${q && q.get('longitude')})`);
+    const ct = await card();
+    check(ct.includes('Väder kl. 08–16') && ct.includes('Lätt regn, 1–5 °C, 1,2 mm') && ct.includes('vind från VSV') && ct.includes('byar upp till'), `kortet under Planera sammanfattar vädret under jakttiden (${ct.split('\n').find(l => l.includes('Väder')) || ''})`);
+    await B.click(`#hc-${gid}-${h3} details.fc-box summary`); await W(B, 200);
+    check(await B.locator(`#hc-${gid}-${h3} .fc-row:not(.fc-head)`).count() === 9 && (await B.innerText(`#hc-${gid}-${h3} .fc-tab`)).includes('1,2 mm'), 'timme för timme från 08 till 16, med nederbörd');
+    const fcN = fcUrls.length; await team(B, 'jakt'); await team(B, 'plan'); await W(B, 300);
+    check(fcUrls.length === fcN && await B.locator(`#hc-${gid}-${h3} details.fc-box[open]`).count() === 1, 'prognosen hämtas inte igen när fliken ritas om, och rutan är kvar öppen');
+    // Planera jakten: prognosen överst, en timme kan väljas och visas på kartan
+    await B.click(`#hc-${gid}-${h3} [data-j="plan"]`); await W(B, 400);
+    const pb = await B.innerText('#planBody');
+    check(pb.toUpperCase().includes('VÄDER OCH VIND') && pb.includes('Solen går upp') && await B.locator('#planBody button.fc-row').count() === 9 && (await B.getAttribute('#planBody button.fc-row.on', 'data-fch')) === '8', 'Planera jakten visar vädret och vinden timme för timme, med första timmen vald');
+    await B.click('#planBody button.fc-row[data-fch="10"]'); await W(B, 150);
+    check((await B.getAttribute('#planBody button.fc-row.on', 'data-fch')) === '10' && (await B.innerText('#planBody [data-fcmap]')) === 'Visa vinden kl. 10 på kartan', 'en annan timme kan väljas');
+    await B.click('#planBody [data-fcmap]'); await W(B, 600);
+    let w = await B.evaluate(() => ({cur:__fk.windCur(), fc:__fk.wind.fc, chip:document.getElementById('windChip').innerText, hidden:document.getElementById('windChip').hidden, frames:__fk.wind.frames}));
+    check(!(await B.isVisible('.modal')) && (await B.innerText('#planMapBar')).includes('Prognos kl. 10') && w.fc && w.cur.dir === 230 && !w.hidden && w.chip.includes('SV') && w.chip.includes('prognos kl. 10'), `på kartan visar pilarna prognosens vind kl. 10 (${JSON.stringify(w)})`);
+    await B.click('#planMapBar [data-fcs="1"]'); await W(B, 300);
+    w = await B.evaluate(() => ({cur:__fk.windCur(), chip:document.getElementById('windChip').innerText}));
+    check((await B.innerText('#planMapBar')).includes('Prognos kl. 11') && w.cur.dir === 235 && w.chip.includes('prognos kl. 11'), 'pilarna i listen byter timme');
+    await B.click('#pmDone'); await W(B, 500);
+    w = await B.evaluate(() => ({fc:__fk.wind.fc, chip:document.getElementById('windChip').innerText}));
+    check(!w.fc && !w.chip.includes('prognos') && await B.isVisible('#planBody'), `efter Klar visar pilarna vinden just nu igen, och planeringen öppnas (${JSON.stringify(w)})`);
+    await B.click('#plClose'); await W(B, 200);
+    // Kunde prognosen inte hämtas: det står, och den kan hämtas igen
+    fcFail = true; await B.evaluate(() => { for(const k of Object.keys(__fk.fc.cache)) delete __fk.fc.cache[k]; }); await team(B, 'jakt'); await team(B, 'plan'); await W(B, 600);
+    check((await card()).includes('kunde inte hämtas') && await B.locator(`#hc-${gid}-${h3} [data-fcr]`).count() === 1, 'kunde prognosen inte hämtas står det, med Försök igen');
+    fcFail = false; await B.click(`#hc-${gid}-${h3} [data-fcr]`); await W(B, 600);
+    check((await card()).includes('Väder kl. 08–16'), 'Försök igen hämtar prognosen');
+    // Beräkningarna
+    const calc = await B.evaluate(() => ({d:__fk.fcSum([{dir:350, speed:4, temp:1, pr:0, code:3, gust:6}, {dir:10, speed:4, temp:3, pr:0.4, code:61, gust:9}]),
+      man:__fk.fcHours({manual:true, starts:new Date(2030, 0, 2, 23, 58, 58).getTime(), expires:new Date(2030, 0, 2, 23, 58, 59).getTime(), day:'2030-01-02'}), txt:__fk.wmoText(71)}));
+    check(Math.min(calc.d.dir, 360 - calc.d.dir) < 1 && calc.d.gust === 9 && calc.d.tmin === 1 && calc.d.tmax === 3 && Math.abs(calc.d.pr - 0.4) < 1e-9 && calc.d.code === 61, `sammanfattningen: vind från 350° och 10° blir nord, inte syd, och vid lika väder visas det sämre (${JSON.stringify(calc.d)})`);
+    check(JSON.stringify(calc.man) === '[6,18]' && calc.txt === 'Lätt snöfall', 'en jakt som startas för hand visar dagtid, 06 till 18, och vädret står på svenska');
+    // Tillbaka till datumet långt fram, med sluttiden som testerna nedan räknar med
+    await B.click(`[data-j="hunt-edit"][data-h="${h3}"]`); await W(B, 300);
+    await B.fill('#hfDay', futISO); await B.dispatchEvent('#hfDay', 'change'); await B.fill('#hfStart', '08:30'); await B.fill('#hfEnd', '23:58'); await B.click('#hfOk'); await W(B, 800);
+    check(H3().day === futISO && H3().starts === new Date(futD.getFullYear(), futD.getMonth(), futD.getDate(), 8, 30).getTime(), 'jakten flyttas tillbaka'); }
   // start för hand en annan dag: jakten flyttas till i dag
   const exp0 = H3().expires;
   await B.click(`[data-j="hunt-start"][data-h="${h3}"]`); await W(B, 100);
