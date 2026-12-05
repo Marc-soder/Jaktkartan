@@ -827,6 +827,8 @@ async function inviteRevokeAll(){
   await C.setViewportSize({width:1280, height:900}); await W(C, 300);
   await team(B, 'jakt'); await team(C, 'jakt');
   // ---- Positioner ----
+  { const st = await A.evaluate(() => ({sh:__fk.cloud.sharing, auto:__fk.cloud.autoShared, vis:!document.getElementById('btnPocket').hidden}));
+    check(st.sh && st.auto && st.vis, `Alice delar redan automatiskt (hon deltar), och då finns Fickläge-knappen på kartan (${JSON.stringify(st)})`); }
   await team(A, 'jakt'); await A.locator('#shareToggle').check({force:true}); await W(A, 900);
   check(hp().alice && Math.abs(hp().alice.lat - 58.72) < 1e-6 && !data.groups[gid].positions, 'Alice delar sin position i den pågående jakten');
   check(await B.locator('.pos-icon').count() === 2 && await C.locator('.pos-icon').count() === 1 && await A.locator('.pos-icon').count() === 1, 'Bob ser Alice och Carl, Carl ser Alice, Alice ser Carl men inte sig själv');
@@ -846,6 +848,12 @@ async function inviteRevokeAll(){
     const half = await A.evaluate(() => __fk.pocket.on);
     await A.mouse.move(k.x + k.width / 2, y); await A.mouse.down(); await A.mouse.move(tr.x + tr.width + 30, y, {steps:8}); await A.mouse.up(); await W(A, 300);
     check(half && !(await A.evaluate(() => __fk.pocket.on)) && !(await A.isVisible('#pocket')) && await A.locator('.pos-icon').count() === 1, 'fickläget låses upp först när knappen dras hela vägen åt höger, och kartan ritas igen'); }
+  // Fickläge direkt från kartan (månen bland kartknapparna) medan man delar
+  await A.evaluate(() => __fk.setSheet('peek')); await W(A, 200);
+  check(await A.isVisible('#btnPocket'), 'medan man delar sin position finns Fickläge också som knapp på kartan');
+  await A.click('#btnPocket'); await W(A, 200);
+  check(await A.evaluate(() => __fk.pocket.on) && await A.isVisible('#pocket'), 'knappen på kartan slår på fickläget');
+  await A.evaluate(() => __fk.pocketOff()); await W(A, 200);
   { const t0 = hp().alice.t;
     await A.evaluate(() => { Object.defineProperty(document, 'hidden', {configurable:true, get:() => true}); document.dispatchEvent(new Event('visibilitychange')); __fk.webHide.t = Date.now() - 3 * 60000; });
     await A.evaluate(() => { Object.defineProperty(document, 'hidden', {configurable:true, get:() => false}); document.dispatchEvent(new Event('visibilitychange')); });
@@ -963,7 +971,7 @@ async function inviteRevokeAll(){
   const bp = () => hp().bob || {}, btr = () => Object.values(((data.groups[gid].huntTrail || {})[hid] || {}).bob || {});
   const puts = await BN.evaluate(() => window.__nat.http.filter(h => h.method === 'PUT').map(h => h.url)), dbUrl = await BN.evaluate(() => __fk.cloud.cfg.databaseURL.replace(/\/+$/, ''));
   check(bp().lat === 58.7215 && bp().acc === 6 && bp().name === 'Bob Test' && btr().length === 1 && puts.length && puts[0].startsWith(`${dbUrl}/groups/${gid}/huntPos/${hid}/bob.json?auth=`), 'positionen och spåret skickas till Firebase REST med telefonens egen HTTP');
-  check((await BN.evaluate(() => window.__od)) === 0 && !(await BN.isVisible('.share-warn')) && !(await BN.locator('[data-j="pocket"]').count()), 'i appen tas positionen inte bort när anslutningen bryts, och appen behöver varken varning eller fickläge');
+  check((await BN.evaluate(() => window.__od)) === 0 && !(await BN.isVisible('.share-warn')) && !(await BN.locator('[data-j="pocket"]').count()) && !(await BN.isVisible('#btnPocket')), 'i appen tas positionen inte bort när anslutningen bryts, och appen behöver varken varning eller fickläge');
   check(await A.locator('.pos-icon').count() === 2, 'Alice ser Bobs position från appen');
   // Skärmen släckt och ID-token nästan slut: den förnyas med telefonens egen HTTP
   await BN.evaluate(() => { Object.defineProperty(document, 'hidden', {configurable:true, get:() => true}); window.__tokLife = 60; __fk.natTok.exp = 0; __fk.cloud.lastSent = 0; window.__natEmit(58.7225, 14.6125, 5); }); await W(BN, 700);
@@ -1123,6 +1131,7 @@ async function inviteRevokeAll(){
   await A.evaluate(() => { const o = document.querySelector('.obs-icon'); if(o) o.scrollIntoView(); }); await A.screenshot({path:shot('a_obs.png')});
   await A.locator('#shareToggle').uncheck({force:true}); await W(A, 500);
   check(!hp().alice && !Object.keys(tr()).length && await B.locator('.pos-icon').count() === 1, 'Alice slutar dela: hennes position och spår tas bort');
+  check(await A.locator('#btnPocket[hidden]').count() === 1, 'när Alice slutar dela försvinner Fickläge-knappen från kartan');
   await W(A, 600);
   check(!(await A.isChecked('#shareToggle')) && !hp().alice, 'stänger man av själv startas delningen inte igen automatiskt under samma jakt');
   // ---- Såtar som minijakter: pass per såt, lotta pass, starta och bryta, återsamling ----

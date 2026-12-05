@@ -22,7 +22,7 @@
 /* Layout: helskärmskarta, panel till vänster på dator och som dragbar bottenlåda på mobil. */
 :root{
   --bg:#e9eee7; --surface:#fbfcfa; --surface-2:#eef2ec; --line:#d3dccf; --fg:#16231c; --muted:#5a6a61;
-  --accent:#d9520e; --accent-fg:#ffffff; --accent-soft:#fbe3d5; --spruce:#1f3a2e; --danger:#b42318; --ok:#2f7d4f;
+  --accent:#d9520e; --accent-fg:#ffffff; --accent-soft:#fbe3d5; --spruce:#1f3a2e; --danger:#b42318; --mesh:#0f766e; --mesh-bg:#e6f4f1; --ok:#2f7d4f;
   --scrim:rgba(12,22,17,.45); --shadow:0 8px 28px rgba(18,32,25,.22);
   --font-display:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
   --font-body:"Barlow",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
@@ -40,11 +40,11 @@
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#0e1612; --surface:#15201a; --surface-2:#1c2a22; --line:#2b3b32; --fg:#e3ebe5; --muted:#98aa9e;
-  --accent:#ff7b35; --accent-fg:#1b0c03; --accent-soft:#3b2417; --spruce:#cfe4d6; --danger:#ff6b5e; --ok:#6fcf97;
+  --accent:#ff7b35; --accent-fg:#1b0c03; --accent-soft:#3b2417; --spruce:#cfe4d6; --danger:#ff6b5e; --mesh:#2dd4bf; --mesh-bg:#11312c; --ok:#6fcf97;
   --scrim:rgba(0,0,0,.55); --shadow:0 8px 28px rgba(0,0,0,.5); color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#0e1612; --surface:#15201a; --surface-2:#1c2a22; --line:#2b3b32; --fg:#e3ebe5; --muted:#98aa9e;
-  --accent:#ff7b35; --accent-fg:#1b0c03; --accent-soft:#3b2417; --spruce:#cfe4d6; --danger:#ff6b5e; --ok:#6fcf97;
+  --accent:#ff7b35; --accent-fg:#1b0c03; --accent-soft:#3b2417; --spruce:#cfe4d6; --danger:#ff6b5e; --mesh:#2dd4bf; --mesh-bg:#11312c; --ok:#6fcf97;
   --scrim:rgba(0,0,0,.55); --shadow:0 8px 28px rgba(0,0,0,.5); color-scheme:dark}
 
 *{box-sizing:border-box}
@@ -301,12 +301,24 @@ body.loupe-on .compass,body.loupe-on .mode-chip,body.loupe-on .powerchip{visibil
 .lm-bar span{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
 .mesh-count{text-align:right}
 .mesh-count.over{color:var(--danger);font-weight:700}
-.iconbtn.mesh-tg.on{background:var(--accent);border-color:var(--accent);color:#fff}
-.chat-bar.mesh textarea.input{border-color:var(--accent)}
 .msg{padding:8px 10px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line)}
 .msg.me{background:var(--surface);border-style:dashed}
 .msg-h{font-size:13px}
 .msg-t{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:2px}
+/* Meddelanden via Meshtastic-radion: egen färg (blågrön), så att man ser att de bara gick via radion */
+.msg.mesh{background:var(--mesh-bg);border-color:var(--mesh)}
+.msg.mesh.me{background:var(--surface);border-style:dashed;border-color:var(--mesh)}
+.mesh-via{display:inline-block;font-size:11px;font-weight:700;color:var(--mesh-bg);background:var(--mesh);border-radius:6px;padding:0 5px;margin-right:2px}
+.mesh-stl{font-size:12px;margin-top:2px}
+.mesh-st.wait,.mesh-st.none{color:var(--muted)}.mesh-st.ok{color:var(--mesh);font-weight:700}.mesh-st.fail{color:var(--danger);font-weight:700}
+.mesh-line{font-size:13px;margin:6px 0 -2px;display:flex;flex-wrap:wrap;gap:4px;align-items:baseline}
+.mesh-line[hidden]{display:none}
+.mesh-list{max-height:40vh;margin-bottom:8px}
+.mesh-nodes{display:grid;gap:2px;max-height:40vh;overflow:auto}
+.chat-bar.mesh textarea.input{border-color:var(--mesh)}
+.iconbtn.mesh-tg.on{background:var(--mesh);border-color:var(--mesh);color:var(--mesh-bg)}
+#btnMesh{position:relative}#btnMesh.mesh-live{color:var(--mesh)}
+#btnMesh.mesh-new::after{content:'';position:absolute;top:4px;right:4px;width:10px;height:10px;border-radius:50%;background:var(--danger)}
 .tab.has-news::after{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);margin-left:4px;vertical-align:top}
 .fc{margin:6px 0 4px}
 .fc-sum{font-size:14px;line-height:1.45}
@@ -716,6 +728,7 @@ input[type=color].color-opt::-webkit-color-swatch{border:0;border-radius:50%}
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
   </button>
   <div class="ctrl-gap"></div>
+  <button class="ctrl" id="btnPocket" type="button" title="Fickläge: svart skärm, positionen delas" aria-label="Fickläge: svart skärm medan positionen delas" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg></button>
   <button class="ctrl" id="btnObs" type="button" title="Viltobservation i jakten" aria-label="Lägg in viltobservation" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.5" cy="15.5" r="3.5"/><circle cx="17.5" cy="15.5" r="3.5"/><path d="M10 15.5h4M4 13l2-7h3l1 6M20 13l-2-7h-3l-1 6"/></svg></button>
   <button class="ctrl" id="btnMesh" type="button" title="Meshtastic" aria-label="Skicka via Meshtastic" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 13v8"/><circle cx="12" cy="11" r="2"/><path d="M8.5 7.5a5 5 0 0 0 0 7M15.5 7.5a5 5 0 0 1 0 7M5.6 4.6a9 9 0 0 0 0 12.8M18.4 4.6a9 9 0 0 1 0 12.8"/></svg></button>
   <button class="ctrl sos" id="btnSos" type="button" title="Nödläge" aria-label="Nödläge: skicka nödlarm till jaktlaget" hidden>SOS</button>
@@ -2507,7 +2520,7 @@ document.addEventListener('focusout', () => setTimeout(unscroll, 50));
 window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { setSheet(sheet, true); map.invalidateSize(); }, 120); });
 
 /* Testkrok */
-window.__fk = {huntHiddenPasses, gotoPin, openHuntInfo, huntUi, driveSets, lblLook, setLblLook, fc, fcGet, fcSum, fcHours, fcMapWind, wmoText, windCur, LM, lmPick, lmPickBounds, lmCred, lmKeys, lmCount, lmGet, lmTile, lmSources, openOffline, openMeshBox, MESH, meshUrl, meshFit, meshSosText, meshMeText, meshOn, meshVia, utf8Len, stopSharing, loc, locFix, locStop, locate, photoShrink, photoSet, photoGet, photoMem, pinNoNow, pinNo:p => pinNo(p), noOf:(s, p) => noOf(s, p), openDirs, ppMini, fromSweref99, parseBorderFile, simplifyRing, pinLook, pinGeom, setPinLook, pinSvg, areaAt, setLastArea:v => { lastAreaId = v; }, driveFocus, passMatrixHtml, planMap, planMapStart, planMapStop, pocket, pocketOn, pocketOff, posLost, gpsPos, webHide, posMarkers:() => posMarkers, calIcs, icsFold, calGcalUrl, natQ, natUpdAsk, NAT, natTok, natId, natGpsStart, checkedIn, huntInvitesCheck, calInvites, joinByCode, renderPositions, follow, posFocus, pinVisible, renderAreaView, nav, setTab, openTeam, navBack, drawerOpen, docsPdf, docs, openDocs, docsLock, docsRemind, planStands, planFocus, driveList, lottery, passIssues, renderDriveBar, driveBarHide:() => driveBar.hide, swUpd, openCal, calHunts, startHunt, isoWeek, huntState, passNeighbors, pinById, roseSvg, neighborList, sosOthers, renderSos, power, powerUpdate, gpsMode:() => ({watch:cloud.watchId != null, timer:!!cloud.gpsTimer}), checkPass, sunTimes, msgPlain:() => msgPlain, msgPeopleFor:(gid, hid) => msgPeople(cloud.groups[gid], hid), compassState:() => ({heading:compass.heading, rot:compass.rot}), planHunts, maskRuns, maskDirs, openPlan, planLayer:() => planLayer, meRings:() => meRings.radii.slice(), meRingRadii, setMeRings, forgetMe, fmtDist, panLine:() => pan.line, renumberPlan, renumberNext, passRest, passNum, passName, openRenumber, undoRenumber, heat, heatPoints, zoomToArea, startCompass, compass, renderObs, wind, pan, measure:() => measure, distM, bearingDeg, crossLatLng, crossPoint, panToCross, setSheet, sheet:() => sheet, renderAll, drawingPts:() => drawing && drawing.pts, shots:() => shots, shotImgToLatLng, loupe, trail, showMe, personColor, areaHa, parseBorder, parseRing, startDrawing, openAreaForm, roads, cloud, VILT, viltLawful, viltRows, parseCfg, state:() => state, toSweref99TM, parseKML, parseGPX, parseCSV, parseGeoJSON, map, gbif, setSvampMode, loadGbifInView, fitAll, startPlacing, openPinForm};
+window.__fk = {MR, mrMsgs, mrSend, mrUnread, mrTo, pbEnc, pbDec, msgHtml, chatBarHtml, huntHiddenPasses, gotoPin, openHuntInfo, huntUi, driveSets, lblLook, setLblLook, fc, fcGet, fcSum, fcHours, fcMapWind, wmoText, windCur, LM, lmPick, lmPickBounds, lmCred, lmKeys, lmCount, lmGet, lmTile, lmSources, openOffline, openMeshBox, MESH, meshUrl, meshFit, meshSosText, meshMeText, meshOn, meshVia, utf8Len, stopSharing, loc, locFix, locStop, locate, photoShrink, photoSet, photoGet, photoMem, pinNoNow, pinNo:p => pinNo(p), noOf:(s, p) => noOf(s, p), openDirs, ppMini, fromSweref99, parseBorderFile, simplifyRing, pinLook, pinGeom, setPinLook, pinSvg, areaAt, setLastArea:v => { lastAreaId = v; }, driveFocus, passMatrixHtml, planMap, planMapStart, planMapStop, pocket, pocketOn, pocketOff, posLost, gpsPos, webHide, posMarkers:() => posMarkers, calIcs, icsFold, calGcalUrl, natQ, natUpdAsk, NAT, natTok, natId, natGpsStart, checkedIn, huntInvitesCheck, calInvites, joinByCode, renderPositions, follow, posFocus, pinVisible, renderAreaView, nav, setTab, openTeam, navBack, drawerOpen, docsPdf, docs, openDocs, docsLock, docsRemind, planStands, planFocus, driveList, lottery, passIssues, renderDriveBar, driveBarHide:() => driveBar.hide, swUpd, openCal, calHunts, startHunt, isoWeek, huntState, passNeighbors, pinById, roseSvg, neighborList, sosOthers, renderSos, power, powerUpdate, gpsMode:() => ({watch:cloud.watchId != null, timer:!!cloud.gpsTimer}), checkPass, sunTimes, msgPlain:() => msgPlain, msgPeopleFor:(gid, hid) => msgPeople(cloud.groups[gid], hid), compassState:() => ({heading:compass.heading, rot:compass.rot}), planHunts, maskRuns, maskDirs, openPlan, planLayer:() => planLayer, meRings:() => meRings.radii.slice(), meRingRadii, setMeRings, forgetMe, fmtDist, panLine:() => pan.line, renumberPlan, renumberNext, passRest, passNum, passName, openRenumber, undoRenumber, heat, heatPoints, zoomToArea, startCompass, compass, renderObs, wind, pan, measure:() => measure, distM, bearingDeg, crossLatLng, crossPoint, panToCross, setSheet, sheet:() => sheet, renderAll, drawingPts:() => drawing && drawing.pts, shots:() => shots, shotImgToLatLng, loupe, trail, showMe, personColor, areaHa, parseBorder, parseRing, startDrawing, openAreaForm, roads, cloud, VILT, viltLawful, viltRows, parseCfg, state:() => state, toSweref99TM, parseKML, parseGPX, parseCSV, parseGeoJSON, map, gbif, setSvampMode, loadGbifInView, fitAll, startPlacing, openPinForm};
 })();
 </script>
 </body>

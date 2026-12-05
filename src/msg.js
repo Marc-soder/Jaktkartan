@@ -115,16 +115,21 @@ function msgMine(g, hid){
 }
 const msgToText = (g, hid, m) => m.all ? 'alla' : Object.keys(m.to || {}).map(u => u === myUid() ? 'dig' : ((msgPeople(g, hid).find(p => p.uid === u) || {}).name || 'deltagare')).join(', ');
 function msgHtml(g, hid, chat){
-  if(!msgCryptoOk()) return `<div class="lbl">Meddelanden</div><p class="note" style="margin-top:0">Den här webbläsaren kan inte kryptera meddelanden.</p>`;
+  if(!msgCryptoOk()){   // utan kryptering: bara meddelandena via Meshtastic-radion
+    const mi = chat ? mrChatItems(Date.now() - 864e5) : [];
+    return `<div class="lbl">Meddelanden</div><p class="note" style="margin-top:0">Den här webbläsaren kan inte kryptera meddelanden.</p>${mi.length ? `<div class="msg-list">${mi.map(x => x.h).join('')}</div>` : ''}`;
+  }
   const list = msgMine(g, hid).slice(chat ? -100 : -30);
+  // I chatten blandas meddelandena via Meshtastic-radion in efter tid, sedan jakten började (högst ett dygn bakåt)
+  const h0 = (g.hunts || {})[hid] || {}, mesh = chat ? mrChatItems(Math.max(h0.starts || 0, Date.now() - 864e5)) : [];
   let h = chat ? '' : `<div class="lbl">Meddelanden</div>`;
-  if(!list.length) h += '<p class="note" style="margin-top:0">Inga meddelanden ännu. De är krypterade: bara mottagarna kan läsa dem.</p>';
+  if(!list.length && !mesh.length) h += '<p class="note" style="margin-top:0">Inga meddelanden ännu. De är krypterade: bara mottagarna kan läsa dem.</p>';
   else h += `<div class="msg-list">${list.map(([mid, m]) => {
     const p = msgPlain[mid], mine = m.from === myUid();
     if(!p) msgLoad(g, mid, m);
-    return `<div class="msg${mine ? ' me' : ''}${msgFlash.mid === mid && Date.now() < msgFlash.until ? ' flash' : ''}" id="msg-${esc(mid)}"><div class="msg-h"><b>${esc(mine ? 'Du' : m.name || 'Deltagare')}</b> till ${esc(msgToText(g, hid, m))} <span class="muted">· ${esc(fmtClock(m.t))}</span></div>
+    return {t:m.t, h:`<div class="msg${mine ? ' me' : ''}${msgFlash.mid === mid && Date.now() < msgFlash.until ? ' flash' : ''}" id="msg-${esc(mid)}"><div class="msg-h"><b>${esc(mine ? 'Du' : m.name || 'Deltagare')}</b> till ${esc(msgToText(g, hid, m))} <span class="muted">· ${esc(fmtClock(m.t))}</span></div>
       ${m.re ? msgQuote(g, hid, m.re) : ''}<div class="msg-t">${p ? (p.text != null ? esc(p.text) : `<span class="muted">${esc(p.err)}</span>`) : '<span class="muted">Låser upp …</span>'}</div>
-      ${!mine ? `<button class="linkbtn" type="button" data-j="msg-reply" data-g="${esc(g.id)}" data-h="${esc(hid)}" data-u="${esc(m.from)}" data-m="${esc(mid)}">Svara</button>` : ''}</div>`; }).join('')}</div>`;
+      ${!mine ? `<button class="linkbtn" type="button" data-j="msg-reply" data-g="${esc(g.id)}" data-h="${esc(hid)}" data-u="${esc(m.from)}" data-m="${esc(mid)}">Svara</button>` : ''}</div>`}; }).concat(mesh).sort((a, b) => a.t - b.t).map(x => x.h).join('')}</div>`;
   if(chat) return h;
   h += `<div class="btnrow" style="margin-top:6px"><button class="btn sm primary" type="button" data-j="msg-new" data-g="${esc(g.id)}" data-h="${esc(hid)}">Nytt meddelande</button></div>`;
   return h;
@@ -135,8 +140,8 @@ function msgHtml(g, hid, chat){
 function chatBarHtml(g, hid){
   if(!msgCryptoOk() && !meshOn()) return '';
   const id = `chatText-${g.id}-${hid}`, mesh = meshVia() || !msgCryptoOk();
-  const ph = mesh ? `Skriv via Meshtastic, ${meshChName(meshCfg().ch)}` : 'Skriv till alla i jakten';
-  return `<div class="chat-bar${mesh ? ' mesh' : ''}">${meshToggleHtml()}<textarea class="input" id="${esc(id)}" rows="1" maxlength="${mesh ? MESH_MAX : MSG_MAX}" placeholder="${esc(ph)}" aria-label="${esc(mesh ? 'Meddelande via Meshtastic' : 'Meddelande till alla i jakten')}">${esc(chatDraft[id] || '')}</textarea>
+  const ph = mesh ? (mrOn() ? `Skriv via radion till ${mrToText(mrTo())}` : `Skriv via Meshtastic, ${meshChName(meshCfg().ch)}`) : 'Skriv till alla i jakten';
+  return `${mesh ? mrBarHtml() : ''}<div class="chat-bar${mesh ? ' mesh' : ''}">${meshToggleHtml()}<textarea class="input" id="${esc(id)}" rows="1" maxlength="${mesh ? MESH_MAX : MSG_MAX}" placeholder="${esc(ph)}" aria-label="${esc(mesh ? 'Meddelande via Meshtastic' : 'Meddelande till alla i jakten')}">${esc(chatDraft[id] || '')}</textarea>
     <button class="btn sm primary" type="button" data-j="chat-send" data-g="${esc(g.id)}" data-h="${esc(hid)}">Skicka</button>
     ${mesh ? `<button class="iconbtn" type="button" data-j="mesh-pos" title="Skicka min position via Meshtastic" aria-label="Skicka min position via Meshtastic">${PIN_ICON}</button>`
     : `<button class="iconbtn" type="button" data-j="msg-new" data-g="${esc(g.id)}" data-h="${esc(hid)}" title="Välj mottagare" aria-label="Skriv till valda mottagare"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 19.5c.6-3.3 3-5.2 6-5.2s5.4 1.9 6 5.2"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 14.2c2.3.2 4 1.8 4.5 4.3"/></svg></button>`}</div>`;
@@ -144,7 +149,7 @@ function chatBarHtml(g, hid){
 async function chatSend(g, hid, b){
   const ta = document.getElementById(`chatText-${g.id}-${hid}`), text = ta ? ta.value.trim().slice(0, MSG_MAX) : '';
   if(!text){ toast('Skriv ett meddelande.'); if(ta) ta.focus(); return; }
-  // Via Meshtastic: appen öppnas direkt i trycket, med texten ifylld
+  // Via Meshtastic: direkt via den anslutna radion, annars öppnas Meshtastic-appen direkt i trycket med texten ifylld
   if(meshVia() || !msgCryptoOk()){
     if(!meshSendText(text)) return;
     const id = `chatText-${g.id}-${hid}`; ta.value = ''; delete chatDraft[id]; chatGrow(ta);
@@ -182,8 +187,9 @@ const msgUnreadAll = () => Object.values(cloud.groups).reduce((n, g) => n + msgU
 const chatOpen = g => nav.tab === 'jakt' && nav.team === g.id && nav.sub === 'chat' && !!teamTabs(g).chat && !document.hidden;
 function msgMarkRead(g){
   const r = msgReadMap(), me = myUid(); let ch = false;
+  const mr = mrMarkRead();   // chatten visar även meddelandena via radion
   for(const hid of liveHunts(g)) for(const [mid, m] of msgMine(g, hid)) if(m.from !== me && !r[mid] && msgPlain[mid] && msgPlain[mid].text != null){ r[mid] = Date.now(); ch = true; }
-  if(!ch) return false;
+  if(!ch){ if(mr){ msgBell(); meshRender(); } return mr; }
   const lim = Date.now() - 3 * 864e5; for(const k of Object.keys(r)) if(r[k] < lim) delete r[k];
   lsSet('jk.msgRead.' + me, JSON.stringify(r));
   msgBell(); if(typeof renderNav === 'function') renderNav();
@@ -197,9 +203,9 @@ function msgBell(){
   const b = document.getElementById('btnBell'); if(!b || typeof cloud === 'undefined') return;
   const inv = cloud.user && cloud.status === 'in' && typeof calInvites === 'function' ? calInvites().length : 0;
   const upd = typeof NAT !== 'undefined' && NAT.upd ? 1 : 0;
-  const n = cloud.user ? msgUnreadAll() : 0, live = !!cloud.user && msgCryptoOk() && Object.values(cloud.groups).some(g => liveHunts(g).length);
+  const n = (cloud.user ? msgUnreadAll() : 0) + mrUnread(), live = !!cloud.user && msgCryptoOk() && Object.values(cloud.groups).some(g => liveHunts(g).length);
   const all = n + inv + upd;
-  b.hidden = !live && !inv && !upd; b.classList.toggle('on', all > 0);
+  b.hidden = !live && !inv && !upd && !n; b.classList.toggle('on', all > 0);
   b.querySelector('.bell-n').textContent = all ? (all > 9 ? '9+' : String(all)) : '';
   b.setAttribute('aria-label', [n ? `${n} olästa meddelanden` : '', inv ? `${inv} ${inv === 1 ? 'inbjudan' : 'inbjudningar'} att svara på` : '', upd ? 'ny version av appen' : ''].filter(Boolean).join(', ') || 'Meddelanden');
   menuBadge('tab-kalender', 'Kalender', inv, `${inv} obesvarade inbjudningar`);
@@ -208,8 +214,9 @@ function msgBell(){
 function msgBellOpen(){
   const gs = Object.values(cloud.groups).filter(g => liveHunts(g).length);
   const inv = typeof calInvites === 'function' ? calInvites() : [];
-  const g = gs.find(x => msgUnread(x)) || (inv.length || (typeof NAT !== 'undefined' && NAT.upd) ? null : gs[0]);
+  const g = gs.find(x => msgUnread(x)) || (mrUnread() ? gs[0] : null) || (inv.length || (typeof NAT !== 'undefined' && NAT.upd) ? null : gs[0]);
   if(g){ openTeam(g.id, 'chat'); if(!isDesktop()) setSheet('full'); return; }
+  if(mrUnread()){ openMeshBox(); return; }   // meddelanden via radion utan pågående jakt
   if(inv.length){ openCal(inv[0].day); return; }
   if(typeof NAT !== 'undefined' && NAT.upd) natUpdAsk();
 }
@@ -270,7 +277,7 @@ function openMsgForm(g, hid, to, re){
   openModal(`<h2>${re ? 'Svara' : 'Nytt meddelande'}</h2><form id="msgForm">
     ${re ? `<div class="lbl" style="margin-top:0">Svarar på</div>${msgQuote(g, hid, re).replace('data-j="msg-goto"', 'disabled')}` : ''}
     ${meshOn() ? `<div class="field" id="msgVia"><span>Skicka via</span><label class="checkline"><input type="radio" name="msgVia" value="net"${meshVia() ? '' : ' checked'}><span><b>Internet</b>, krypterat i Jaktkartan</span></label>
-      <label class="checkline"><input type="radio" name="msgVia" value="mesh"${meshVia() ? ' checked' : ''}><span><b>Meshtastic</b>, ${esc(meshChName(meshCfg().ch))}<br><span class="small muted">Går till alla på kanalen. Meshtastic-appen öppnas med texten, och du trycker Skicka där.</span></span></label></div>` : ''}
+      <label class="checkline"><input type="radio" name="msgVia" value="mesh"${meshVia() ? ' checked' : ''}><span><b>Meshtastic</b>, ${esc(meshChName(meshCfg().ch))}<br><span class="small muted">${mrOn() ? `Går via radion till ${esc(mrToText(mrTo()))}.` : 'Går till alla på kanalen. Meshtastic-appen öppnas med texten, och du trycker Skicka där.'}</span></span></label></div>` : ''}
     <label class="checkline"><input type="checkbox" id="msgAll"${all ? ' checked' : ''}><span><b>Alla i jakten</b> (${people.length})</span></label>
     <div class="field" id="msgPeople"><span>Eller välj mottagare</span>${people.length ? people.map(p => `<label class="checkline"><input type="checkbox" data-to="${esc(p.uid)}"${to === p.uid ? ' checked' : ''}${all ? ' disabled' : ''}><span>${esc(p.name)}</span></label>`).join('') : '<span class="small muted">Ingen annan i jakten har öppnat appen ännu.</span>'}</div>
     <label class="field"><span>Meddelande</span><textarea class="input" id="msgText" maxlength="${MSG_MAX}" rows="3" placeholder="Skriv här"></textarea></label>
@@ -281,7 +288,7 @@ function openMsgForm(g, hid, to, re){
     const viaSync = () => { const mesh = viaMesh(), all = m.querySelector('#msgAll');
       all.disabled = mesh; $$('[data-to]', m).forEach(c => { c.disabled = mesh || all.checked; });
       m.querySelector('#msgText').maxLength = mesh ? MESH_MAX : MSG_MAX;
-      m.querySelector('#msgNote').textContent = mesh ? `Högst ${MESH_MAX} byte: å, ä och ö räknas som två. Svar läses i Meshtastic-appen.` : '🔒 Krypterat: bara mottagarna kan läsa meddelandet. Deltagare som inte har öppnat Jaktkartan sedan meddelanden infördes finns inte i listan.'; };
+      m.querySelector('#msgNote').textContent = mesh ? `Högst ${MESH_MAX} byte: å, ä och ö räknas som två. ${mrOn() ? 'Svar syns i chatten.' : 'Svar läses i Meshtastic-appen.'}` : '🔒 Krypterat: bara mottagarna kan läsa meddelandet. Deltagare som inte har öppnat Jaktkartan sedan meddelanden infördes finns inte i listan.'; };
     $$('input[name="msgVia"]', m).forEach(r => r.addEventListener('change', () => { meshSet({via:viaMesh() ? 'mesh' : 'net'}); viaSync(); }));
     viaSync();
     m.querySelector('#msgAll').addEventListener('change', e => $$('[data-to]', m).forEach(c => { c.disabled = e.target.checked; }));
