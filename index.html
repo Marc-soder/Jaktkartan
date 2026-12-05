@@ -949,6 +949,8 @@ body.loupe-on .compass,body.loupe-on .mode-chip,body.loupe-on .powerchip{visibil
 .chat-bar{position:sticky;bottom:-24px;z-index:2;display:flex;align-items:flex-end;gap:6px;margin:8px -4px -24px;padding:8px 4px 24px;background:var(--bg)}
 .chat-bar textarea.input{flex:1;height:40px;min-height:40px;max-height:120px;resize:none;padding:8px 10px;font-size:15px;line-height:1.4}
 .chat-bar .btn,.chat-bar .iconbtn{flex:none;height:40px}
+.iconbtn.mesh-tg.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.chat-bar.mesh textarea.input{border-color:var(--accent)}
 .msg{padding:8px 10px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line)}
 .msg.me{background:var(--surface);border-style:dashed}
 .msg-h{font-size:13px}
@@ -4363,6 +4365,7 @@ function renderKonto(){
       <div class="btnrow"><button class="btn sm" type="button" data-j="phone-save">Spara</button></div>`; }
   if(NAT.app) html += `<p class="note" style="margin-top:10px">Appen för Android, version ${esc(NAT.app.versionName || '')}.${NAT.upd ? ` Version ${esc(NAT.upd.name)} finns.` : ''}
     <button class="linkbtn" type="button" data-j="${NAT.upd ? 'app-update' : 'app-check'}">${NAT.upd ? 'Uppdatera' : 'Sök efter uppdatering'}</button></p>`;
+  html += meshKontoHtml();
   html += docsCardHtml();
   pane.innerHTML = html;
 }
@@ -4691,6 +4694,8 @@ function jaktClick(e){
   else if(act === 'notif' && NAT.on) natNotifPerm();
   else if(act === 'app-update') natUpdateGo();
   else if(act === 'phone-save') phoneSave();
+  else if(act === 'mesh-via') meshToggle();
+  else if(act === 'mesh-pos') meshSendPos();
   else if(act === 'pos-go') posFocus(u, true);
   else if(act === 'app-check') natUpdateCheck(true).then(u => { if(NAT.app && !u) toast('Appen är uppdaterad.'); });
   else if(act === 'notif'){ try { Notification.requestPermission().then(p => { toast(p === 'granted' ? 'Aviseringar om nödlarm är tillåtna.' : 'Aviseringar är inte tillåtna. Det går att ändra i webbläsarens inställningar.', 5000); renderJakt(); }); } catch(e){} }
@@ -7261,17 +7266,27 @@ function msgHtml(g, hid, chat){
   h += `<div class="btnrow" style="margin-top:6px"><button class="btn sm primary" type="button" data-j="msg-new" data-g="${esc(g.id)}" data-h="${esc(hid)}">Nytt meddelande</button></div>`;
   return h;
 }
-/* Skrivfältet längst ned i chatten: Skicka går till alla i jakten. Knappen bredvid väljer mottagare. */
+/* Skrivfältet längst ned i chatten: Skicka går till alla i jakten. Knappen bredvid väljer mottagare.
+   Med Meshtastic påslaget väljer knappen med antennen om texten skickas via internet eller via Meshtastic. Via
+   Meshtastic går den till alla på kanalen, och knappen för mottagare blir en knapp som skickar min position. */
 function chatBarHtml(g, hid){
-  if(!msgCryptoOk()) return '';
-  const id = `chatText-${g.id}-${hid}`;
-  return `<div class="chat-bar"><textarea class="input" id="${esc(id)}" rows="1" maxlength="${MSG_MAX}" placeholder="Skriv till alla i jakten" aria-label="Meddelande till alla i jakten">${esc(chatDraft[id] || '')}</textarea>
+  if(!msgCryptoOk() && !meshOn()) return '';
+  const id = `chatText-${g.id}-${hid}`, mesh = meshVia() || !msgCryptoOk();
+  const ph = mesh ? `Skriv via Meshtastic, ${meshChName(meshCfg().ch)}` : 'Skriv till alla i jakten';
+  return `<div class="chat-bar${mesh ? ' mesh' : ''}">${meshToggleHtml()}<textarea class="input" id="${esc(id)}" rows="1" maxlength="${mesh ? MESH_MAX : MSG_MAX}" placeholder="${esc(ph)}" aria-label="${esc(mesh ? 'Meddelande via Meshtastic' : 'Meddelande till alla i jakten')}">${esc(chatDraft[id] || '')}</textarea>
     <button class="btn sm primary" type="button" data-j="chat-send" data-g="${esc(g.id)}" data-h="${esc(hid)}">Skicka</button>
-    <button class="iconbtn" type="button" data-j="msg-new" data-g="${esc(g.id)}" data-h="${esc(hid)}" title="Välj mottagare" aria-label="Skriv till valda mottagare"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 19.5c.6-3.3 3-5.2 6-5.2s5.4 1.9 6 5.2"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 14.2c2.3.2 4 1.8 4.5 4.3"/></svg></button></div>`;
+    ${mesh ? `<button class="iconbtn" type="button" data-j="mesh-pos" title="Skicka min position via Meshtastic" aria-label="Skicka min position via Meshtastic">${PIN_ICON}</button>`
+    : `<button class="iconbtn" type="button" data-j="msg-new" data-g="${esc(g.id)}" data-h="${esc(hid)}" title="Välj mottagare" aria-label="Skriv till valda mottagare"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 19.5c.6-3.3 3-5.2 6-5.2s5.4 1.9 6 5.2"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 14.2c2.3.2 4 1.8 4.5 4.3"/></svg></button>`}</div>`;
 }
 async function chatSend(g, hid, b){
   const ta = document.getElementById(`chatText-${g.id}-${hid}`), text = ta ? ta.value.trim().slice(0, MSG_MAX) : '';
   if(!text){ toast('Skriv ett meddelande.'); if(ta) ta.focus(); return; }
+  // Via Meshtastic: appen öppnas direkt i trycket, med texten ifylld
+  if(meshVia() || !msgCryptoOk()){
+    if(!meshSendText(text)) return;
+    const id = `chatText-${g.id}-${hid}`; ta.value = ''; delete chatDraft[id]; chatGrow(ta);
+    return;
+  }
   b.disabled = true;
   try {
     const r = await msgSend(g, hid, text, msgPeople(g, hid), true);
@@ -7391,16 +7406,27 @@ function openMsgForm(g, hid, to, re){
   if(!orig) re = null;
   openModal(`<h2>${re ? 'Svara' : 'Nytt meddelande'}</h2><form id="msgForm">
     ${re ? `<div class="lbl" style="margin-top:0">Svarar på</div>${msgQuote(g, hid, re).replace('data-j="msg-goto"', 'disabled')}` : ''}
+    ${meshOn() ? `<div class="field" id="msgVia"><span>Skicka via</span><label class="checkline"><input type="radio" name="msgVia" value="net"${meshVia() ? '' : ' checked'}><span><b>Internet</b>, krypterat i Jaktkartan</span></label>
+      <label class="checkline"><input type="radio" name="msgVia" value="mesh"${meshVia() ? ' checked' : ''}><span><b>Meshtastic</b>, ${esc(meshChName(meshCfg().ch))}<br><span class="small muted">Går till alla på kanalen. Meshtastic-appen öppnas med texten, och du trycker Skicka där.</span></span></label></div>` : ''}
     <label class="checkline"><input type="checkbox" id="msgAll"${all ? ' checked' : ''}><span><b>Alla i jakten</b> (${people.length})</span></label>
     <div class="field" id="msgPeople"><span>Eller välj mottagare</span>${people.length ? people.map(p => `<label class="checkline"><input type="checkbox" data-to="${esc(p.uid)}"${to === p.uid ? ' checked' : ''}${all ? ' disabled' : ''}><span>${esc(p.name)}</span></label>`).join('') : '<span class="small muted">Ingen annan i jakten har öppnat appen ännu.</span>'}</div>
     <label class="field"><span>Meddelande</span><textarea class="input" id="msgText" maxlength="${MSG_MAX}" rows="3" placeholder="Skriv här"></textarea></label>
-    <p class="note" style="margin-top:0">🔒 Krypterat: bara mottagarna kan läsa meddelandet. Deltagare som inte har öppnat Jaktkartan sedan meddelanden infördes finns inte i listan.</p>
+    <p class="note" style="margin-top:0" id="msgNote">🔒 Krypterat: bara mottagarna kan läsa meddelandet. Deltagare som inte har öppnat Jaktkartan sedan meddelanden infördes finns inte i listan.</p>
     <div class="actions"><button class="btn primary grow" type="submit" id="msgSend">Skicka</button><button class="btn ghost" type="button" id="msgCancel">Avbryt</button></div></form>`, m => {
+    const viaMesh = () => !!m.querySelector('input[name="msgVia"][value="mesh"]:checked');
+    // Via Meshtastic går meddelandet till alla på kanalen: mottagarna kan inte väljas och texten är kortare
+    const viaSync = () => { const mesh = viaMesh(), all = m.querySelector('#msgAll');
+      all.disabled = mesh; $$('[data-to]', m).forEach(c => { c.disabled = mesh || all.checked; });
+      m.querySelector('#msgText').maxLength = mesh ? MESH_MAX : MSG_MAX;
+      m.querySelector('#msgNote').textContent = mesh ? `Högst ${MESH_MAX} byte: å, ä och ö räknas som två. Svar läses i Meshtastic-appen.` : '🔒 Krypterat: bara mottagarna kan läsa meddelandet. Deltagare som inte har öppnat Jaktkartan sedan meddelanden infördes finns inte i listan.'; };
+    $$('input[name="msgVia"]', m).forEach(r => r.addEventListener('change', () => { meshSet({via:viaMesh() ? 'mesh' : 'net'}); viaSync(); }));
+    viaSync();
     m.querySelector('#msgAll').addEventListener('change', e => $$('[data-to]', m).forEach(c => { c.disabled = e.target.checked; }));
     m.querySelector('#msgCancel').addEventListener('click', closeModal);
     m.querySelector('#msgForm').addEventListener('submit', async e => {
       e.preventDefault();
       const text = m.querySelector('#msgText').value.trim().slice(0, MSG_MAX); if(!text){ toast('Skriv ett meddelande.'); return; }
+      if(viaMesh()){ if(meshSendText(text)){ closeModal(); scheduleRender(); } return; }
       const toAll = m.querySelector('#msgAll').checked, chosen = toAll ? people : people.filter(p => m.querySelector(`[data-to="${CSS.escape(p.uid)}"]`).checked);
       if(!chosen.length){ toast('Välj minst en mottagare.'); return; }
       const btn = m.querySelector('#msgSend'); btn.disabled = true;
@@ -7430,6 +7456,99 @@ async function msgSend(g, hid, text, people, toAll, re){
 }
 $('#tab-jakt').addEventListener('click', () => $('#tab-jakt').classList.remove('has-news'));
 $('#drTeams').addEventListener('click', () => $('#tab-jakt').classList.remove('has-news'));
+
+/* ---------- Meshtastic ----------
+   Meddelanden, nödlarm och min position kan skickas via en Meshtastic-radio, där det saknas mobiltäckning.
+   Meshtastic-appen har sedan version 2.8.0 inget gränssnitt som andra appar kan skicka genom. Därför öppnar
+   Jaktkartan Meshtastic-appen med texten ifylld i kanalens konversation, och man trycker Skicka där.
+   Svar och andras meddelanden läses i Meshtastic-appen.
+   Länken: meshtastic://meshtastic/messages?contactKey=<kanal>^all&message=<text>
+   Ett meddelande får vara högst 200 byte (Meshtastic-appens gräns), så å, ä, ö och emoji räknas som flera tecken.
+   Inställningen sparas bara på enheten: state.settings.mesh = {on, ch (kanal 0–7), via ('net' eller 'mesh')}. */
+const MESH_MAX = 200;
+const MESH = {force:false, timer:null, sosMesh:false};
+const meshAvail = () => MESH.force || (typeof NAT !== 'undefined' && NAT.on) || /Android/i.test(navigator.userAgent || '');
+const meshCfg = () => Object.assign({on:false, ch:0, via:'net'}, state.settings.mesh || {});
+const meshOn = () => meshAvail() && !!meshCfg().on;
+const meshVia = () => meshOn() && meshCfg().via === 'mesh';
+function meshSet(v){ state.settings.mesh = Object.assign(meshCfg(), v); save(); }
+const utf8Len = s => new TextEncoder().encode(s).length;
+/* Kortar texten så att den ryms i ett Meshtastic-meddelande. Klipper hela tecken, aldrig mitt i en emoji. */
+function meshFit(s, max){
+  max = max || MESH_MAX; if(utf8Len(s) <= max) return s;
+  const a = Array.from(s); while(a.length && utf8Len(a.join('') + '…') > max) a.pop();
+  return a.join('') + '…';
+}
+const meshKey = ch => (ch == null ? meshCfg().ch : ch) + '^all';
+const meshUrl = (text, ch) => `meshtastic://meshtastic/messages?contactKey=${encodeURIComponent(meshKey(ch))}&message=${encodeURIComponent(meshFit(text))}`;
+/* Öppnar Meshtastic-appen med texten. Måste anropas direkt i ett tryck, annars stoppar webbläsaren länken. */
+function meshOpen(text){
+  const a = document.createElement('a');
+  a.href = meshUrl(text); a.style.display = 'none';
+  document.body.appendChild(a); a.click(); a.remove();
+  clearTimeout(MESH.timer);
+  // Byter man inte till Meshtastic-appen inom en stund fanns den troligen inte
+  MESH.timer = setTimeout(() => { if(!document.hidden) toast('Öppnades inte Meshtastic? Kontrollera att Meshtastic-appen är installerad och uppdaterad.', 7000); }, 2500);
+}
+document.addEventListener('visibilitychange', () => { if(document.hidden) clearTimeout(MESH.timer); });
+const meshChName = ch => ch == 0 ? 'kanal 0 (primär)' : 'kanal ' + ch;
+
+/* Position som text: grader, SWEREF 99 TM (som räddningstjänsten använder) och en kartlänk. */
+function meshPosText(p){
+  if(!p) return 'Positionen är okänd.';
+  const s = toSweref99TM(p.lat, p.lng), la = p.lat.toFixed(5), ln = p.lng.toFixed(5);
+  return `${la}, ${ln}${p.acc ? ` (±${Math.round(p.acc)} m)` : ''} SWEREF N ${Math.round(s.N)} E ${Math.round(s.E)} https://maps.google.com/?q=${la},${ln}`;
+}
+const meshName = () => Array.from(myName()).slice(0, 20).join('');
+const meshPos = () => myPos || null;
+const meshSosText = () => meshFit(`SOS! ${meshName()} behöver hjälp, kl. ${fmtClock(Date.now())}. ${meshPosText(meshPos())} Ring 112 vid fara.`);
+const meshOkText = () => meshFit(`OK: ${meshName()} behöver inte längre hjälp. Nödlarmet är avbrutet.`);
+const meshMeText = () => meshFit(`Position ${meshName()} kl. ${fmtClock(Date.now())}: ${meshPosText(meshPos())}`);
+
+/* Skicka min position via Meshtastic. Utan känd position skickas inget. */
+function meshSendPos(){
+  if(!meshPos()){ toast('Din position är inte känd än. Tryck på Min position och vänta på GPS:en.', 6000); if(typeof locate === 'function') locate(false); return; }
+  meshOpen(meshMeText());
+  toast('Meshtastic öppnas med din position. Tryck Skicka där.', 5000);
+}
+/* Skicka en text via Meshtastic. Svarar false om texten är för lång. */
+function meshSendText(text){
+  const n = utf8Len(text);
+  if(n > MESH_MAX){ toast(`För långt för Meshtastic: högst ${MESH_MAX} byte, texten är ${n}. Å, ä, ö räknas som två. Korta texten.`, 7000); return false; }
+  meshOpen(text);
+  toast('Meshtastic öppnas med meddelandet. Tryck Skicka där.', 5000);
+  return true;
+}
+
+/* Inställningen under Mitt konto */
+function meshKontoHtml(){
+  if(!meshAvail()) return '';
+  const c = meshCfg();
+  return `<h3 class="sec">Meshtastic</h3>
+    <label class="checkline"><input type="checkbox" id="meshOn"${c.on ? ' checked' : ''}><span>Jag har en Meshtastic-radio<br><span class="small muted">Då kan du välja att skicka meddelanden, nödlarm och din position via radion, till exempel där det saknas täckning.</span></span></label>
+    ${c.on ? `<label class="field"><span>Kanal i Meshtastic</span><select class="input" id="meshCh">${[0, 1, 2, 3, 4, 5, 6, 7].map(i => `<option value="${i}"${i === +c.ch ? ' selected' : ''}>${meshChName(i)}</option>`).join('')}</select></label>
+    <div class="btnrow"><button class="btn sm" type="button" data-mesh="pos">Skicka min position via Meshtastic</button></div>
+    <p class="note" style="margin-top:4px">Jaktkartan öppnar Meshtastic-appen med texten ifylld. Tryck Skicka där. Svar läses i Meshtastic-appen. Meshtastic-appen ska vara ansluten till radion, och alla i laget som ska få meddelandena behöver en radio på samma kanal. Högst ${MESH_MAX} byte per meddelande: å, ä och ö räknas som två.</p>` : ''}`;
+}
+$('#paneKonto').addEventListener('change', e => {
+  if(e.target.id === 'meshOn'){ meshSet({on:e.target.checked}); renderJakt(); renderSos(); }
+  else if(e.target.id === 'meshCh'){ meshSet({ch:+e.target.value || 0}); renderJakt(); }
+});
+$('#paneKonto').addEventListener('click', e => { if(e.target.closest('[data-mesh="pos"]')) meshSendPos(); });
+
+/* Valet i skrivfältet i chatten: via internet (krypterat i Jaktkartan) eller via Meshtastic. */
+const MESH_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 13v8"/><circle cx="12" cy="11" r="2"/><path d="M8.5 7.5a5 5 0 0 0 0 7M15.5 7.5a5 5 0 0 1 0 7M5.6 4.6a9 9 0 0 0 0 12.8M18.4 4.6a9 9 0 0 1 0 12.8"/></svg>';
+const PIN_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-5.7-6.5-11a6.5 6.5 0 0 1 13 0c0 5.3-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg>';
+function meshToggleHtml(){
+  if(!meshOn()) return '';
+  const on = meshVia();
+  return `<button class="iconbtn mesh-tg${on ? ' on' : ''}" type="button" data-j="mesh-via" aria-pressed="${on}" title="${on ? 'Skickar via Meshtastic. Tryck för internet.' : 'Skickar via internet. Tryck för Meshtastic.'}" aria-label="Skicka via Meshtastic">${MESH_ICON}</button>`;
+}
+function meshToggle(){
+  meshSet({via:meshVia() ? 'net' : 'mesh'});
+  renderJakt();
+  toast(meshVia() ? `Skickar via Meshtastic, ${meshChName(meshCfg().ch)}. Meddelandet går till alla på kanalen.` : 'Skickar via internet, krypterat i Jaktkartan.', 4000);
+}
 
 /* ---------- Nödläge ----------
    Knappen SOS skickar ett nödlarm med min position till alla i mina jaktlag (medlemmar, och gäster i pågående jakter).
@@ -7478,21 +7597,43 @@ function sosTrack(){
   for(const g of sosGroups()){ const s = (g.sos || {})[myUid()]; if(sosActive(s)) fb.db.ref(`groups/${g.id}/sos/${myUid()}`).update({lat:+myPos.lat.toFixed(6), lng:+myPos.lng.toFixed(6), acc:Math.min(100000, Math.round(myPos.acc || 0))}).catch(() => {}); }
 }
 
+/* Med Meshtastic påslaget väljer man om larmet går till jaktlaget i appen (internet), via Meshtastic, eller båda.
+   Meshtastic-appen öppnas direkt i trycket med larmet och min senast kända position ifyllda. */
+const meshSosLive = () => MESH.sosMesh && Date.now() - MESH.sosMesh < SOS_LIVE;
 function openSos(){
-  if(mySos()){ sosCancelAsk(); return; }
+  if(mySos() || meshSosLive()){ sosCancelAsk(); return; }
+  const team = sosGroups().length > 0 && !!fb, mesh = meshOn();
+  const via = mesh ? `<div class="field"><span>Skicka till</span>
+      <label class="checkline"><input type="checkbox" id="sosNet"${team ? ' checked' : ' disabled'}><span><b>Jaktlaget i Jaktkartan</b> (internet)${team ? '' : '<br><span class="small muted">Du är inte med i något jaktlag.</span>'}</span></label>
+      <label class="checkline"><input type="checkbox" id="sosMesh" checked><span><b>Meshtastic</b>, ${esc(meshChName(meshCfg().ch))}<br><span class="small muted">Meshtastic-appen öppnas med larmet och din position. Tryck Skicka där.</span></span></label></div>` : '';
   openModal(`<h2 class="sos-h">Nödläge</h2>
-    <p>Skickar ett nödlarm med din position till alla i jaktlaget som har appen öppen. De får frågan om de vill navigera till dig.</p>
-    <p class="note" style="margin-top:0"><b>Är det fara för liv: ring 112.</b> Larmet i appen når bara dem som har Jaktkartan öppen.</p>
+    <p>${mesh ? 'Skickar ett nödlarm med din position.' : 'Skickar ett nödlarm med din position till alla i jaktlaget som har appen öppen. De får frågan om de vill navigera till dig.'}</p>
+    ${via}
+    <p class="note" style="margin-top:0"><b>Är det fara för liv: ring 112.</b> ${mesh ? 'Larmet når bara dem som har Jaktkartan öppen eller en Meshtastic-radio på kanalen.' : 'Larmet i appen når bara dem som har Jaktkartan öppen.'}</p>
     <div class="actions"><button class="btn sos-btn grow" type="button" id="sosSend">Skicka nödlarm</button><a class="btn" href="tel:112" id="sos112">Ring 112</a><button class="btn ghost" type="button" id="sosNo">Avbryt</button></div>`, m => {
     m.querySelector('#sosNo').addEventListener('click', closeModal);
-    m.querySelector('#sosSend').addEventListener('click', () => { closeModal(); sosSend(); });
+    m.querySelector('#sosSend').addEventListener('click', () => {
+      const net = !mesh || m.querySelector('#sosNet').checked, viaMesh = mesh && m.querySelector('#sosMesh').checked;
+      if(!net && !viaMesh){ toast('Välj vart larmet ska skickas.'); return; }
+      closeModal();
+      if(viaMesh){ meshOpen(meshSosText()); MESH.sosMesh = Date.now(); renderSos(); if(!net) toast('Meshtastic öppnas med nödlarmet. Tryck Skicka där. Ring 112 om det är fara för liv.', 8000); }
+      if(net) sosSend();
+    });
   });
 }
 function sosCancelAsk(){
-  openModal(`<h2 class="sos-h">Ditt nödlarm är aktivt</h2><p>Skickat ${esc(fmtClock(sosState.sentAt || Date.now()))}. Jaktlaget ser din position.</p>
+  const net = mySos(), mesh = meshSosLive() && meshOn();
+  openModal(`<h2 class="sos-h">Ditt nödlarm är aktivt</h2><p>Skickat ${esc(fmtClock((net ? sosState.sentAt : MESH.sosMesh) || Date.now()))}${net ? '. Jaktlaget ser din position.' : ' via Meshtastic.'}</p>
+    ${mesh ? `<label class="checkline"><input type="checkbox" id="sosOkMesh" checked><span>Skicka även ”Jag är OK” via Meshtastic</span></label>` : ''}
     <div class="actions"><button class="btn primary grow" type="button" id="sosOk">Jag är OK, avbryt larmet</button><a class="btn" href="tel:112">Ring 112</a><button class="btn ghost" type="button" id="sosKeep">Behåll larmet</button></div>`, m => {
     m.querySelector('#sosKeep').addEventListener('click', closeModal);
-    m.querySelector('#sosOk').addEventListener('click', () => { closeModal(); sosCancel(); });
+    m.querySelector('#sosOk').addEventListener('click', () => {
+      const ok = m.querySelector('#sosOkMesh');
+      closeModal();
+      if(ok && ok.checked) meshOpen(meshOkText());
+      MESH.sosMesh = 0;
+      if(net) sosCancel(); else { renderSos(); toast(ok && ok.checked ? 'Meshtastic öppnas med ”Jag är OK”. Tryck Skicka där.' : 'Nödlarmet är avbrutet.', 5000); }
+    });
   });
 }
 
@@ -7552,8 +7693,11 @@ function renderSos(){
     L.marker([s.lat, s.lng], {icon:L.divIcon({className:'sos-icon', html:`<span class="sos-dot">SOS</span><span class="sos-name">${esc(s.name || '')}</span>`, iconSize:[40, 40], iconAnchor:[20, 20]}), zIndexOffset:2000, keyboard:false})
       .on('click', () => sosAlarmShow(u)).addTo(sosLayer);
   }
-  const btn = $('#btnSos'); if(btn){ btn.hidden = !sosGroups().length; btn.classList.toggle('on', mySos()); btn.setAttribute('aria-label', mySos() ? 'Ditt nödlarm är aktivt' : 'Nödläge: skicka nödlarm till jaktlaget'); }
-  const bar = $('#sosBar'); if(bar) bar.hidden = !mySos();
+  const mine = mySos() || meshSosLive();
+  const btn = $('#btnSos'); if(btn){ btn.hidden = !sosGroups().length && !meshOn() && !mine; btn.classList.toggle('on', mine); btn.setAttribute('aria-label', mine ? 'Ditt nödlarm är aktivt' : 'Nödläge: skicka nödlarm'); }
+  const bar = $('#sosBar');
+  if(bar){ bar.hidden = !mine; const net = mySos();
+    bar.innerHTML = `<b>Nödlarm skickat${net ? '' : ' via Meshtastic'}.</b> ${net ? 'Jaktlaget ser din position. ' : ''}<a href="tel:112">Ring 112</a> <button type="button" data-sos="ok">Jag är OK</button>`; }
 }
 function sosAlarmShow(u){ const x = sosOthers().find(y => y.uid === u); if(x) sosAlarm(x); }
 $('#btnSos').addEventListener('click', openSos);
@@ -8156,7 +8300,7 @@ document.addEventListener('focusout', () => setTimeout(unscroll, 50));
 window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { setSheet(sheet, true); map.invalidateSize(); }, 120); });
 
 /* Testkrok */
-window.__fk = {stopSharing, loc, locFix, locStop, locate, photoShrink, photoSet, photoGet, photoMem, pinNoNow, pinNo:p => pinNo(p), noOf:(s, p) => noOf(s, p), openDirs, ppMini, fromSweref99, parseBorderFile, simplifyRing, pinLook, pinGeom, setPinLook, pinSvg, areaAt, setLastArea:v => { lastAreaId = v; }, driveFocus, passMatrixHtml, planMap, planMapStart, planMapStop, pocket, pocketOn, pocketOff, posLost, gpsPos, webHide, posMarkers:() => posMarkers, calIcs, icsFold, calGcalUrl, natQ, natUpdAsk, NAT, natTok, natId, natGpsStart, checkedIn, huntInvitesCheck, calInvites, joinByCode, renderPositions, follow, posFocus, pinVisible, renderAreaView, nav, setTab, openTeam, navBack, drawerOpen, docsPdf, docs, openDocs, docsLock, docsRemind, planStands, planFocus, driveList, lottery, passIssues, renderDriveBar, driveBarHide:() => driveBar.hide, swUpd, openCal, calHunts, startHunt, isoWeek, huntState, passNeighbors, pinById, roseSvg, neighborList, sosOthers, renderSos, power, powerUpdate, gpsMode:() => ({watch:cloud.watchId != null, timer:!!cloud.gpsTimer}), checkPass, sunTimes, msgPlain:() => msgPlain, msgPeopleFor:(gid, hid) => msgPeople(cloud.groups[gid], hid), compassState:() => ({heading:compass.heading, rot:compass.rot}), planHunts, maskRuns, maskDirs, openPlan, planLayer:() => planLayer, meRings:() => meRings.radii.slice(), meRingRadii, setMeRings, forgetMe, fmtDist, panLine:() => pan.line, renumberPlan, renumberNext, passRest, passNum, passName, openRenumber, undoRenumber, heat, heatPoints, zoomToArea, startCompass, compass, renderObs, wind, pan, measure:() => measure, distM, bearingDeg, crossLatLng, crossPoint, panToCross, setSheet, sheet:() => sheet, renderAll, drawingPts:() => drawing && drawing.pts, shots:() => shots, shotImgToLatLng, loupe, trail, showMe, personColor, areaHa, parseBorder, parseRing, startDrawing, openAreaForm, roads, cloud, VILT, viltLawful, viltRows, parseCfg, state:() => state, toSweref99TM, parseKML, parseGPX, parseCSV, parseGeoJSON, map, gbif, setSvampMode, loadGbifInView, fitAll, startPlacing, openPinForm};
+window.__fk = {MESH, meshUrl, meshFit, meshSosText, meshMeText, meshOn, meshVia, utf8Len, stopSharing, loc, locFix, locStop, locate, photoShrink, photoSet, photoGet, photoMem, pinNoNow, pinNo:p => pinNo(p), noOf:(s, p) => noOf(s, p), openDirs, ppMini, fromSweref99, parseBorderFile, simplifyRing, pinLook, pinGeom, setPinLook, pinSvg, areaAt, setLastArea:v => { lastAreaId = v; }, driveFocus, passMatrixHtml, planMap, planMapStart, planMapStop, pocket, pocketOn, pocketOff, posLost, gpsPos, webHide, posMarkers:() => posMarkers, calIcs, icsFold, calGcalUrl, natQ, natUpdAsk, NAT, natTok, natId, natGpsStart, checkedIn, huntInvitesCheck, calInvites, joinByCode, renderPositions, follow, posFocus, pinVisible, renderAreaView, nav, setTab, openTeam, navBack, drawerOpen, docsPdf, docs, openDocs, docsLock, docsRemind, planStands, planFocus, driveList, lottery, passIssues, renderDriveBar, driveBarHide:() => driveBar.hide, swUpd, openCal, calHunts, startHunt, isoWeek, huntState, passNeighbors, pinById, roseSvg, neighborList, sosOthers, renderSos, power, powerUpdate, gpsMode:() => ({watch:cloud.watchId != null, timer:!!cloud.gpsTimer}), checkPass, sunTimes, msgPlain:() => msgPlain, msgPeopleFor:(gid, hid) => msgPeople(cloud.groups[gid], hid), compassState:() => ({heading:compass.heading, rot:compass.rot}), planHunts, maskRuns, maskDirs, openPlan, planLayer:() => planLayer, meRings:() => meRings.radii.slice(), meRingRadii, setMeRings, forgetMe, fmtDist, panLine:() => pan.line, renumberPlan, renumberNext, passRest, passNum, passName, openRenumber, undoRenumber, heat, heatPoints, zoomToArea, startCompass, compass, renderObs, wind, pan, measure:() => measure, distM, bearingDeg, crossLatLng, crossPoint, panToCross, setSheet, sheet:() => sheet, renderAll, drawingPts:() => drawing && drawing.pts, shots:() => shots, shotImgToLatLng, loupe, trail, showMe, personColor, areaHa, parseBorder, parseRing, startDrawing, openAreaForm, roads, cloud, VILT, viltLawful, viltRows, parseCfg, state:() => state, toSweref99TM, parseKML, parseGPX, parseCSV, parseGeoJSON, map, gbif, setSvampMode, loadGbifInView, fitAll, startPlacing, openPinForm};
 })();
 </script>
 </body>

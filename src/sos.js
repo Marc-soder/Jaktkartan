@@ -45,21 +45,43 @@ function sosTrack(){
   for(const g of sosGroups()){ const s = (g.sos || {})[myUid()]; if(sosActive(s)) fb.db.ref(`groups/${g.id}/sos/${myUid()}`).update({lat:+myPos.lat.toFixed(6), lng:+myPos.lng.toFixed(6), acc:Math.min(100000, Math.round(myPos.acc || 0))}).catch(() => {}); }
 }
 
+/* Med Meshtastic påslaget väljer man om larmet går till jaktlaget i appen (internet), via Meshtastic, eller båda.
+   Meshtastic-appen öppnas direkt i trycket med larmet och min senast kända position ifyllda. */
+const meshSosLive = () => MESH.sosMesh && Date.now() - MESH.sosMesh < SOS_LIVE;
 function openSos(){
-  if(mySos()){ sosCancelAsk(); return; }
+  if(mySos() || meshSosLive()){ sosCancelAsk(); return; }
+  const team = sosGroups().length > 0 && !!fb, mesh = meshOn();
+  const via = mesh ? `<div class="field"><span>Skicka till</span>
+      <label class="checkline"><input type="checkbox" id="sosNet"${team ? ' checked' : ' disabled'}><span><b>Jaktlaget i Jaktkartan</b> (internet)${team ? '' : '<br><span class="small muted">Du är inte med i något jaktlag.</span>'}</span></label>
+      <label class="checkline"><input type="checkbox" id="sosMesh" checked><span><b>Meshtastic</b>, ${esc(meshChName(meshCfg().ch))}<br><span class="small muted">Meshtastic-appen öppnas med larmet och din position. Tryck Skicka där.</span></span></label></div>` : '';
   openModal(`<h2 class="sos-h">Nödläge</h2>
-    <p>Skickar ett nödlarm med din position till alla i jaktlaget som har appen öppen. De får frågan om de vill navigera till dig.</p>
-    <p class="note" style="margin-top:0"><b>Är det fara för liv: ring 112.</b> Larmet i appen når bara dem som har Jaktkartan öppen.</p>
+    <p>${mesh ? 'Skickar ett nödlarm med din position.' : 'Skickar ett nödlarm med din position till alla i jaktlaget som har appen öppen. De får frågan om de vill navigera till dig.'}</p>
+    ${via}
+    <p class="note" style="margin-top:0"><b>Är det fara för liv: ring 112.</b> ${mesh ? 'Larmet når bara dem som har Jaktkartan öppen eller en Meshtastic-radio på kanalen.' : 'Larmet i appen når bara dem som har Jaktkartan öppen.'}</p>
     <div class="actions"><button class="btn sos-btn grow" type="button" id="sosSend">Skicka nödlarm</button><a class="btn" href="tel:112" id="sos112">Ring 112</a><button class="btn ghost" type="button" id="sosNo">Avbryt</button></div>`, m => {
     m.querySelector('#sosNo').addEventListener('click', closeModal);
-    m.querySelector('#sosSend').addEventListener('click', () => { closeModal(); sosSend(); });
+    m.querySelector('#sosSend').addEventListener('click', () => {
+      const net = !mesh || m.querySelector('#sosNet').checked, viaMesh = mesh && m.querySelector('#sosMesh').checked;
+      if(!net && !viaMesh){ toast('Välj vart larmet ska skickas.'); return; }
+      closeModal();
+      if(viaMesh){ meshOpen(meshSosText()); MESH.sosMesh = Date.now(); renderSos(); if(!net) toast('Meshtastic öppnas med nödlarmet. Tryck Skicka där. Ring 112 om det är fara för liv.', 8000); }
+      if(net) sosSend();
+    });
   });
 }
 function sosCancelAsk(){
-  openModal(`<h2 class="sos-h">Ditt nödlarm är aktivt</h2><p>Skickat ${esc(fmtClock(sosState.sentAt || Date.now()))}. Jaktlaget ser din position.</p>
+  const net = mySos(), mesh = meshSosLive() && meshOn();
+  openModal(`<h2 class="sos-h">Ditt nödlarm är aktivt</h2><p>Skickat ${esc(fmtClock((net ? sosState.sentAt : MESH.sosMesh) || Date.now()))}${net ? '. Jaktlaget ser din position.' : ' via Meshtastic.'}</p>
+    ${mesh ? `<label class="checkline"><input type="checkbox" id="sosOkMesh" checked><span>Skicka även ”Jag är OK” via Meshtastic</span></label>` : ''}
     <div class="actions"><button class="btn primary grow" type="button" id="sosOk">Jag är OK, avbryt larmet</button><a class="btn" href="tel:112">Ring 112</a><button class="btn ghost" type="button" id="sosKeep">Behåll larmet</button></div>`, m => {
     m.querySelector('#sosKeep').addEventListener('click', closeModal);
-    m.querySelector('#sosOk').addEventListener('click', () => { closeModal(); sosCancel(); });
+    m.querySelector('#sosOk').addEventListener('click', () => {
+      const ok = m.querySelector('#sosOkMesh');
+      closeModal();
+      if(ok && ok.checked) meshOpen(meshOkText());
+      MESH.sosMesh = 0;
+      if(net) sosCancel(); else { renderSos(); toast(ok && ok.checked ? 'Meshtastic öppnas med ”Jag är OK”. Tryck Skicka där.' : 'Nödlarmet är avbrutet.', 5000); }
+    });
   });
 }
 
@@ -119,8 +141,11 @@ function renderSos(){
     L.marker([s.lat, s.lng], {icon:L.divIcon({className:'sos-icon', html:`<span class="sos-dot">SOS</span><span class="sos-name">${esc(s.name || '')}</span>`, iconSize:[40, 40], iconAnchor:[20, 20]}), zIndexOffset:2000, keyboard:false})
       .on('click', () => sosAlarmShow(u)).addTo(sosLayer);
   }
-  const btn = $('#btnSos'); if(btn){ btn.hidden = !sosGroups().length; btn.classList.toggle('on', mySos()); btn.setAttribute('aria-label', mySos() ? 'Ditt nödlarm är aktivt' : 'Nödläge: skicka nödlarm till jaktlaget'); }
-  const bar = $('#sosBar'); if(bar) bar.hidden = !mySos();
+  const mine = mySos() || meshSosLive();
+  const btn = $('#btnSos'); if(btn){ btn.hidden = !sosGroups().length && !meshOn() && !mine; btn.classList.toggle('on', mine); btn.setAttribute('aria-label', mine ? 'Ditt nödlarm är aktivt' : 'Nödläge: skicka nödlarm'); }
+  const bar = $('#sosBar');
+  if(bar){ bar.hidden = !mine; const net = mySos();
+    bar.innerHTML = `<b>Nödlarm skickat${net ? '' : ' via Meshtastic'}.</b> ${net ? 'Jaktlaget ser din position. ' : ''}<a href="tel:112">Ring 112</a> <button type="button" data-sos="ok">Jag är OK</button>`; }
 }
 function sosAlarmShow(u){ const x = sosOthers().find(y => y.uid === u); if(x) sosAlarm(x); }
 $('#btnSos').addEventListener('click', openSos);

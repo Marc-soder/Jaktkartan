@@ -942,6 +942,7 @@ function renderKonto(){
       <div class="btnrow"><button class="btn sm" type="button" data-j="phone-save">Spara</button></div>`; }
   if(NAT.app) html += `<p class="note" style="margin-top:10px">Appen för Android, version ${esc(NAT.app.versionName || '')}.${NAT.upd ? ` Version ${esc(NAT.upd.name)} finns.` : ''}
     <button class="linkbtn" type="button" data-j="${NAT.upd ? 'app-update' : 'app-check'}">${NAT.upd ? 'Uppdatera' : 'Sök efter uppdatering'}</button></p>`;
+  html += meshKontoHtml();
   html += docsCardHtml();
   pane.innerHTML = html;
 }
@@ -1270,6 +1271,8 @@ function jaktClick(e){
   else if(act === 'notif' && NAT.on) natNotifPerm();
   else if(act === 'app-update') natUpdateGo();
   else if(act === 'phone-save') phoneSave();
+  else if(act === 'mesh-via') meshToggle();
+  else if(act === 'mesh-pos') meshSendPos();
   else if(act === 'pos-go') posFocus(u, true);
   else if(act === 'app-check') natUpdateCheck(true).then(u => { if(NAT.app && !u) toast('Appen är uppdaterad.'); });
   else if(act === 'notif'){ try { Notification.requestPermission().then(p => { toast(p === 'granted' ? 'Aviseringar om nödlarm är tillåtna.' : 'Aviseringar är inte tillåtna. Det går att ändra i webbläsarens inställningar.', 5000); renderJakt(); }); } catch(e){} }

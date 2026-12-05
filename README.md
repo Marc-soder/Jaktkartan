@@ -33,6 +33,7 @@ Efter merge klistrar du in den nya filen i Firebase-konsolen under Realtime Data
 | `src/overlay.js` | Skärmdumpar ovanpå kartan, som hjälp att rita gränser och lägga ut pass. Sparas bara i webbläsaren. |
 | `src/plan.js` | Jaktplan: vem som står på vilket pass, förbjudna skjutriktningar, såtar och vägar för hundförare och drevkarlar. |
 | `src/msg.js` | Krypterade meddelanden mellan jaktens deltagare. |
+| `src/mesh.js` | Skicka meddelanden, nödlarm och min position via Meshtastic. Öppnar Meshtastic-appen med texten ifylld i vald kanal (Meshtastic-appen har inget gränssnitt för andra appar sedan version 2.8.0). |
 | `src/sw.js`, `src/manifest.webmanifest`, `src/icons/` | Offline och installation på hemskärmen. Byggs till roten (`sw.js` får en version från `index.html`). Ändra inte i roten. |
 | `src/cal.js` | Kalendern: planerade jakter och inbjudningar för varje användare. |
 | `src/docs.js` | Mina dokument: jaktkort, jägarexamensbevis och vapenlicenser (bild, JPG, PNG eller PDF), krypterade och sparade bara på enheten. |
