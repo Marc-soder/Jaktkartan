@@ -400,6 +400,30 @@ with sync_playwright() as p:
     pg.click('#pfDel'); pg.click('#pfDel'); pg.wait_for_timeout(300)
     pg.evaluate("__fk.photoMem.clear()")
     check(pg.evaluate("p => __fk.photoGet(p)", {'id': tp['id'], 'ph': tp['ph']}) is None, 'bilden tas bort ur webbläsaren när nålen tas bort')
+    # Min position: mätningen fortsätter efter första svaret, så att en grov position från mobilnätet blir exakt med GPS
+    pg.evaluate("""(() => { const g = window.__geo = {cb:null, err:null, n:0, cleared:0};
+      Object.defineProperty(navigator, 'geolocation', {configurable:true, value:{
+        watchPosition(cb, err){ g.cb = cb; g.err = err; g.n++; return 7; }, clearWatch(){ g.cleared++; g.cb = null; },
+        getCurrentPosition(cb){ } }});
+      window.__fix = (la, ln, acc) => window.__geo.cb && window.__geo.cb({coords:{latitude:la, longitude:ln, accuracy:acc}}); })()""")
+    pg.evaluate("__fk.forgetMe(); __fk.locate(true)")
+    pg.evaluate("__fix(58.715, 14.62, 1200)"); pg.wait_for_timeout(100)
+    me = lambda: pg.evaluate("(() => { const c = __fk.map; let m = null; c.eachLayer(l => { if(l.options && l.options.icon && l.options.icon.options.className === 'me-icon') m = l.getLatLng(); }); return m && [m.lat, m.lng]; })()")
+    check(me() == [58.715, 14.62] and pg.evaluate("__fk.loc.watch") is not None and pg.evaluate("window.__geo.n") == 1, 'första, grova positionen visas och mätningen fortsätter')
+    pg.evaluate("__fix(58.705, 14.605, 8)"); pg.wait_for_timeout(100)
+    check(me() == [58.705, 14.605], 'när GPS:en får kontakt flyttas positionen till den exakta')
+    pg.evaluate("__fix(58.72, 14.63, 900)"); pg.wait_for_timeout(100)
+    check(me() == [58.705, 14.605], 'en sämre mätning ersätter inte en färsk exakt position')
+    pg.evaluate("__fk.locate(true)")
+    check(pg.evaluate("window.__geo.n") == 1, 'ett nytt tryck på Min position startar ingen ny mätning')
+    pg.evaluate("Object.defineProperty(document, 'hidden', {configurable:true, get:() => true}); document.dispatchEvent(new Event('visibilitychange'))")
+    check(pg.evaluate("window.__geo.cleared") == 1 and pg.evaluate("__fk.loc.watch") is None, 'mätningen vilar när sidan inte syns')
+    pg.evaluate("Object.defineProperty(document, 'hidden', {configurable:true, get:() => false}); document.dispatchEvent(new Event('visibilitychange'))")
+    check(pg.evaluate("window.__geo.n") == 2 and pg.evaluate("__fk.loc.watch") is not None, 'och fortsätter när sidan syns igen')
+    pg.evaluate("__fk.loc.t = 0; __fk.loc.start = Date.now() - 31000; __fix(58.71, 14.61, 2000)"); pg.wait_for_timeout(100)
+    check('Positionen är osäker' in pg.inner_text('#toast') and 'exakt plats' in pg.inner_text('#toast'), f'en position som är osäker efter en stund förklaras: {pg.inner_text("#toast")}')
+    pg.evaluate("__fk.locStop(); __fk.forgetMe(); delete navigator.geolocation; delete document.hidden")
+    check(pg.evaluate("__fk.loc.watch") is None and pg.get_attribute('#btnLocate', 'aria-pressed') == 'false', 'mätningen kan stoppas')
     # Soluppgång och solnedgång, jämfört med kända värden (minuter, svensk tid)
     sv = lambda d, la, ln: pg.evaluate("""([d, la, ln]) => { const s = __fk.sunTimes(d, la, ln); if(s.polar) return s.polar;
         const f = t => new Date(t).toLocaleTimeString('sv-SE', {timeZone:'Europe/Stockholm', hour:'2-digit', minute:'2-digit'}); return [f(s.rise), f(s.set)]; }""", [d, la, ln])
