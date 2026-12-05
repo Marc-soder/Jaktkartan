@@ -991,8 +991,30 @@ async function inviteRevokeAll(){
   // Nekad platsåtkomst: delningen stoppas och telefonens inställningar öppnas
   await BN.evaluate(() => window.__natErr('NOT_AUTHORIZED')); await W(BN, 600);
   check(!(await BN.evaluate(() => __fk.cloud.sharing)) && (await nat('JaktGps', 'openSettings')).length === 1 && (await nat('JaktGps', 'stop')).some(c => c.opts.id === watch2.id) && !hp().bob, 'nekas platsåtkomst stoppas delningen, positionen tas bort och inställningarna öppnas');
+  // Spela in mitt spår i appen: telefonens egen GPS-tjänst, som fortsätter med släckt skärm, utan att positionen delas
+  { await BN.evaluate(() => { __fk.trail.own = []; window.__nat.http = []; });
+    const n0 = (await nat('JaktGps', 'start')).length, wake0 = await BN.evaluate(() => window.__nat.wake);
+    const rec = on => BN.evaluate(v => { const c = document.getElementById('popTrailRec'); c.checked = v; c.dispatchEvent(new Event('change')); }, on).then(() => W(BN, 300));
+    await rec(true);
+    const st = await nat('JaktGps', 'start'), w = st[st.length - 1];
+    check(st.length === n0 + 1 && w.opts.title === 'Jaktkartan spelar in ditt spår' && w.opts.interval === 10000 && !(await BN.evaluate(() => __fk.cloud.sharing)) && (await BN.evaluate(() => window.__nat.wake)) === wake0
+      && (await BN.evaluate(() => document.getElementById('trailNote').textContent)).includes('även med släckt skärm'), 'Spela in mitt spår använder appens egen GPS med en egen avisering, utan att dela positionen eller hålla skärmen tänd');
+    await BN.evaluate(() => { Object.defineProperty(document, 'hidden', {configurable:true, get:() => true}); window.__natEmit(58.7300, 14.6200, 5); }); await W(BN, 300);
+    await BN.evaluate(() => window.__natEmit(58.7310, 14.6200, 5)); await W(BN, 300);
+    const own = await BN.evaluate(() => __fk.trail.own.map(p => [p.lat, p.lng])), sent = await BN.evaluate(() => window.__nat.http.filter(h => h.method === 'PUT').length);
+    check(JSON.stringify(own) === '[[58.73,14.62],[58.731,14.62]]' && sent === 0, `med släckt skärm sparas spåret i telefonen, och inget skickas (${JSON.stringify(own)}, ${sent})`);
+    await BN.evaluate(() => { Object.defineProperty(document, 'hidden', {configurable:true, get:() => false}); });
+    await rec(false);
+    check((await nat('JaktGps', 'stop')).some(c => c.opts.id === w.id) && !(await BN.evaluate(() => __fk.trail.nat)), 'när inspelningen stoppas stoppas GPS-tjänsten');
+    // Spelar man in när delningen stoppas fortsätter GPS-tjänsten för spåret
+    await rec(true);
+    const w2 = (await nat('JaktGps', 'start')).pop();
+    await BN.evaluate(() => { __fk.cloud.sharing = true; }); await BN.evaluate(() => __fk.gpsPos({coords:{latitude:58.7320, longitude:14.62, accuracy:5}}));
+    await BN.evaluate(() => __fk.stopSharing(true)); await BN.evaluate(() => window.__natEmit(58.7330, 14.62, 5)); await W(BN, 200);
+    check(!(await nat('JaktGps', 'stop')).some(c => c.opts.id === w2.id) && (await BN.evaluate(() => __fk.trail.own.length)) === 4, 'spåret fortsätter att spelas in oberoende av delningen');
+    await rec(false); }
   // Äldre app utan JaktGps: BackgroundGeolocation, som mäter varje sekund
-  await BN.evaluate(() => { window.Capacitor.PluginHeaders = window.Capacitor.PluginHeaders.filter(p => p.name !== 'JaktGps'); __fk.natGpsStart(); }); await W(BN, 200);
+  await BN.evaluate(() => { window.Capacitor.PluginHeaders = window.Capacitor.PluginHeaders.filter(p => p.name !== 'JaktGps'); __fk.cloud.sharing = true; __fk.natGpsStart(); }); await W(BN, 200);
   { const w = (await nat('BackgroundGeolocation', 'addWatcher')).pop();
     check(w && w.opts.distanceFilter === 0 && w.opts.backgroundTitle === 'Jaktkartan delar din position' && !(await BN.evaluate(() => __fk.NAT.gps)), 'en äldre app utan egen GPS använder BackgroundGeolocation som tidigare'); }
   check(!BN.errs.length, `inga JS-fel i appen: ${BN.errs.slice(0, 3)}`);

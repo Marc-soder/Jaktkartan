@@ -475,7 +475,10 @@ const TRAIL_KEY = 'faltkartan.trail', TRAIL_KEEP = 12 * 3600000, TRAIL_GAP = 5 *
 const PERSON_COLORS = ['#e11d48', '#7c3aed', '#0891b2', '#ca8a04', '#16a34a', '#db2777', '#4f46e5', '#ea580c'];
 const personColor = id => { let h = 0; for(const c of String(id || '')) h = (h * 31 + c.charCodeAt(0)) >>> 0; return PERSON_COLORS[h % PERSON_COLORS.length]; };
 const trailLayer = L.layerGroup().addTo(map);
-const trail = {own:[], watchId:null, wake:null, timer:null};
+const trail = {own:[], watchId:null, wake:null, timer:null, nat:false};
+/* Spelar in: på webben med webbläsarens GPS (bara medan sidan syns), i appen med telefonens egen GPS-tjänst (nat),
+   som fortsätter med släckt skärm. */
+const trailRec = () => trail.watchId != null || trail.nat;
 try { const v = JSON.parse(lsGet(TRAIL_KEY) || '[]'); if(Array.isArray(v)) trail.own = v.filter(p => p && typeof p.lat === 'number' && typeof p.lng === 'number' && Date.now() - p.t < TRAIL_KEEP); } catch(e){}
 const trailMinutes = () => { const v = state.settings.trailMin; return typeof v === 'number' && v >= 0 ? v : 30; };
 function trailAdd(lat, lng, acc){
@@ -524,10 +527,20 @@ function renderTrailControls(){
   const r = $('#trailMin'); if(!r) return;
   const v = trailMinutes(); r.value = v;
   $('#trailMinTxt').textContent = v ? (v >= 60 ? `${Math.floor(v / 60)} h${v % 60 ? ' ' + (v % 60) + ' min' : ''}` : `${v} min`) : 'Av';
-  $('#popTrailRec').checked = trail.watchId != null;
-  $('#trailNote').textContent = trail.watchId != null ? 'Spelar in. Skärmen hålls tänd medan appen är öppen.' : 'Visar var du har gått. Sparas bara i din telefon.';
+  $('#popTrailRec').checked = trailRec();
+  $('#trailNote').textContent = trail.nat ? 'Spelar in, även med släckt skärm. Telefonen visar en avisering under tiden.'
+    : trail.watchId != null ? 'Spelar in. Skärmen hålls tänd medan sidan är öppen.' : 'Visar var du har gått. Sparas bara i din telefon.';
 }
+/* I appen används samma GPS-tjänst som när positionen delas under jakten (natGpsStart). Tjänsten stoppas först när
+   både inspelningen och delningen är avslutade. */
+const natGpsOk = () => NAT.on && (NAT.has('JaktGps') || NAT.has('BackgroundGeolocation'));
 function startTrailRec(){
+  if(natGpsOk()){
+    trail.nat = true;
+    if(NAT.watch == null) natGpsStart();
+    if(!trailMinutes()){ state.settings.trailMin = 30; save(); }
+    renderTrailControls(); renderTrails(); return;
+  }
   if(!('geolocation' in navigator)){ toast('Den här webbläsaren kan inte ge din position.'); renderTrailControls(); return; }
   trail.watchId = navigator.geolocation.watchPosition(pos => showMe(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy || 0),
     err => { if(err.code === 1){ stopTrailRec(); toast('Positionen är blockerad. Tillåt plats för sidan i webbläsarens inställningar.'); } },   // tillfälliga GPS-fel: fortsätt spela in
@@ -537,6 +550,7 @@ function startTrailRec(){
   renderTrailControls(); renderTrails();
 }
 function stopTrailRec(){
+  if(trail.nat){ trail.nat = false; if(!cloud.sharing) natGpsStop(); }
   if(trail.watchId != null){ navigator.geolocation.clearWatch(trail.watchId); trail.watchId = null; }
   if(trail.wake){ try { trail.wake.release(); } catch(e){} trail.wake = null; }
   renderTrailControls();
@@ -592,6 +606,7 @@ function gpsPos(pos){
   if(!pocket.on && (!document.hidden || !NAT.on)) showMe(la, lo, ac);
   else { myPos = {lat:la, lng:lo, acc:ac}; renderDirty = true; trailAdd(la, lo, ac); if(typeof checkPass === 'function') checkPass(); if(typeof sosTrack === 'function') sosTrack(); }
   natGpsMode();
+  if(!cloud.sharing) return;   // bara spårinspelning (appen), ingen delning
   const save = powerOn() || (typeof checkedIn === 'function' && checkedIn()), bg = NAT.on && document.hidden && !NAT.gps;
   const moved = cloud.sentAt && myPos ? distM(cloud.sentAt, myPos) : Infinity, every = save ? SEND_SAVE_MS : bg ? SEND_BG_MS : SEND_MS;
   if(Date.now() - cloud.lastSent < every && !((save || bg) && moved > SEND_MOVE_M && Date.now() - cloud.lastSent >= SEND_MS)) return;
@@ -600,11 +615,11 @@ function gpsPos(pos){
 /* Bara nekad platsåtkomst stänger av delningen. Tillfälliga fel (ingen GPS-signal, för långsamt svar) är vanliga i skogen:
    då fortsätter delningen, och positionen skickas igen när GPS:en svarar. */
 function gpsErr(err){
-  if(err && err.code === 1){ for(const k of acceptedLive()) cloud.autoOff[k] = true; stopSharing(); toast(NAT.on ? 'Positionen är blockerad. Tillåt plats för Jaktkartan: När appen används, och Exakt plats.' : 'Positionen är blockerad. Tillåt plats för sidan i webbläsarens inställningar.', 6000); renderJakt(); return; }
-  if(Date.now() - (cloud.gpsWarned || 0) > 120000){ cloud.gpsWarned = Date.now(); toast('Svag GPS-signal just nu. Positionen skickas igen så fort telefonen får en.', 5000); }
+  if(err && err.code === 1){ for(const k of acceptedLive()) cloud.autoOff[k] = true; if(trail.nat) stopTrailRec(); stopSharing(); toast(NAT.on ? 'Positionen är blockerad. Tillåt plats för Jaktkartan: När appen används, och Exakt plats.' : 'Positionen är blockerad. Tillåt plats för sidan i webbläsarens inställningar.', 6000); renderJakt(); return; }
+  if(cloud.sharing && Date.now() - (cloud.gpsWarned || 0) > 120000){ cloud.gpsWarned = Date.now(); toast('Svag GPS-signal just nu. Positionen skickas igen så fort telefonen får en.', 5000); }
 }
 function gpsStop(){
-  natGpsStop();
+  if(!trail.nat) natGpsStop();   // spårinspelningen i appen använder samma GPS-tjänst
   if(cloud.watchId != null){ navigator.geolocation.clearWatch(cloud.watchId); cloud.watchId = null; }
   if(cloud.gpsTimer){ clearInterval(cloud.gpsTimer); cloud.gpsTimer = null; }
 }
