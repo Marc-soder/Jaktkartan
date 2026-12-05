@@ -2043,13 +2043,65 @@ function bottomPad(){ return isDesktop() ? 0 : (parseFloat(getComputedStyle(docu
     const hpx = Math.max(minH() + safeBottom(), Math.min(window.innerHeight - 40, startH + dy)); panel.style.height = hpx + 'px'; document.documentElement.style.setProperty('--sheet-h', (hpx - safeBottom()) + 'px'); syncCross(); if(typeof renderCompass === 'function') renderCompass(); };
   const up = e => { if(!active) return; active = false; panel.classList.remove('dragging');
     if(!moved){ if(e.currentTarget.id === 'handle') setSheet(sheet === 'min' ? 'peek' : sheet === 'peek' ? 'half' : sheet === 'half' ? 'full' : 'peek'); else setSheet(sheet); return; }
-    const hpx = panel.getBoundingClientRect().height - safeBottom(), opts = ['min','peek','half','full'];
-    let best = 'peek', bd = Infinity; for(const o of opts){ const d = Math.abs(sheetHeight(o) - hpx); if(d < bd){ bd = d; best = o; } }
-    setSheet(best); };
+    setSheet(sheetSnap(panel.getBoundingClientRect().height - safeBottom(), 0)); };
   for(const el of [$('#handle'), $('#pHead')]){
     el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move);
     el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
   }
+})();
+/* Läget som panelen stannar i efter ett drag: det närmaste. Efter en snabb svepning nedåt (v > 0, px/ms) det närmaste under. */
+function sheetSnap(hpx, v){
+  const opts = ['min','peek','half','full'];
+  if(v > 0.5){ const below = opts.filter(o => sheetHeight(o) < hpx - 8); if(below.length) return below[below.length - 1]; return 'min'; }
+  let best = 'peek', bd = Infinity; for(const o of opts){ const d = Math.abs(sheetHeight(o) - hpx); if(d < bd){ bd = d; best = o; } }
+  return best;
+}
+/* ---------- Dra nedåt i menyerna ----------
+   På mobilen kan panelen och rutorna dras nedåt var som helst, inte bara i handtaget, så fort innehållet är
+   rullat högst upp. Panelen fälls ned, så att kartan och menyknappen syns, och en ruta stängs.
+   Drar man uppåt rullar innehållet som vanligt. Fält, reglage och kartor tar emot sina egna drag. */
+function swipeDown(root, o){
+  let s = null;
+  const atTop = el => { for(let n = el; n && n.nodeType === 1; n = n.parentElement){ if(n.scrollTop > 0.5) return false; if(n === root) break; } return true; };
+  const skip = t => !t.closest || t.closest('input,textarea,select,[contenteditable="true"],.leaflet-container,[data-noswipe]' + (o.skip ? ',' + o.skip : ''));
+  const end = (e, cancel) => {
+    const st = s; s = null; if(!st || !st.on) return;
+    // Lyfter man fingret efter att ha hållit still räknas det inte som en svepning
+    const v = cancel || (e && e.timeStamp - st.lt > 120) ? 0 : st.v;
+    o.end(st.dy, v);
+  };
+  root.addEventListener('touchstart', e => {
+    s = null;
+    if(e.touches.length !== 1 || (o.ok && !o.ok()) || skip(e.target)) return;
+    const t = e.touches[0]; s = {x:t.clientX, y:t.clientY, on:false, dy:0, v:0, ly:t.clientY, lt:e.timeStamp, el:e.target};
+  }, {passive:true});
+  root.addEventListener('touchmove', e => {
+    if(!s) return;
+    if(e.touches.length !== 1){ end(e, true); return; }
+    const t = e.touches[0], dx = t.clientX - s.x, dy = t.clientY - s.y;
+    if(!s.on){
+      if(Math.max(Math.abs(dx), Math.abs(dy)) < 4) return;
+      // Bara ett drag nedåt, mest lodrätt, när det som rullar redan är högst upp. Annars får webbläsaren draget.
+      if(dy <= 0 || Math.abs(dx) > Math.abs(dy) || !atTop(s.el)){ s = null; return; }
+      s.on = true; s.y = t.clientY; s.ly = t.clientY; s.lt = e.timeStamp; if(o.start) o.start();
+    }
+    if(e.cancelable) e.preventDefault();
+    const dt = e.timeStamp - s.lt; if(dt > 0) s.v = 0.7 * ((t.clientY - s.ly) / dt) + 0.3 * s.v;
+    s.ly = t.clientY; s.lt = e.timeStamp; s.dy = t.clientY - s.y;
+    o.move(s.dy);
+  }, {passive:false});
+  root.addEventListener('touchend', e => end(e, false));
+  root.addEventListener('touchcancel', e => end(e, true));
+}
+/* Panelen: dra nedåt i innehållet. Handtaget och rubriken har redan sitt eget drag ovan. */
+(function(){
+  const panel = $('#panel'); let h0 = 0;
+  swipeDown(panel, {
+    ok: () => !isDesktop(), skip: '#handle,#pHead',
+    start: () => { h0 = panel.getBoundingClientRect().height; panel.classList.add('dragging'); },
+    move: dy => { const hpx = Math.max(minH() + safeBottom(), Math.min(window.innerHeight - 40, h0 - dy)); panel.style.height = hpx + 'px'; document.documentElement.style.setProperty('--sheet-h', (hpx - safeBottom()) + 'px'); syncCross(); if(typeof renderCompass === 'function') renderCompass(); },
+    end: (dy, v) => { panel.classList.remove('dragging'); if(Math.abs(dy) <= 6){ setSheet(sheet); return; } setSheet(sheetSnap(panel.getBoundingClientRect().height - safeBottom(), v)); }
+  });
 })();
 /* ---------- Navigering: sidomenyn och panelen ----------
    Sidomenyn väljer vad panelen visar (Mitt konto, Nålar, Filter, Svamp, Data, Jakt, Kalender, Vilt).
@@ -2343,9 +2395,30 @@ function openModal(html, onReady){
   modalEl = h(`<div class="modal-back"><div class="modal" role="dialog" aria-modal="true">${html}</div></div>`);
   modalEl.addEventListener('click', e => { if(e.target === modalEl) closeModal(); });
   document.body.appendChild(modalEl);
+  modalSwipe(modalEl.querySelector('.modal'));
   if(onReady) onReady(modalEl.querySelector('.modal'));
   const f = modalEl.querySelector('input:not([type=hidden]):not([type=radio]):not([type=checkbox]),select,textarea');
   if(f && isDesktop()) f.focus();
+}
+/* Rutan följer fingret nedåt och stängs om den dras en bit eller svepas. Har man skrivit något i den
+   stängs den inte av ett drag, så att inget försvinner av misstag: då används Avbryt eller Spara. */
+function modalSwipe(m){
+  let dirty = false; const back = m.parentNode;
+  m.addEventListener('input', () => { dirty = true; }); m.addEventListener('change', () => { dirty = true; });
+  swipeDown(m, {
+    start: () => { m.style.transition = 'none'; },
+    move: dy => { m.style.transform = dy > 0 ? `translateY(${dy}px)` : ''; },
+    end: (dy, v) => {
+      const far = dy > Math.min(140, m.offsetHeight * 0.3) || (v > 0.5 && dy > 30);
+      if(far && !dirty){
+        m.style.transition = 'transform .18s ease-in'; m.style.transform = `translateY(${m.offsetHeight + 40}px)`;
+        setTimeout(() => { if(modalEl === back) closeModal(); }, 180); return;
+      }
+      if(far) toast('Du har skrivit i rutan. Tryck Spara eller Avbryt för att stänga den.', 5000);
+      m.style.transition = 'transform .2s ease-out'; m.style.transform = '';
+      setTimeout(() => { m.style.transition = ''; }, 220);
+    }
+  });
 }
 function closeModal(){ if(modalEl){ modalEl.remove(); modalEl = null; if(lastFocus && lastFocus.focus) try{ lastFocus.focus(); }catch(e){} } }
 document.addEventListener('keydown', e => { if(e.key === 'Escape'){ if(!$('#drawer').hidden){ drawerOpen(false); return; } if(modalEl) closeModal(); else if(!$('#layerPop').hidden) toggleLayerPop(false); else if(placing) endPlacing(); } });

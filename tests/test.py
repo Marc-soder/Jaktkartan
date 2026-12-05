@@ -20,6 +20,13 @@ def check(cond, msg):
     print(('PASS ' if cond else 'FAIL ') + msg)
     if not cond: fails.append(msg)
 
+def swipe(cdp, x, y, dy, steps=10, dx=0):
+    """Ett riktigt fingerdrag (touchstart, touchmove, touchend), så att webbläsaren också kan rulla."""
+    cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': x, 'y': y}]})
+    for i in range(1, steps + 1):
+        cdp.send('Input.dispatchTouchEvent', {'type': 'touchMove', 'touchPoints': [{'x': x + dx * i / steps, 'y': y + dy * i / steps}]})
+    cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+
 def route(r):
     u = r.request.url
     if offline(r):
@@ -614,6 +621,50 @@ with sync_playwright() as p:
                 pg.evaluate(f"__fk.setSheet('{st}', true)"); pg.wait_for_timeout(350)
                 dims = pg.evaluate('[document.documentElement.scrollHeight, document.documentElement.scrollWidth, innerHeight, innerWidth]')
                 check(dims[0] <= dims[2] and dims[1] <= dims[3], f'mobil, låda {st}: sidan ryms på skärmen {dims}')
+            # dra nedåt var som helst i panelen och i rutorna, inte bara i handtaget
+            cdp = ctx.new_cdp_session(pg)
+            pg.evaluate("__fk.setTab('list')"); pg.evaluate("__fk.setSheet('half', true)"); pg.wait_for_timeout(350)
+            pb = pg.locator('#pBody').bounding_box(); y1 = pg.locator('#paneList .listbar').bounding_box(); y1 = y1['y'] + y1['height'] + 20
+            swipe(cdp, 200, y1, 220); pg.wait_for_timeout(400)
+            mb = pg.locator('#btnMenu').bounding_box()
+            check(pg.evaluate('__fk.sheet()') in ('peek', 'min') and pg.evaluate('pBody.scrollTop') == 0, f'drag nedåt i listan fäller ned panelen ({pg.evaluate("__fk.sheet()")})')
+            check(pg.evaluate('__fk.sheet()') == 'peek' and mb and mb['y'] + mb['height'] <= 844 and pg.is_visible('#btnMenu'), 'efter draget syns kartan och menyknappen')
+            pg.evaluate("__fk.setSheet('half', true)"); pg.wait_for_timeout(350)
+            swipe(cdp, 200, pb['y'] + 200, -150); pg.wait_for_timeout(400)
+            st = pg.evaluate('pBody.scrollTop')
+            check(pg.evaluate('__fk.sheet()') == 'half' and st > 50, f'drag uppåt rullar listan som vanligt, panelen ligger kvar ({st})')
+            swipe(cdp, 200, pb['y'] + 100, 80); pg.wait_for_timeout(400)
+            st2 = pg.evaluate('pBody.scrollTop')
+            check(pg.evaluate('__fk.sheet()') == 'half' and st2 < st, f'är listan nedrullad rullar draget nedåt först upp listan ({st} -> {st2})')
+            pg.evaluate('pBody.scrollTop = 0'); pg.wait_for_timeout(100)
+            swipe(cdp, 200, pb['y'] + 100, 120, dx=200); pg.wait_for_timeout(400)
+            check(pg.evaluate('__fk.sheet()') == 'half', 'ett drag mest åt sidan fäller inte ned panelen')
+            pg.evaluate("__fk.setSheet('full', true)"); pg.wait_for_timeout(350)
+            # snabb svepning: händelserna skapas i sidan, så att hastigheten inte beror på hur snabb testmaskinen är
+            pg.evaluate("""(() => { const el = document.querySelector('#paneList'), r = document.querySelector('#paneList .listbar').getBoundingClientRect(), y = r.bottom + 20;
+              const ev = (type, yy) => { const t = yy == null ? [] : [new Touch({identifier:1, target:el, clientX:200, clientY:yy})]; el.dispatchEvent(new TouchEvent(type, {touches:t, targetTouches:t, changedTouches:t.length ? t : [new Touch({identifier:1, target:el, clientX:200, clientY:y + 60})], bubbles:true, cancelable:true})); };
+              const wait = ms => { const t0 = performance.now(); while(performance.now() - t0 < ms); };
+              ev('touchstart', y); [10, 20, 40, 60].forEach(d => { wait(3); ev('touchmove', y + d); }); wait(3); ev('touchend', null); })()"""); pg.wait_for_timeout(400)
+            check(pg.evaluate('__fk.sheet()') == 'half', f'en snabb svepning nedåt går ett läge ned ({pg.evaluate("__fk.sheet()")})')
+            pg.evaluate("__fk.setSheet('half', true)"); pg.wait_for_timeout(350)
+            fb = pg.locator('#listSearch').bounding_box()
+            swipe(cdp, fb['x'] + 20, fb['y'] + fb['height'] / 2, 220); pg.wait_for_timeout(400)
+            check(pg.evaluate('__fk.sheet()') == 'half', 'drag som börjar i ett textfält fäller inte ned panelen')
+            # rutor (till exempel nålens formulär): dra nedåt för att stänga
+            pg.evaluate("__fk.setSheet('peek', true)")
+            pg.click('#btnAdd'); pg.wait_for_timeout(400); pg.click('#placeOk'); pg.wait_for_timeout(400)
+            hb2 = pg.locator('.modal h2').bounding_box()
+            swipe(cdp, 200, hb2['y'] + 5, 40, steps=8); pg.wait_for_timeout(350)
+            check(pg.locator('.modal').count() == 1 and pg.evaluate("getComputedStyle(document.querySelector('.modal')).transform") == 'none', 'ett kort drag stänger inte rutan, den glider tillbaka')
+            swipe(cdp, 200, hb2['y'] + 5, 260, steps=12); pg.wait_for_timeout(400)
+            check(pg.locator('.modal').count() == 0, 'ruta stängs när den dras nedåt')
+            pg.click('#btnAdd'); pg.wait_for_timeout(400); pg.click('#placeOk'); pg.wait_for_timeout(400)
+            pg.locator('.modal input.input').first.fill('Testnål')
+            hb2 = pg.locator('.modal h2').bounding_box()
+            swipe(cdp, 200, hb2['y'] + 5, 260, steps=12); pg.wait_for_timeout(400)
+            check(pg.locator('.modal').count() == 1 and 'Spara eller Avbryt' in pg.inner_text('#toast'), 'har man skrivit i rutan stängs den inte av ett drag, och man får veta varför')
+            pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
+            if pg.is_visible('#placeCancel'): pg.click('#placeCancel'); pg.wait_for_timeout(300)
             pg.evaluate("__fk.setSheet('peek', true)"); pg.wait_for_timeout(350)
             pg.evaluate('window.scrollTo(0, 400); document.body.scrollTop = 400; document.documentElement.scrollTop = 400')
             pg.wait_for_timeout(100)
