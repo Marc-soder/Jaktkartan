@@ -538,7 +538,7 @@ function openRenumber(areaId){
       state.settings.renumber = {area:areaKey, dir, cont, starts};
       renumberUndo = changed ? undo : null;
       save(); closeModal(); renderAll();
-      toast(changed ? `${changed} pass och torn har numrerats om. Ångra under Nålar eller i områdets vy.` : 'Passen var redan i ordning.', 4500);
+      toast(changed ? `${changed} pass och torn har numrerats om. Ångra i områdets vy.` : 'Passen var redan i ordning.', 4500);
     });
     preview();
   });

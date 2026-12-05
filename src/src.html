@@ -778,11 +778,10 @@ input[type=color].color-opt::-webkit-color-swatch{border:0;border-radius:50%}
   <div class="dr-list">
     <button class="tab dr-item" type="button" data-tab="konto" aria-selected="false" id="tab-konto">Mitt konto</button>
     <button class="tab dr-item" type="button" data-tab="kalender" aria-selected="false" id="tab-kalender">Kalender</button>
-    <button class="tab dr-item" type="button" data-tab="jakt" aria-selected="false" id="tab-jakt">Jakt</button>
+    <button class="tab dr-item" type="button" data-tab="jakt" aria-selected="true" id="tab-jakt">Jakt</button>
     <div class="dr-teams" id="drTeams"></div>
     <button class="tab dr-item" type="button" data-tab="vilt" aria-selected="false" id="tab-vilt">Vilt</button>
-    <button class="tab dr-item" type="button" data-tab="list" aria-selected="true" id="tab-list">Nålar</button>
-    <button class="tab dr-item" type="button" data-tab="filter" aria-selected="false" id="tab-filter">Filter</button>
+    <button class="tab dr-item" type="button" data-tab="filter" aria-selected="false" id="tab-filter">Sök och filter</button>
     <button class="tab dr-item" type="button" data-tab="data" aria-selected="false" id="tab-data">Data</button>
     <button class="tab dr-item" type="button" data-tab="svamp" aria-selected="false" id="tab-svamp">Svamp</button>
   </div>
@@ -793,15 +792,14 @@ input[type=color].color-opt::-webkit-color-swatch{border:0;border-radius:50%}
   <div class="p-head" id="pHead">
     <button class="iconbtn p-menu" id="btnMenu" type="button" aria-label="Meny" aria-controls="drawer" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     <button class="iconbtn p-back" id="pBack" type="button" aria-label="Tillbaka" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
-    <h1 class="p-title" id="pTitle">Nålar</h1>
+    <h1 class="p-title" id="pTitle">Jakt</h1>
     <span class="p-stat" id="pStat"></span>
   </div>
   <div class="tabs" id="subTabs" role="tablist" aria-label="Jaktlaget" hidden></div>
   <div class="p-body" id="pBody">
-    <section data-pane="list" id="paneList"></section>
     <section data-pane="konto" id="paneKonto" hidden></section>
-    <section data-pane="filter" id="paneFilter" hidden></section>
-    <section data-pane="jakt" id="paneJakt" hidden></section>
+    <section data-pane="filter" id="paneFilter" hidden><div id="findBox"></div><div id="filterBody"></div></section>
+    <section data-pane="jakt" id="paneJakt"></section>
     <section data-pane="kalender" id="paneKalender" hidden><div id="calInv"></div><div id="calBox"></div></section>
     <section data-pane="vilt" id="paneVilt" hidden></section>
     <section data-pane="svamp" id="paneSvamp" hidden></section>
@@ -1454,11 +1452,12 @@ function swipeDown(root, o){
   });
 })();
 /* ---------- Navigering: sidomenyn och panelen ----------
-   Sidomenyn väljer vad panelen visar (Mitt konto, Nålar, Filter, Svamp, Data, Jakt, Kalender, Vilt).
+   Sidomenyn väljer vad panelen visar (Mitt konto, Sök och filter, Svamp, Data, Jakt, Kalender, Vilt).
+   Appen startar i Jakt. (En egen flik Nålar fanns tidigare: sökningen finns nu överst i Sök och filter.)
    Under Jakt finns en rad per jaktlag: jaktlagets egen vy har flikarna Jakt, Planera, Områden och Medlemmar.
    Pennan vid ett område öppnar områdets vy. Tillbaka-pilen går ett steg tillbaka. */
-const nav = {tab:'list', team:null, sub:'jakt', area:null, from:null};
-const NAV_TITLE = {list:'Nålar', konto:'Mitt konto', filter:'Filter', jakt:'Jakt', kalender:'Kalender', vilt:'Vilt', svamp:'Svamp', data:'Data', area:'Område'};
+const nav = {tab:'jakt', team:null, sub:'jakt', area:null, from:null};
+const NAV_TITLE = {konto:'Mitt konto', filter:'Sök och filter', jakt:'Jakt', kalender:'Kalender', vilt:'Vilt', svamp:'Svamp', data:'Data', area:'Område'};
 function showPane(tab){
   $$('.tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
   $$('[data-pane]').forEach(p => { p.hidden = p.dataset.pane !== tab; });
@@ -1510,14 +1509,18 @@ $('#drawer').addEventListener('click', e => {
   else if(b){ drawerOpen(false); setTab(b.dataset.tab); }
 });
 
-/* ---------- Nållista ---------- */
+/* ---------- Hitta nål (överst i Filter) ----------
+   Det fanns tidigare en egen flik med alla nålar. Nålarna i ett område finns under områdets vy, och en nål kan
+   navigeras till från nålens ruta på kartan. Här finns det som inte finns någon annanstans: sökning bland alla nålar,
+   de närmaste nålarna, och nålar som inte ligger i något område. */
 let listQuery = '';
+const NEAR_MAX = 15;
 function ensureListShell(){
-  const pane = $('#paneList');
+  const pane = $('#findBox');
   if($('#listSearch')) return;
-  pane.innerHTML = `<div id="listBanner"></div><div class="listbar"><input class="input" id="listSearch" type="search" placeholder="Sök nål" aria-label="Sök nål" autocomplete="off">
+  pane.innerHTML = `<h3 class="sec" style="margin-top:0">Hitta nål</h3><div id="listBanner"></div><div class="listbar"><input class="input" id="listSearch" type="search" placeholder="Sök nål" aria-label="Sök nål på namn, anteckning eller typ" autocomplete="off">
     <select class="input" id="listSort" aria-label="Sortering">
-      <option value="type">Typ</option><option value="area">Område</option><option value="name">Namn</option><option value="dist">Avstånd</option>
+      <option value="type">Typ</option><option value="area">Område</option><option value="name">Namn</option><option value="dist">Närmast</option>
     </select></div><div id="listItems"></div>`;
   $('#listSearch').addEventListener('input', e => { listQuery = e.target.value; renderList(); });
   $('#listSort').addEventListener('change', e => { state.settings.sort = e.target.value; save(); if(e.target.value === 'dist' && !myPos) locate(false); renderList(); });
@@ -1533,18 +1536,18 @@ function renderList(){
   $('#listBanner').innerHTML = hasExample ? `<div class="banner"><span>Exempelnålar visas så att du ser hur det ser ut.</span><button class="linkbtn" type="button" data-act="clear-ex">Rensa exempel</button></div>` : '';
   let html = '';
   const hiddenCount = state.pins.length - visible.length;
+  const noArea = visible.filter(p => !p.areaId || !areaById(p.areaId));
   if(!state.pins.length){
     html += `<div class="empty">Inga nålar ännu. Tryck på <b>+</b> och placera korset där nålen ska ligga.</div>`;
+  } else if(!q && sort !== 'dist'){
+    // Utan sökning visas inte alla nålar: bara de som inte ligger i något område (dem når man inte från ett område)
+    html += `<p class="note" style="margin-top:0">Sök på namn, anteckning eller typ, eller välj Närmast. Ett områdes nålar finns också under pennan vid området.</p>`;
+    if(noArea.length) html += `<div class="group${state.settings.closedGroups['a:none'] ? ' closed' : ''}"><button class="group-h" type="button" data-act="group" data-key="a:none" aria-expanded="${!state.settings.closedGroups['a:none']}"><span class="gname">Nålar utan område</span><span class="gcount">${noArea.length}</span>${ICON_CHEV}</button><div class="rows">${noArea.slice().sort((a, b) => (a.name || '').localeCompare(b.name || '', 'sv')).map(pinRow(sort)).join('')}</div></div>`;
   } else if(!items.length){
     html += `<div class="empty">${q ? 'Inga nålar matchar sökningen.' : 'Alla nålar är dolda av filtret.'}</div>`;
   } else {
     const byName = (a,b) => (a.name||'').localeCompare(b.name||'', 'sv');
-    const row = p => {
-      const t = typeById(p.typeId), a = p.areaId ? areaById(p.areaId) : null;
-      const meta = [sort !== 'type' ? t.name : null, sort !== 'area' && a ? a.name : null, myPos ? fmtDist(distM(myPos,p)) : null].filter(Boolean).join(' · ');
-      return `<div class="pin-row"><button class="main" type="button" data-act="goto" data-id="${esc(p.id)}">${swatch(t)}<span class="txt"><div class="nm">${esc(p.name || t.name)}</div>${meta ? `<div class="meta">${esc(meta)}</div>` : ''}</span></button>
-        <a class="navbtn" href="${navUrl(p.lat,p.lng)}" target="_blank" rel="noopener" aria-label="Navigera till ${esc(p.name || t.name)} med Google Maps">${ICON_NAV}Navigera</a></div>`;
-    };
+    const row = pinRow(sort);
     const group = (key, headInner, list) => {
       const closed = !!state.settings.closedGroups[key];
       return `<div class="group${closed ? ' closed' : ''}"><button class="group-h" type="button" data-act="group" data-key="${esc(key)}" aria-expanded="${!closed}">${headInner}<span class="gcount">${list.length}</span>${ICON_CHEV}</button><div class="rows">${list.map(row).join('')}</div></div>`;
@@ -1559,15 +1562,25 @@ function renderList(){
       groups.push({key:'a:none', name:'Utan område', list:items.filter(p => !p.areaId || !areaById(p.areaId))});
       for(const g of groups){ if(g.list.length) html += group(g.key, `<span class="gname">${esc(g.name)}</span>`, g.list.sort(byName)); }
     } else {
-      const list = items.slice().sort(sort === 'dist' && myPos ? (a,b) => distM(myPos,a) - distM(myPos,b) : byName);
+      let list = items.slice().sort(sort === 'dist' && myPos ? (a,b) => distM(myPos,a) - distM(myPos,b) : byName);
+      // Närmast utan sökord: bara de närmaste, inte alla nålar
+      const cut = sort === 'dist' && !q && list.length > NEAR_MAX;
+      if(cut) list = list.slice(0, NEAR_MAX);
       html += `<div class="rows">${list.map(row).join('')}</div>`;
+      if(cut) html += `<p class="note">De ${NEAR_MAX} närmaste av ${items.length}. Skriv för att söka bland alla.</p>`;
       if(sort === 'dist' && !myPos) html += `<p class="note">Tryck på positionsknappen för att sortera efter avstånd.</p>`;
     }
   }
-  if(passPins().length >= 2 || renumberUndo) html += `<div class="btnrow rn-bar">${passPins().length >= 2 ? '<button class="btn sm" type="button" data-act="renumber" id="btnRenumber">Numrera om pass och torn</button>' : ''}${renumberUndo ? '<button class="btn sm ghost" type="button" data-act="renumber-undo" id="btnRenumberUndo">Ångra numreringen</button>' : ''}</div>`;
   if(hiddenCount > 0) html += `<p class="note">${hiddenCount} ${hiddenCount === 1 ? 'nål är dold' : 'nålar är dolda'} av ${state.settings.svampMode ? 'svampkartan' : 'filtret'}.</p>`;
   $('#listItems').innerHTML = html;
 }
+/* En rad i sökresultatet: tryck för att visa nålen på kartan, eller Navigera. */
+const pinRow = sort => p => {
+  const t = typeById(p.typeId), a = p.areaId ? areaById(p.areaId) : null;
+  const meta = [sort !== 'type' ? t.name : null, sort !== 'area' && a ? a.name : null, myPos ? fmtDist(distM(myPos,p)) : null].filter(Boolean).join(' · ');
+  return `<div class="pin-row"><button class="main" type="button" data-act="goto" data-id="${esc(p.id)}">${swatch(t)}<span class="txt"><div class="nm">${esc(p.name || t.name)}</div>${meta ? `<div class="meta">${esc(meta)}</div>` : ''}</span></button>
+    <a class="navbtn" href="${navUrl(p.lat,p.lng)}" target="_blank" rel="noopener" aria-label="Navigera till ${esc(p.name || t.name)} med Google Maps">${ICON_NAV}Navigera</a></div>`;
+};
 function gotoPin(id){
   const p = pinById(id); if(!p) return;
   if(!isDesktop()) setSheet('peek');
@@ -1578,7 +1591,7 @@ function gotoPin(id){
 
 /* ---------- Filter: områden och typer ---------- */
 function renderFilter(){
-  const pane = $('#paneFilter');
+  const pane = $('#filterBody');
   const cnt = (fn) => state.pins.filter(fn).length;
   const sm = state.settings.svampMode;
   let html = `<h3 class="sec">Områden <span><button class="linkbtn" type="button" data-act="areas-all">Visa alla</button> · <button class="linkbtn" type="button" data-act="areas-none">Dölj alla</button></span></h3><div>`;

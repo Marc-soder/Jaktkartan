@@ -72,7 +72,7 @@ with sync_playwright() as p:
     pg.goto(APP); pg.wait_for_timeout(1200)
     n0 = pg.locator('.pin-icon').count()
     check(n0 == 8, f'8 exempelnålar på kartan (fick {n0})')
-    check(pg.locator('.group').count() == 8, f'listan grupperad på 8 typer (fick {pg.locator(".group").count()})')
+    check(pg.inner_text('#pTitle') == 'Jakt' and pg.is_visible('#paneJakt') and pg.locator('.pin-row').count() == 0, f'appen startar i Jakt, utan en lista över alla nålar ({pg.inner_text("#pTitle")})')
     check('8 nålar' in pg.inner_text('#pStat'), 'statusrad visar 8 nålar')
     pg.screenshot(path=f'{SHOTS}/d1_start.png')
 
@@ -176,24 +176,32 @@ with sync_playwright() as p:
     ft = [t for t in pg.evaluate('__fk.state().types') if t['name'] == 'Foderautomat'][0]
     check(p2['name'] == 'Saltsten omdöpt' and p2['typeId'] == ft['id'], 'redigerad nål fick nytt namn och typ')
 
-    # Lista: klick på rad öppnar popup, navigeringslänk rätt
-    nav(pg, 'list'); pg.wait_for_timeout(150)
-    href = pg.locator('.pin-row .navbtn').first.get_attribute('href')
-    check(href.startswith('https://www.google.com/maps/dir/?api=1&destination='), f'navigeringslänk: {href}')
-    pg.locator('.pin-row .main').first.click(); pg.wait_for_timeout(800)
-    check(pg.locator('.leaflet-popup .pp').count() == 1, 'klick i listan öppnar popup')
-    check('SWEREF 99 TM N' in pg.inner_text('.leaflet-popup .pp'), 'popup visar SWEREF')
-    pg.screenshot(path=f'{SHOTS}/d4_popup.png')
+    # Ingen egen flik Nålar: sökningen ligger överst i Sök och filter
+    check(pg.locator('#tab-list').count() == 0 and pg.locator('#paneList').count() == 0 and pg.inner_text('#tab-filter') == 'Sök och filter', 'menyn har ingen flik Nålar, och Filter heter Sök och filter')
+    nav(pg, 'filter'); pg.wait_for_timeout(150)
+    check(pg.is_visible('#listSearch') and pg.locator('#paneFilter .pin-row').count() == 0 and 'Områden'.upper() in pg.inner_text('#paneFilter').upper(), 'Sök och filter börjar med sökrutan, utan en lista över alla nålar, och har kvar områdena och typerna')
 
-    # Sökning
+    # Sökning: klick på rad öppnar popup, navigeringslänk rätt
     pg.fill('#listSearch', 'torn'); pg.wait_for_timeout(150)
     check(pg.locator('.pin-row').count() == 1, f'sök "torn" ger 1 rad (fick {pg.locator(".pin-row").count()})')
     check(pg.evaluate('document.activeElement.id') == 'listSearch', 'sökfältet behåller fokus')
-    pg.fill('#listSearch', '')
-    pg.select_option('#listSort', 'area'); pg.wait_for_timeout(150)
-    gn = pg.locator('.group .gname').all_inner_texts()
-    check([g.lower() for g in gn[:2]] == ['exempel: jaktmarken', 'exempel: svampskogen'], f'sortering per område: {gn}')
-    pg.select_option('#listSort', 'type')
+    href = pg.locator('.pin-row .navbtn').first.get_attribute('href')
+    check(href.startswith('https://www.google.com/maps/dir/?api=1&destination='), f'navigeringslänk: {href}')
+    pg.locator('.pin-row .main').first.click(); pg.wait_for_timeout(800)
+    check(pg.locator('.leaflet-popup .pp').count() == 1, 'klick på en träff öppnar popup')
+    check('SWEREF 99 TM N' in pg.inner_text('.leaflet-popup .pp'), 'popup visar SWEREF')
+    pg.screenshot(path=f'{SHOTS}/d4_popup.png')
+    pg.fill('#listSearch', 'e'); pg.select_option('#listSort', 'area'); pg.wait_for_timeout(150)
+    gn = pg.locator('#findBox .group .gname').all_inner_texts()
+    check([g.lower() for g in gn[:2]] == ['exempel: jaktmarken', 'exempel: svampskogen'], f'träffarna sorterade per område: {gn}')
+    pg.fill('#listSearch', ''); pg.select_option('#listSort', 'dist'); pg.wait_for_timeout(150)
+    nv = pg.evaluate("__fk.state().pins.filter(__fk.pinVisible).length")
+    check(pg.locator('#findBox .pin-row').count() == min(15, nv) and 'positionsknappen' in pg.inner_text('#findBox'), f'Närmast utan sökord visar de närmaste nålarna ({pg.locator("#findBox .pin-row").count()} av {nv})')
+    pg.select_option('#listSort', 'type'); pg.wait_for_timeout(100)
+    # Nålar utan område finns inte under något område: de listas här
+    pg.evaluate("(() => { const s = __fk.state(); s.pins.push({id:'na1', name:'Saltsten vid vägen', typeId:s.types[0].id, lat:58.71, lng:14.6, note:'', created:1, updated:1}); __fk.renderAll(); })()"); pg.wait_for_timeout(150)
+    check('NÅLAR UTAN OMRÅDE' in pg.inner_text('#findBox').upper() and pg.locator('#findBox .pin-row').count() == 1 and 'Saltsten vid vägen' in pg.inner_text('#findBox .pin-row'), f'nålar utan område listas under sökrutan ({pg.locator("#findBox .pin-row").count()} {pg.evaluate("__fk.state().pins.filter(p => !p.areaId).map(p => p.name)")})')
+    pg.evaluate("(() => { const s = __fk.state(); s.pins = s.pins.filter(p => p.id !== 'na1'); __fk.renderAll(); })()")
 
     # Visa alla
     pg.evaluate('__fk.map.setView([62,15],5)'); pg.wait_for_timeout(200)
@@ -307,9 +315,9 @@ with sync_playwright() as p:
       P('rn4', '3. Bäcken', 'a-rn', 58.71, 14.58); P('rn5', 'Tornet', 'a-rn', 58.68, 14.60, 't-torn');
       P('rn6', 'Pass 1', 'a-rn2', 58.75, 14.60); P('rn7', 'Pass 2', 'a-rn2', 58.74, 14.60);
       s.settings.svampMode = false; __fk.renderAll(); })()""")
-    nav(pg, 'list'); pg.wait_for_timeout(200)
-    check(pg.is_visible('#btnRenumber') and pg.inner_text('#btnRenumber') == 'Numrera om pass och torn', 'knappen Numrera om pass och torn finns under Nålar')
-    pg.click('#btnRenumber'); pg.wait_for_timeout(200)
+    pg.evaluate("__fk.openAreaForm('a-rn')"); pg.wait_for_timeout(200)
+    check(pg.is_visible('#afRenumber') and pg.inner_text('#afRenumber') == 'Numrera om pass och torn', 'knappen Numrera om pass och torn finns i områdets vy')
+    pg.click('#afRenumber'); pg.wait_for_timeout(200)
     pg.select_option('#rnArea', 'a-rn'); pg.select_option('#rnDir', 'sn'); pg.wait_for_timeout(100)
     prev = pg.locator('#rnPreview .rn-new').all_inner_texts()
     check(prev == ['1 – Tornet', '2', '3 – stora stenen', '4 – Bäcken', '5 – Granpasset'], f'förhandsvisning söder till norr, tornet i samma nummerserie som passen {prev}')
@@ -327,11 +335,11 @@ with sync_playwright() as p:
     names = pg.evaluate("Object.fromEntries(__fk.state().pins.filter(p => p.id.startsWith('rn')).map(p => [p.id, p.name]))")
     check(names == {'rn1': '5 – Granpasset', 'rn2': '2', 'rn3': '3 – stora stenen', 'rn4': '4 – Bäcken', 'rn5': '1 – Tornet', 'rn6': 'Pass 1', 'rn7': 'Pass 2'},
           f'pass och torn numrerade söder till norr, andra marken orörd {names}')
-    pg.click('#btnRenumberUndo'); pg.wait_for_timeout(300)
+    pg.click('#paneArea [data-act="renumber-undo"]'); pg.wait_for_timeout(300)
     names = pg.evaluate("Object.fromEntries(__fk.state().pins.filter(p => p.id.startsWith('rn')).map(p => [p.id, p.name]))")
-    check(names['rn1'] == 'Granpasset' and names['rn3'] == 'Pass 7 – stora stenen' and names['rn5'] == 'Tornet' and not pg.is_visible('#btnRenumberUndo'), f'numreringen kan ångras {names}')
+    check(names['rn1'] == 'Granpasset' and names['rn3'] == 'Pass 7 – stora stenen' and names['rn5'] == 'Tornet' and not pg.is_visible('#paneArea [data-act="renumber-undo"]'), f'numreringen kan ångras {names}')
     # Startnumret sparas per jaktmark: andra marken börjar på 16, testmarken behåller 1
-    pg.click('#btnRenumber'); pg.wait_for_timeout(200)
+    pg.click('#afRenumber'); pg.wait_for_timeout(200)
     pg.select_option('#rnArea', 'a-rn2'); pg.wait_for_timeout(100)
     check(pg.input_value('#rnStart') == '1', 'en jaktmark utan sparat startnummer börjar på 1')
     pg.click('#rnNext'); pg.wait_for_timeout(100)
@@ -348,7 +356,8 @@ with sync_playwright() as p:
     starts = pg.evaluate("__fk.state().settings.renumber.starts")
     check(names['rn6'] == '17' and names['rn7'] == '16' and names['rn1'] == 'Granpasset' and starts.get('a-rn2') == 16 and starts.get('a-rn') == 1,
           f'andra marken blir 16–17 och testmarken rörs inte, startnumret sparas per jaktmark {names} {starts}')
-    pg.click('#btnRenumber'); pg.wait_for_timeout(200)
+    pg.evaluate("__fk.openAreaForm('a-rn2')"); pg.wait_for_timeout(200)
+    pg.click('#afRenumber'); pg.wait_for_timeout(200)
     check(pg.input_value('#rnStart') == '16', 'startnumret föreslås nästa gång jaktmarken numreras om')
     pg.select_option('#rnArea', '*'); pg.wait_for_timeout(100)
     check(pg.is_visible('#rnContRow') and not pg.is_visible('#rnNext'), 'alla jaktmarker kan numreras löpande')
@@ -368,7 +377,7 @@ with sync_playwright() as p:
     check(nums == [3, 12, 4, None, 12, 4, None], f'numret i början av namnet på pass och torn {nums}')
     rn = pg.evaluate("[__fk.passName(3, 'Kalhygget'), __fk.passName(3, ''), __fk.passRest('3 – Kalhygget'), __fk.passRest(__fk.passName(7, __fk.passRest('Pass 2 – Kalhygget')))]")
     check(rn == ['3 – Kalhygget', '3', 'Kalhygget', 'Kalhygget'], f'bara numret byts, det korta namnet behålls {rn}')
-    txt = pg.inner_text('#paneList')
+    txt = pg.inner_text('#paneFilter')
     check('Håll fingret' not in txt and 'högerklicka' not in txt, 'inget tips om långt tryck, som inte längre lägger ut nålar')
     plan = pg.evaluate("__fk.renumberPlan('a-rn', 'wo').map(x => x.pin.id)")
     check(plan == ['rn4', 'rn5', 'rn1', 'rn2', 'rn3'], f'väster till öster, tornet med {plan}')
@@ -452,9 +461,10 @@ with sync_playwright() as p:
       s.pins.push({id:bad, name:'Elak nål', typeId:'t-pass', areaId:bad, lat:58.72, lng:14.6, note:'', created:1, updated:1});
       s.types.push({id:bad, name:'Elak typ', color:'#123456', icon:'dot', text:'', visible:true});
       __fk.renderAll(); })()""")
-    nav(pg, 'list'); pg.wait_for_timeout(150); nav(pg, 'filter'); pg.wait_for_timeout(150)
+    nav(pg, 'filter'); pg.fill('#listSearch', 'Elak'); pg.wait_for_timeout(150)
     pg.evaluate("document.querySelectorAll('*').forEach(e => e.dispatchEvent(new MouseEvent('mouseover', {bubbles:true})))")
     check(pg.evaluate("document.querySelectorAll('[onmouseover]').length") == 0 and not pg.evaluate("window.__pwn"), 'id:n med citattecken escapas och blir inte kod i sidan')
+    pg.fill('#listSearch', '')
     pg.evaluate("(() => { const s = __fk.state(), bad = s.pins.find(p => p.name === 'Elak nål').id; s.pins = s.pins.filter(p => p.id !== bad); s.areas = s.areas.filter(a => a.id !== bad); s.types = s.types.filter(t => t.id !== bad); __fk.renderAll(); })()")
     # Typfilter per område: en typ kan döljas i ett område men synas i ett annat
     pg.evaluate("""(() => { const s = __fk.state(), a = s.areas.find(x => x.name === 'Exempel: Svampskogen');
@@ -589,7 +599,7 @@ with sync_playwright() as p:
         sh = pg.evaluate('getComputedStyle(document.documentElement).getPropertyValue("--sheet-h")')
         check(pg.locator('.pin-icon').count() == 8, f'mobil {scheme}: 8 nålar, låda {sh}')
         pg.screenshot(path=f'{SHOTS}/m_{scheme}_peek.png')
-        nav(pg, 'list'); pg.wait_for_timeout(400)
+        nav(pg, 'filter'); pg.wait_for_timeout(400)
         pg.screenshot(path=f'{SHOTS}/m_{scheme}_list.png')
         sw = pg.evaluate('document.documentElement.scrollWidth')
         check(sw <= 390, f'mobil {scheme}: ingen horisontell scroll ({sw})')
@@ -623,8 +633,8 @@ with sync_playwright() as p:
                 check(dims[0] <= dims[2] and dims[1] <= dims[3], f'mobil, låda {st}: sidan ryms på skärmen {dims}')
             # dra nedåt var som helst i panelen och i rutorna, inte bara i handtaget
             cdp = ctx.new_cdp_session(pg)
-            pg.evaluate("__fk.setTab('list')"); pg.evaluate("__fk.setSheet('half', true)"); pg.wait_for_timeout(350)
-            pb = pg.locator('#pBody').bounding_box(); y1 = pg.locator('#paneList .listbar').bounding_box(); y1 = y1['y'] + y1['height'] + 20
+            pg.evaluate("__fk.setTab('filter')"); pg.evaluate("__fk.setSheet('half', true)"); pg.wait_for_timeout(350)
+            pb = pg.locator('#pBody').bounding_box(); y1 = pg.locator('#findBox .listbar').bounding_box(); y1 = y1['y'] + y1['height'] + 20
             swipe(cdp, 200, y1, 220); pg.wait_for_timeout(400)
             mb = pg.locator('#btnMenu').bounding_box()
             check(pg.evaluate('__fk.sheet()') in ('peek', 'min') and pg.evaluate('pBody.scrollTop') == 0, f'drag nedåt i listan fäller ned panelen ({pg.evaluate("__fk.sheet()")})')
@@ -641,7 +651,7 @@ with sync_playwright() as p:
             check(pg.evaluate('__fk.sheet()') == 'half', 'ett drag mest åt sidan fäller inte ned panelen')
             pg.evaluate("__fk.setSheet('full', true)"); pg.wait_for_timeout(350)
             # snabb svepning: händelserna skapas i sidan, så att hastigheten inte beror på hur snabb testmaskinen är
-            pg.evaluate("""(() => { const el = document.querySelector('#paneList'), r = document.querySelector('#paneList .listbar').getBoundingClientRect(), y = r.bottom + 20;
+            pg.evaluate("""(() => { const el = document.querySelector('#paneFilter'), r = document.querySelector('#findBox .listbar').getBoundingClientRect(), y = r.bottom + 20;
               const ev = (type, yy) => { const t = yy == null ? [] : [new Touch({identifier:1, target:el, clientX:200, clientY:yy})]; el.dispatchEvent(new TouchEvent(type, {touches:t, targetTouches:t, changedTouches:t.length ? t : [new Touch({identifier:1, target:el, clientX:200, clientY:y + 60})], bubbles:true, cancelable:true})); };
               const wait = ms => { const t0 = performance.now(); while(performance.now() - t0 < ms); };
               ev('touchstart', y); [10, 20, 40, 60].forEach(d => { wait(3); ev('touchmove', y + d); }); wait(3); ev('touchend', null); })()"""); pg.wait_for_timeout(400)
