@@ -1208,23 +1208,27 @@ async function inviteRevokeAll(){
     check(await C.isDisabled('#huntInfo [data-hi="prev"]') && !(await C.isDisabled('#huntInfo [data-hi="next"]')) && await C.locator('#huntInfo [data-hi="plan"]').count() === 0, 'i första såten går det bara att bläddra framåt, och gästen kan inte planera');
     await C.click('#huntInfo [data-hi="next"]'); await W(C, 200);
     it = await C.innerText('#huntInfo');
-    check(it.includes('2. Såt 2') && it.includes('Såt 2 av 2') && (await C.innerText('#huntInfo .hi-tab.on')).includes('Såt 2') && (await C.innerText(`#huntInfo .hi-row[data-p="${pA}"]`)).includes('Alice Test') && await C.isDisabled('#huntInfo [data-hi="next"]')
+    check((await C.innerText('#huntInfo .hi-title b')).trim().endsWith('Såt 2') && it.includes('Såt 2 av 2') && (await C.innerText('#huntInfo .hi-tab.on')).includes('Såt 2') && (await C.innerText(`#huntInfo .hi-row[data-p="${pA}"]`)).includes('Alice Test') && await C.isDisabled('#huntInfo [data-hi="next"]')
       && (carl2 ? it.includes(`Du står på ${pn(carl2[0])} i Såt 2`) : it.includes('Du har inget pass i Såt 2')), 'pilen bläddrar till nästa såt, med den såtens pass');
     await C.click(`#huntInfo .hi-tab[data-d="${dM}"]`); await W(C, 200);
     check((await C.innerText('#huntInfo .hi-tab.on')).includes('Mossen') && (await C.innerText('#huntInfo')).includes(`Du står på ${pn(pA)}`), 'fliken väljer såten direkt');
+    { const bg = await C.evaluate(() => [...document.querySelectorAll('#huntInfo .hi-tab')].map(t => getComputedStyle(t.querySelector('.dn')).backgroundColor + '|' + getComputedStyle(t).borderTopColor));
+      check(bg.length === 2 && bg[0] !== bg[1], `såtarna har olika färger i flikarna (${bg.join(' ; ')})`); }
     await C.screenshot({path:shot('c_jaktinfo.png')});
     // På kartan: samma såt, ens eget pass markerat, pilar för att byta såt, och inget går att ändra
     await C.click('#huntInfo [data-hi="map"]'); await W(C, 500);
     const bar = await C.innerText('#planMapBar'), icon = k => `.pm-icon[title^="${pn(k)}:"]`;
-    check(!(await C.isVisible('#huntInfo')) && await C.isVisible('#planMapBar') && bar.includes('1. Mossen') && bar.includes('2 av 2 pass') && await C.locator('#pmScope').count() === 0 && await C.locator('.pm-icon').count() === 2
+    check(!(await C.isVisible('#huntInfo')) && await C.isVisible('#planMapBar') && bar.includes('Mossen') && bar.includes('Såt 1 av 2') && bar.includes('2 av 2 pass') && await C.locator('#pmScope').count() === 0 && await C.locator('.pm-icon').count() === 2
       && await C.locator(`${icon(pA)}.me`).count() === 1 && (await C.innerText(icon(pB))).includes('Alice Test') && await C.evaluate(() => document.getElementById('map').classList.contains('drive-focus')),
       `Visa såten på kartan: såten är tydlig, passen har namnen och gästens eget pass är markerat (${bar.split('\n').slice(0, 3).join(' | ')})`);
+    { const m = await C.evaluate(() => ({stroke:[...document.querySelectorAll('path.plan-drive')].map(e => e.getAttribute('stroke')), lbl:[...document.querySelectorAll('.plan-lbl.drive span')].map(e => e.innerText.split('.')[0] + ':' + getComputedStyle(e).borderTopColor)}));
+      check(m.stroke.includes('#15803d') && m.stroke.includes('#1d4ed8') && m.lbl.length === 2 && m.lbl[0].split(':')[1] !== m.lbl[1].split(':')[1], `på kartan har såt 1 och såt 2 olika färger, även etiketterna (${JSON.stringify(m)})`); }
     await C.screenshot({path:shot('c_jaktinfo_karta.png')});
     await C.click(icon(pB)); await W(C, 200);
     check((await C.innerText('.modal')).includes('Alice Test står här i Mossen') && await C.locator('.modal [data-pm]').count() === 0 && await C.locator('.modal a[href*="google.com/maps/dir"]').count() === 1, 'ett tryck på ett pass visar vem som står där och Navigera, men inget att ändra');
     await C.click('#vpClose'); await W(C, 200);
     await C.click('#planMapBar [data-pmd="next"]'); await W(C, 400);
-    check((await C.innerText('#planMapBar')).includes('2. Såt 2') && (await C.innerText(icon(pA))).includes('Alice Test'), 'pilen på kartan byter till nästa såt');
+    check((await C.innerText('#planMapBar')).includes('Såt 2 av 2') && (await C.innerText(icon(pA))).includes('Alice Test'), 'pilen på kartan byter till nästa såt');
     await C.click('#pmDone'); await W(C, 400);
     check(!(await C.isVisible('#planMapBar')) && await C.isVisible('#huntInfo') && (await C.innerText('#huntInfo .hi-tab.on')).includes('Såt 2') && await C.locator('.pm-icon').count() === 0, 'Tillbaka visar jakten igen, i den såt man tittade på');
     await C.click('#hiClose'); await W(C, 200);

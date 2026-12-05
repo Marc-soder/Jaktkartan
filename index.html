@@ -861,20 +861,20 @@ body.loupe-on .compass,body.loupe-on .mode-chip,body.loupe-on .powerchip{visibil
 .pwarn.ok{background:var(--surface-2);color:var(--muted)}
 .gear-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .gear-row .pp-easy{grid-column:1 / -1}
-.drive-box{border:1px solid var(--line);border-radius:12px;padding:0 10px;margin:8px 0;background:var(--surface)}
+.drive-box{border:1px solid var(--line);border-left:5px solid var(--dc,var(--line));border-radius:12px;padding:0 10px;margin:8px 0;background:var(--surface)}
 .drive-box[open]{padding-bottom:8px}
-.drive-box.on{border-color:var(--ok);border-width:2px}.drive-box.next{border-color:var(--accent)}.drive-box.done{opacity:.75}
+.drive-box.on{border-color:var(--ok);border-width:2px}.drive-box.next{border-color:var(--accent)}.drive-box.on,.drive-box.next{border-left:5px solid var(--dc,var(--line))}.drive-box.done{opacity:.75}
 .drive-box summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 0;cursor:pointer;list-style:none}
 .drive-box summary::-webkit-details-marker{display:none}
 .drive-box summary .tag{margin-left:auto}
-.dn{display:inline-grid;place-items:center;flex:none;width:22px;height:22px;border-radius:50%;background:var(--accent);color:#fff;font:700 12px/1 var(--font-body)}
+.dn{display:inline-grid;place-items:center;flex:none;width:22px;height:22px;border-radius:50%;background:var(--dc,var(--accent));color:#fff;font:700 12px/1 var(--font-body)}
 .drive-name-row{display:flex;gap:6px;align-items:center;margin:4px 0}
 .drive-name-row .input{flex:1;min-width:0;min-height:40px}
 .drive-list{display:grid;gap:4px;margin:2px 0 6px}
 .drive-li{display:flex;gap:8px;align-items:center;font:500 14px/1.3 var(--font-body)}
 .drive-li .small{margin-left:auto}
-.drive-li.done{opacity:.6}.drive-li.done .dn{background:var(--muted)}
-.drive-li.on .dn{background:var(--ok)}.drive-li.on{font-weight:700}
+.drive-li.done{opacity:.6}
+.drive-li.on{font-weight:700}
 .drive-msg{margin:6px 0;padding:8px 10px;border-radius:10px;font:500 14px/1.4 var(--font-body);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .drive-msg.stop{background:#fef3c7;color:#78350f}.drive-msg.call{background:#dcfce7;color:#14532d}
 .meet-icon{background:none;border:0;overflow:visible}
@@ -900,7 +900,7 @@ body.loupe-on .compass,body.loupe-on .mode-chip,body.loupe-on .powerchip{visibil
 :root[data-theme="dark"] .rose-nbl .warn{color:#fbbf24}
 .plan-lbl{width:0;height:0}
 /* Såten i fokus: grön, tydlig etikett; nålar utanför såten blekare (kartan utanför är mörkare, se renderPlan) */
-.plan-lbl.drive.emph span{background:#15803d;color:#fff;border:0;font-size:14px;padding:4px 10px;border-radius:8px}
+.plan-lbl.drive.emph span{background:var(--dc,#15803d);color:#fff;border:0;font-size:14px;padding:4px 10px;border-radius:8px}
 .drive-focus .pin-icon:not(.pin-in){opacity:.4;filter:grayscale(.6)}
 /* Passöversikt: en rad per deltagare, en kolumn per såt */
 .pmx-box>summary{cursor:pointer;font:700 12px/1.6 var(--font-body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted,#6b7280);margin-top:8px}
@@ -911,7 +911,7 @@ body.loupe-on .compass,body.loupe-on .mode-chip,body.loupe-on .powerchip{visibil
 .pmx tbody th,.pmx tfoot th{position:sticky;left:0;background:var(--surface);font-weight:600;z-index:1}
 .pmx tfoot th,.pmx tfoot td{border-bottom:0;font-size:12px;opacity:.8}
 .pmx .cur{background:var(--accent-soft)}.pmx td.none{opacity:.45}
-.pmx .dn{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:#15803d;color:#fff;font-size:11px;margin-right:2px}
+.pmx .dn{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--dc,#15803d);color:#fff;font-size:11px;margin-right:2px}
 /* Placera skyttar på kartan: en ring runt nålens huvud (nålens namn syns under den) och vem som står där ovanför */
 .pm-icon{cursor:pointer}
 .pm-ring{position:absolute;inset:0;border-radius:50%;border:3px solid #15803d;background:rgba(21,128,61,.16);box-shadow:0 0 0 2px rgba(255,255,255,.85)}
@@ -926,7 +926,8 @@ body.loupe-on .compass,body.loupe-on .mode-chip,body.loupe-on .powerchip{visibil
 .plan-lbl span{position:absolute;left:0;top:0;transform:translate(-50%,-50%);white-space:nowrap;font:600 11px/1.2 var(--font-body);padding:2px 6px;border-radius:6px;pointer-events:none;box-shadow:0 1px 3px rgba(0,0,0,.3)}
 .plan-lbl.who span{top:calc(-11px - var(--pin-top, 39px));background:#16231c;color:#fff}
 .plan-lbl.who.me span,.plan-lbl.route.me span{background:var(--accent);color:var(--accent-fg)}
-.plan-lbl.drive span{background:rgba(255,255,255,.9);color:#166534;border:1px solid #166534;font-size:12px}
+.plan-lbl.drive span{background:rgba(255,255,255,.92);color:var(--dc,#166534);border:1.5px solid var(--dc,#166534);font-size:12px;font-weight:700}
+.plan-lbl.drive.done span{opacity:.7}
 .plan-lbl.route span{top:-14px;background:#fff;color:#16231c}
 .plan-lbl.route.hund span{border:1px solid #db2777}.plan-lbl.route.drev span{border:1px solid #6d28d9}
 /* Kompass uppe till vänster: rosen vrids, markeringen överst visar åt vilket håll telefonen pekar */
@@ -1226,14 +1227,15 @@ textarea.input{min-height:84px;resize:vertical}
 .hi-head{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin:-4px 0 6px}
 .hi-tabs{display:flex;gap:6px;overflow-x:auto;padding:2px 0 6px;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
 .hi-tab{flex:none;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:5px 12px 5px 5px;font:600 13px/1.2 var(--font-body);cursor:pointer;text-transform:none;letter-spacing:0}
-.hi-tab.on{border-color:var(--accent);background:var(--accent);color:var(--accent-fg)}
-.hi-tab.on .dn{background:var(--accent-fg);color:var(--accent)}
-.hi-tab.done{opacity:.6}.hi-tab.done .dn{background:var(--muted)}
-.hi-tab.live .dn{background:var(--ok)}
+.hi-tab{border-color:var(--dc,var(--line))}
+.hi-tab.on{border-color:var(--dc,var(--accent));background:var(--dc,var(--accent));color:#fff}
+.hi-tab.on .dn{background:#fff;color:var(--dc,var(--accent))}
+.hi-tab.done{opacity:.6}
 .hi-nav{display:flex;align-items:center;gap:8px;margin:4px 0 6px}
 .hi-nav .iconbtn{flex:none;font-size:22px}
 .hi-nav .iconbtn:disabled{opacity:.35}
 .hi-title{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;text-align:center;gap:1px}
+.hi-title b{display:inline-flex;align-items:center;gap:6px}
 .hi-list{display:flex;flex-direction:column;gap:4px;margin:6px 0}
 .hi-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:2px 10px;align-items:center;width:100%;text-align:left;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:10px;padding:8px 10px;cursor:pointer;font:500 14px/1.3 var(--font-body);text-transform:none;letter-spacing:0}
 .hi-row .hi-p{font-weight:700;overflow-wrap:anywhere}
@@ -6351,6 +6353,11 @@ var planLayer = null;
 const PLAN_R = 150;   // meter, längden på de röda sektorerna för förbjudna skjutriktningar
 const ROUTE_KIND = {hund:{name:'Hundförare', color:'#db2777'}, drev:{name:'Drevkarl', color:'#6d28d9'}};
 const DRIVE_STYLE = {color:'#166534', weight:2.5, dashArray:'8 6', fillColor:'#22c55e', fillOpacity:.08};
+/* Varje såt har en egen färg efter sin plats i ordningen (1 grön, 2 blå, 3 senap, ...), på kartan, i etiketterna och i siffrorna.
+   Färgerna är mörka nog för vit text, och skiljer sig från hundförarens (rosa) och drevkarlens (violett) vägar. */
+const DRIVE_COLORS = ['#15803d', '#1d4ed8', '#a16207', '#92400e', '#0e7490', '#581c87'];
+const driveColor = i => DRIVE_COLORS[((i % DRIVE_COLORS.length) + DRIVE_COLORS.length) % DRIVE_COLORS.length];
+const dcAttr = i => ` style="--dc:${driveColor(i)}"`;
 const planUi = {gid:null, hid:null, open:{}};
 const planMap = {on:false, gid:null, hid:null, did:null, view:false, layer:null};   // Placera skyttar på kartan (se planMapStart). view: bara titta (alla i jakten)
 const planOf = (g, hid) => ((g && g.huntPlan) || {})[hid] || {};
@@ -6487,7 +6494,7 @@ function sectorPts(c, from, to, r){
   for(let k = 0; k <= n; k++){ const a = (from + (to - from) * k / n) * Math.PI / 180; pts.push([c.lat + dLat * Math.cos(a), c.lng + dLng * Math.sin(a)]); }
   return pts;
 }
-const planLabel = (ll, cls, text) => L.marker(ll, {icon:L.divIcon({className:'plan-lbl ' + cls, html:`<span>${esc(text)}</span>`, iconSize:[0, 0]}), interactive:false, keyboard:false, zIndexOffset:-500});
+const planLabel = (ll, cls, text, color) => L.marker(ll, {icon:L.divIcon({className:'plan-lbl ' + cls, html:`<span${color ? ` style="--dc:${color}"` : ''}>${esc(text)}</span>`, iconSize:[0, 0]}), interactive:false, keyboard:false, zIndexOffset:-500});
 function routeStyle(kind, pts){
   const k = ROUTE_KIND[kind] || ROUTE_KIND.hund, o = {interactive:false};
   return [L.polyline(pts, Object.assign({color:'#ffffff', weight:6, opacity:.8}, o)), L.polyline(pts, Object.assign({color:k.color, weight:3, dashArray:'2 7', lineCap:'round', className:'plan-route ' + kind}, o))];
@@ -6600,16 +6607,17 @@ function renderPlan(){
     const ft = foc.find(x => x.g === g && x.hid === hid), top = ft ? {pane:'planTop'} : {};
     driveList(plan).forEach(([did, d], i) => {
       const ring = parseBorder(d.ring); if(ring.length < 3) return;
-      const emph = !!ft && ft.dids.has(did);
+      const emph = !!ft && ft.dids.has(did), c = driveColor(i);
       if(emph){
         driveFocus.rings.push(ring);
-        L.polygon(ring, {pane:'planTop', interactive:false, className:'plan-drive emph', color:'#15803d', weight:4, opacity:1, fillColor:'#22c55e', fillOpacity:.16}).addTo(planLayer);
-        planLabel(L.latLngBounds(ring).getCenter(), 'drive emph', `${i + 1}. ${driveName(d)}${f && f.did === did && f.on ? ' · pågår' : ''}`).addTo(planLayer);
+        L.polygon(ring, {pane:'planTop', interactive:false, className:'plan-drive emph', color:c, weight:4, opacity:1, fillColor:c, fillOpacity:.16}).addTo(planLayer);
+        planLabel(L.latLngBounds(ring).getCenter(), 'drive emph', `${i + 1}. ${driveName(d)}${f && f.did === did && f.on ? ' · pågår' : ''}`, c).addTo(planLayer);
         return;
       }
-      const focus = f && f.did === did, style = focus ? Object.assign({}, DRIVE_STYLE, {weight:3.5, fillOpacity:.14}) : d.done ? {color:'#64748b', weight:1.5, dashArray:'4 6', fillColor:'#94a3b8', fillOpacity:.04} : Object.assign({}, DRIVE_STYLE, {weight:2, fillOpacity:.05});
+      // En bruten såt behåller sin färg men blir tunn och blek
+      const focus = f && f.did === did, style = focus ? Object.assign({}, DRIVE_STYLE, {color:c, fillColor:c, weight:3.5, fillOpacity:.14}) : d.done ? {color:c, opacity:.55, weight:1.5, dashArray:'4 6', fillColor:c, fillOpacity:.03} : Object.assign({}, DRIVE_STYLE, {color:c, fillColor:c, weight:2.5, fillOpacity:.07});
       L.polygon(ring, Object.assign({interactive:false, className:'plan-drive' + (focus ? ' focus' : d.done ? ' done' : '')}, style)).addTo(planLayer);
-      planLabel(L.latLngBounds(ring).getCenter(), 'drive' + (focus ? ' focus' : d.done ? ' done' : ''), `${i + 1}. ${driveName(d)}${focus && f.on ? ' · pågår' : d.done ? ' · bruten' : ''}`).addTo(planLayer);
+      planLabel(L.latLngBounds(ring).getCenter(), 'drive' + (focus ? ' focus' : d.done ? ' done' : ''), `${i + 1}. ${driveName(d)}${focus && f.on ? ' · pågår' : d.done ? ' · bruten' : ''}`, c).addTo(planLayer);
     });
     for(const [, r] of focusRoutes(plan)){
       const pts = parseBorder(r.pts), k = ROUTE_KIND[r.kind]; if(pts.length < 2) continue;
@@ -6721,7 +6729,7 @@ function passMatrixHtml(g, hid, plan){
   for(const u of planPeople(g, hid)) if(u.going) row(u.uid, u.name);
   const list = [...rows.values()].sort((a, b) => a.name.localeCompare(b.name, 'sv'));
   const num = did => all.findIndex(([k]) => k === did) + 1;
-  const head = ds.map(([did, d]) => `<th class="${f && f.did === did ? 'cur' : ''}" scope="col"><span class="dn">${num(did)}</span> ${esc(driveName(d))}${f && f.did === did ? `<br><span class="small muted">${f.on ? 'pågår' : 'nästa'}</span>` : ''}</th>`).join('');
+  const head = ds.map(([did, d]) => `<th class="${f && f.did === did ? 'cur' : ''}" scope="col"><span class="dn"${dcAttr(num(did) - 1)}>${num(did)}</span> ${esc(driveName(d))}${f && f.did === did ? `<br><span class="small muted">${f.on ? 'pågår' : 'nästa'}</span>` : ''}</th>`).join('');
   const body = list.map(r => `<tr><th scope="row">${esc(r.name)}</th>${ds.map(([did]) => { const c = r.cells[did]; return c ? `<td class="${f && f.did === did ? 'cur' : ''}">${esc(c.join(', '))}</td>` : `<td class="none${f && f.did === did ? ' cur' : ''}">–</td>`; }).join('')}</tr>`).join('');
   const free = ds.map(([did, d]) => { const n = passes.filter(p => !((d.pass || {})[p.id] && ((d.pass || {})[p.id].who || (d.pass || {})[p.id].uid))).length; return `<td class="${f && f.did === did ? 'cur' : ''}">${n}</td>`; }).join('');
   return `<div class="pmx" role="region" aria-label="Passöversikt" tabindex="0"><table><thead><tr><th scope="col">Deltagare</th>${head}</tr></thead><tbody>${body || `<tr><td colspan="${ds.length + 1}" class="none">Ingen har ett pass ännu.</td></tr>`}</tbody><tfoot><tr><th scope="row">Lediga pass</th>${free}</tr></tfoot></table></div>`;
@@ -6789,7 +6797,7 @@ function planOnData(g, prev){
 function driveCardHtml(g, hid, plan, ds, f, live, lead){
   let h = `<div class="drive-list">${ds.map(([did, d], i) => {
     const on = f && f.did === did && f.on, next = f && f.did === did && !f.on;
-    return `<div class="drive-li${on ? ' on' : next ? ' next' : d.done ? ' done' : ''}"><span class="dn">${i + 1}</span><span>${esc(driveName(d))}</span><span class="small muted">${on ? 'pågår sedan ' + esc(fmtClock(plan.cur.t)) : d.done ? 'bruten ' + esc(fmtClock(d.done)) : next ? 'nästa' : ''}</span></div>`;
+    return `<div class="drive-li${on ? ' on' : next ? ' next' : d.done ? ' done' : ''}"><span class="dn"${dcAttr(i)}>${i + 1}</span><span>${esc(driveName(d))}</span><span class="small muted">${on ? 'pågår sedan ' + esc(fmtClock(plan.cur.t)) : d.done ? 'bruten ' + esc(fmtClock(d.done)) : next ? 'nästa' : ''}</span></div>`;
   }).join('')}</div>`;
   const c = plan.cur, call = activeCall(plan);
   if(live && call) h += `<div class="drive-msg call">Återsamling vid <b>${esc(call.name)}</b> <span class="muted">${esc(fmtClock(call.t))}</span> <a class="btn sm" href="${esc(navUrl(call.lat, call.lng))}" target="_blank" rel="noopener">${ICON_NAV}Navigera</a></div>`;
@@ -6897,7 +6905,7 @@ function planBodyRender(force){
     const set = passes.filter(p => pass[p.id] && (pass[p.id].who || pass[p.id].uid)).length;
     const open = did in planUi.open ? planUi.open[did] : (st === 'on' || st === 'next');
     const routes = Object.entries(plan.routes || {}).filter(([, r]) => r && ROUTE_KIND[r.kind] && r.drive === did);
-    h += `<details class="drive-box${st ? ' ' + st : ''}" data-d="${esc(did)}"${open ? ' open' : ''}><summary><span class="dn">${i + 1}</span><b>${esc(driveName(d))}</b> <span class="small muted">${set} av ${passes.length} pass${routes.length ? ' · ' + routes.length + (routes.length === 1 ? ' väg' : ' vägar') : ''}</span>${st ? `<span class="tag${st === 'on' ? ' on' : ''}">${st === 'on' ? 'Pågår' : st === 'next' ? 'Nästa' : 'Bruten'}</span>` : ''}</summary>
+    h += `<details class="drive-box${st ? ' ' + st : ''}" data-d="${esc(did)}"${dcAttr(i)}${open ? ' open' : ''}><summary><span class="dn">${i + 1}</span><b>${esc(driveName(d))}</b> <span class="small muted">${set} av ${passes.length} pass${routes.length ? ' · ' + routes.length + (routes.length === 1 ? ' väg' : ' vägar') : ''}</span>${st ? `<span class="tag${st === 'on' ? ' on' : ''}">${st === 'on' ? 'Pågår' : st === 'next' ? 'Nästa' : 'Bruten'}</span>` : ''}</summary>
       <div class="drive-name-row"><input class="input" data-pl="dname" data-d="${esc(did)}" maxlength="60" value="${esc(d.name || '')}" aria-label="Namn på såten">
         <button class="iconbtn" type="button" data-pl="up" data-d="${esc(did)}" aria-label="Flytta upp"${i === 0 ? ' disabled' : ''}>↑</button><button class="iconbtn" type="button" data-pl="down" data-d="${esc(did)}" aria-label="Flytta ned"${i === ds.length - 1 ? ' disabled' : ''}>↓</button></div>
       <div class="btnrow">${live ? (st === 'on' ? `<button class="btn sm danger" type="button" data-pl="drive-stop">Bryt såten</button>` : `<button class="btn sm primary" type="button" data-pl="drive-start" data-d="${esc(did)}">Starta såten</button>`) : ''}
@@ -7115,7 +7123,7 @@ function driveNavHtml(plan, ds, did, attr){
   if(!ds.length) return '';
   const i = ds.findIndex(([k]) => k === did), d = ds[i][1], st = driveStatus(plan, planFocus(plan), did, d);
   return `<div class="hi-nav"><button class="iconbtn" type="button" ${attr}="prev" aria-label="Föregående såt"${i <= 0 ? ' disabled' : ''}>‹</button>
-    <div class="hi-title"><b>${i + 1}. ${esc(driveName(d))}</b><span class="small muted">Såt ${i + 1} av ${ds.length}${st ? ' · ' + esc(st) : ''}</span></div>
+    <div class="hi-title"><b><span class="dn"${dcAttr(i)}>${i + 1}</span> ${esc(driveName(d))}</b><span class="small muted">Såt ${i + 1} av ${ds.length}${st ? ' · ' + esc(st) : ''}</span></div>
     <button class="iconbtn" type="button" ${attr}="next" aria-label="Nästa såt"${i >= ds.length - 1 ? ' disabled' : ''}>›</button></div>`;
 }
 /* Kartans utsnitt för en såt: såtens yta och passen där någon står. Utan såt: alla pass. */
@@ -7154,7 +7162,7 @@ function huntInfoRender(){
   h += `<h3 class="sec">Pass${ds.length ? ' och såtar' : ''}</h3>`;
   if(!passes.length){ h += `<p class="note" style="margin-top:0">Det finns inga pass eller jakttorn i jaktens områden.</p><div class="btnrow"><button class="btn sm ghost" type="button" data-hi="team">Visa i jaktlaget</button></div>`; box.innerHTML = h; return; }
   if(ds.length){
-    h += `<div class="hi-tabs" role="tablist" aria-label="Såtar">${ds.map(([k, x], j) => `<button type="button" role="tab" class="hi-tab${k === did ? ' on' : ''}${x.done ? ' done' : ''}${f && f.did === k && f.on ? ' live' : ''}" aria-selected="${k === did}" data-hi="d" data-d="${esc(k)}"><span class="dn">${j + 1}</span>${esc(driveName(x))}</button>`).join('')}</div>`;
+    h += `<div class="hi-tabs" role="tablist" aria-label="Såtar">${ds.map(([k, x], j) => `<button type="button" role="tab" class="hi-tab${k === did ? ' on' : ''}${x.done ? ' done' : ''}${f && f.did === k && f.on ? ' live' : ''}" aria-selected="${k === did}" data-hi="d" data-d="${esc(k)}"${dcAttr(j)}><span class="dn">${j + 1}</span>${esc(driveName(x))}</button>`).join('')}</div>`;
     h += driveNavHtml(plan, ds, did, 'data-hi');
     if(!perDrive(plan)) h += `<p class="note" style="margin-top:0">Passen gäller hela jakten, i alla såtar.</p>`;
   }
@@ -7343,8 +7351,9 @@ function driveCall(g, hid, mid){
 function planFit(g, hunt){ return planPasses(g, hunt).map(p => [p.lat, p.lng]); }
 function planDrawDrive(g, hid, did){
   const hunt = (g.hunts || {})[hid], plan = planOf(g, hid), d = did && (plan.drives || {})[did];
+  const di = driveList(plan).findIndex(([k]) => k === did), c = driveColor(di >= 0 ? di : driveList(plan).length);   // en ny såt får nästa färg
   startCustomDrawing({poly:true, cls:'border', pts:d ? parseBorder(d.ring) : [], fit:hunt ? planFit(g, hunt) : [], hint:'Tryck på kartan i varje hörn av såten.',
-    style:p => p.length >= 3 ? [L.polygon(p, Object.assign({interactive:false}, DRIVE_STYLE, {weight:3, fillOpacity:.15}))] : p.length === 2 ? [L.polyline(p, {color:DRIVE_STYLE.color, weight:3, interactive:false})] : [],
+    style:p => p.length >= 3 ? [L.polygon(p, Object.assign({interactive:false}, DRIVE_STYLE, {color:c, fillColor:c, weight:3, fillOpacity:.15}))] : p.length === 2 ? [L.polyline(p, {color:c, weight:3, interactive:false})] : [],
     done:pts => {
       // En befintlig såt behåller namn, ordning och pass: bara ytan ändras
       const ds = driveList(plan), n = ds.length, ord = Math.min(1000, Math.max(-1, ...ds.map(([, x]) => ordOf(x))) + 1);
