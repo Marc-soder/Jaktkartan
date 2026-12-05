@@ -227,7 +227,9 @@ with sync_playwright() as p:
         pg.evaluate(f'(() => {{ const a=__fk.state().areas.find(x => x.id === "{aid}"); delete a.lines; __fk.renderAll(); }})()')
         # eget spår
         pg.evaluate("__fk.trail.own.length = 0")
-        pg.evaluate("(() => { const t = __fk.trail.own; t.push({lat:58.71, lng:14.59, t:Date.now() - 50 * 60000}, {lat:58.711, lng:14.591, t:Date.now() - 49 * 60000}); __fk.showMe(58.712, 14.592, 10); __fk.showMe(58.713, 14.594, 10); })()"); pg.wait_for_timeout(400)
+        pg.evaluate("(() => { const t = __fk.trail.own; t.push({lat:58.71, lng:14.59, t:Date.now() - 50 * 60000}, {lat:58.711, lng:14.591, t:Date.now() - 49 * 60000}); __fk.showMe(58.7115, 14.5915, 10); })()"); pg.wait_for_timeout(200)
+        check(len(pg.evaluate('__fk.trail.own'))==2, f'{name}: när Spela in mitt spår är av sparas inget spår')
+        pg.evaluate("(() => { __fk.trail.nat = true; __fk.showMe(58.712, 14.592, 10); __fk.showMe(58.713, 14.594, 10); __fk.trail.nat = false; })()"); pg.wait_for_timeout(400)
         own=lambda: pg.evaluate("(() => { let n=0; __fk.map.eachLayer(l => { if(l instanceof L.Polyline && !(l instanceof L.Polygon) && l.options.color === '#1a73e8') n++; }); return n; })()")
         check(own()==1 and len(pg.evaluate('__fk.trail.own'))==4, f'{name}: eget spår visas, de senaste 30 minuterna ({own()} linje)')
         pg.click('#btnLayers'); pg.wait_for_timeout(200)

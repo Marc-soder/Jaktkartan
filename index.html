@@ -3194,11 +3194,16 @@ function natGpsStart(){
   };
   if(NAT.gps){
     NAT.gpsMs = natGpsWant();
-    NAT.watch = NAT.listen('JaktGps', 'start', {interval:NAT.gpsMs, title:'Jaktkartan delar din position', text:'Under jakten. Stoppa delningen i appen.'}, onLoc);
+    NAT.watch = NAT.listen('JaktGps', 'start', Object.assign({interval:NAT.gpsMs}, natGpsText()), onLoc);
     return;
   }
-  const opts = {backgroundTitle:'Jaktkartan delar din position', backgroundMessage:'Under jakten. Stoppa delningen i appen.', requestPermissions:true, stale:false, distanceFilter:0};
+  const tx = natGpsText(), opts = {backgroundTitle:tx.title, backgroundMessage:tx.text, requestPermissions:true, stale:false, distanceFilter:0};
   NAT.watch = NAT.listen('BackgroundGeolocation', 'addWatcher', opts, onLoc);
+}
+/* Aviseringen medan GPS-tjänsten är igång: delning under jakten, eller bara inspelning av det egna spåret */
+function natGpsText(){
+  return cloud.sharing ? {title:'Jaktkartan delar din position', text:'Under jakten. Stoppa delningen i appen.'}
+    : {title:'Jaktkartan spelar in ditt spår', text:'Spåret sparas bara i telefonen. Stoppa inspelningen i appen under Kartlager.'};
 }
 function natGpsStop(){
   NAT.gpsRetry = false;
@@ -3209,7 +3214,7 @@ function natGpsStop(){
 }
 /* Delningen startade medan appen låg i bakgrunden (till exempel när jakten började): Android tillåter inte att
    positionen startas då. Den startas när appen syns igen. */
-document.addEventListener('visibilitychange', () => { if(!document.hidden && NAT.gpsRetry && cloud.sharing) natGpsStart(); });
+document.addEventListener('visibilitychange', () => { if(!document.hidden && NAT.gpsRetry && (cloud.sharing || trail.nat)) natGpsStart(); });
 
 /* ---------- Sändning till Firebase REST med telefonens egen HTTP ----------
    ID-token gäller en timme. När sidan syns hämtas den från Firebase-biblioteket. När skärmen är släckt förnyas den
@@ -3891,10 +3896,15 @@ const TRAIL_KEY = 'faltkartan.trail', TRAIL_KEEP = 12 * 3600000, TRAIL_GAP = 5 *
 const PERSON_COLORS = ['#e11d48', '#7c3aed', '#0891b2', '#ca8a04', '#16a34a', '#db2777', '#4f46e5', '#ea580c'];
 const personColor = id => { let h = 0; for(const c of String(id || '')) h = (h * 31 + c.charCodeAt(0)) >>> 0; return PERSON_COLORS[h % PERSON_COLORS.length]; };
 const trailLayer = L.layerGroup().addTo(map);
-const trail = {own:[], watchId:null, wake:null, timer:null};
+const trail = {own:[], watchId:null, wake:null, timer:null, nat:false};
+/* Spelar in: på webben med webbläsarens GPS (bara medan sidan syns), i appen med telefonens egen GPS-tjänst (nat),
+   som fortsätter med släckt skärm. */
+const trailRec = () => trail.watchId != null || trail.nat;
 try { const v = JSON.parse(lsGet(TRAIL_KEY) || '[]'); if(Array.isArray(v)) trail.own = v.filter(p => p && typeof p.lat === 'number' && typeof p.lng === 'number' && Date.now() - p.t < TRAIL_KEEP); } catch(e){}
 const trailMinutes = () => { const v = state.settings.trailMin; return typeof v === 'number' && v >= 0 ? v : 30; };
+/* Det egna spåret sparas bara när Spela in mitt spår är på. (Delar man positionen under jakten ser laget ändå jaktens spår.) */
 function trailAdd(lat, lng, acc){
+  if(!trailRec()) return;
   if(acc > 100) return;
   const now = Date.now(), last = trail.own[trail.own.length - 1];
   if(last && now - last.t < 60000 && distM(last, {lat, lng}) < 5) return;
@@ -3940,10 +3950,20 @@ function renderTrailControls(){
   const r = $('#trailMin'); if(!r) return;
   const v = trailMinutes(); r.value = v;
   $('#trailMinTxt').textContent = v ? (v >= 60 ? `${Math.floor(v / 60)} h${v % 60 ? ' ' + (v % 60) + ' min' : ''}` : `${v} min`) : 'Av';
-  $('#popTrailRec').checked = trail.watchId != null;
-  $('#trailNote').textContent = trail.watchId != null ? 'Spelar in. Skärmen hålls tänd medan appen är öppen.' : 'Visar var du har gått. Sparas bara i din telefon.';
+  $('#popTrailRec').checked = trailRec();
+  $('#trailNote').textContent = trail.nat ? 'Spelar in, även med släckt skärm. Telefonen visar en avisering under tiden.'
+    : trail.watchId != null ? 'Spelar in. Skärmen hålls tänd medan sidan är öppen.' : 'Visar var du har gått. Sparas bara i din telefon.';
 }
+/* I appen används samma GPS-tjänst som när positionen delas under jakten (natGpsStart). Tjänsten stoppas först när
+   både inspelningen och delningen är avslutade. */
+const natGpsOk = () => NAT.on && (NAT.has('JaktGps') || NAT.has('BackgroundGeolocation'));
 function startTrailRec(){
+  if(natGpsOk()){
+    trail.nat = true;
+    if(NAT.watch == null) natGpsStart();
+    if(!trailMinutes()){ state.settings.trailMin = 30; save(); }
+    renderTrailControls(); renderTrails(); return;
+  }
   if(!('geolocation' in navigator)){ toast('Den här webbläsaren kan inte ge din position.'); renderTrailControls(); return; }
   trail.watchId = navigator.geolocation.watchPosition(pos => showMe(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy || 0),
     err => { if(err.code === 1){ stopTrailRec(); toast('Positionen är blockerad. Tillåt plats för sidan i webbläsarens inställningar.'); } },   // tillfälliga GPS-fel: fortsätt spela in
@@ -3953,6 +3973,7 @@ function startTrailRec(){
   renderTrailControls(); renderTrails();
 }
 function stopTrailRec(){
+  if(trail.nat){ trail.nat = false; if(!cloud.sharing) natGpsStop(); }
   if(trail.watchId != null){ navigator.geolocation.clearWatch(trail.watchId); trail.watchId = null; }
   if(trail.wake){ try { trail.wake.release(); } catch(e){} trail.wake = null; }
   renderTrailControls();
@@ -4008,6 +4029,7 @@ function gpsPos(pos){
   if(!pocket.on && (!document.hidden || !NAT.on)) showMe(la, lo, ac);
   else { myPos = {lat:la, lng:lo, acc:ac}; renderDirty = true; trailAdd(la, lo, ac); if(typeof checkPass === 'function') checkPass(); if(typeof sosTrack === 'function') sosTrack(); }
   natGpsMode();
+  if(!cloud.sharing) return;   // bara spårinspelning (appen), ingen delning
   const save = powerOn() || (typeof checkedIn === 'function' && checkedIn()), bg = NAT.on && document.hidden && !NAT.gps;
   const moved = cloud.sentAt && myPos ? distM(cloud.sentAt, myPos) : Infinity, every = save ? SEND_SAVE_MS : bg ? SEND_BG_MS : SEND_MS;
   if(Date.now() - cloud.lastSent < every && !((save || bg) && moved > SEND_MOVE_M && Date.now() - cloud.lastSent >= SEND_MS)) return;
@@ -4016,11 +4038,11 @@ function gpsPos(pos){
 /* Bara nekad platsåtkomst stänger av delningen. Tillfälliga fel (ingen GPS-signal, för långsamt svar) är vanliga i skogen:
    då fortsätter delningen, och positionen skickas igen när GPS:en svarar. */
 function gpsErr(err){
-  if(err && err.code === 1){ for(const k of acceptedLive()) cloud.autoOff[k] = true; stopSharing(); toast(NAT.on ? 'Positionen är blockerad. Tillåt plats för Jaktkartan: När appen används, och Exakt plats.' : 'Positionen är blockerad. Tillåt plats för sidan i webbläsarens inställningar.', 6000); renderJakt(); return; }
-  if(Date.now() - (cloud.gpsWarned || 0) > 120000){ cloud.gpsWarned = Date.now(); toast('Svag GPS-signal just nu. Positionen skickas igen så fort telefonen får en.', 5000); }
+  if(err && err.code === 1){ for(const k of acceptedLive()) cloud.autoOff[k] = true; if(trail.nat) stopTrailRec(); stopSharing(); toast(NAT.on ? 'Positionen är blockerad. Tillåt plats för Jaktkartan: När appen används, och Exakt plats.' : 'Positionen är blockerad. Tillåt plats för sidan i webbläsarens inställningar.', 6000); renderJakt(); return; }
+  if(cloud.sharing && Date.now() - (cloud.gpsWarned || 0) > 120000){ cloud.gpsWarned = Date.now(); toast('Svag GPS-signal just nu. Positionen skickas igen så fort telefonen får en.', 5000); }
 }
 function gpsStop(){
-  natGpsStop();
+  if(!trail.nat) natGpsStop();   // spårinspelningen i appen använder samma GPS-tjänst
   if(cloud.watchId != null){ navigator.geolocation.clearWatch(cloud.watchId); cloud.watchId = null; }
   if(cloud.gpsTimer){ clearInterval(cloud.gpsTimer); cloud.gpsTimer = null; }
 }
@@ -8134,7 +8156,7 @@ document.addEventListener('focusout', () => setTimeout(unscroll, 50));
 window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { setSheet(sheet, true); map.invalidateSize(); }, 120); });
 
 /* Testkrok */
-window.__fk = {loc, locFix, locStop, locate, photoShrink, photoSet, photoGet, photoMem, pinNoNow, pinNo:p => pinNo(p), noOf:(s, p) => noOf(s, p), openDirs, ppMini, fromSweref99, parseBorderFile, simplifyRing, pinLook, pinGeom, setPinLook, pinSvg, areaAt, setLastArea:v => { lastAreaId = v; }, driveFocus, passMatrixHtml, planMap, planMapStart, planMapStop, pocket, pocketOn, pocketOff, posLost, gpsPos, webHide, posMarkers:() => posMarkers, calIcs, icsFold, calGcalUrl, natQ, natUpdAsk, NAT, natTok, natId, natGpsStart, checkedIn, huntInvitesCheck, calInvites, joinByCode, renderPositions, follow, posFocus, pinVisible, renderAreaView, nav, setTab, openTeam, navBack, drawerOpen, docsPdf, docs, openDocs, docsLock, docsRemind, planStands, planFocus, driveList, lottery, passIssues, renderDriveBar, driveBarHide:() => driveBar.hide, swUpd, openCal, calHunts, startHunt, isoWeek, huntState, passNeighbors, pinById, roseSvg, neighborList, sosOthers, renderSos, power, powerUpdate, gpsMode:() => ({watch:cloud.watchId != null, timer:!!cloud.gpsTimer}), checkPass, sunTimes, msgPlain:() => msgPlain, msgPeopleFor:(gid, hid) => msgPeople(cloud.groups[gid], hid), compassState:() => ({heading:compass.heading, rot:compass.rot}), planHunts, maskRuns, maskDirs, openPlan, planLayer:() => planLayer, meRings:() => meRings.radii.slice(), meRingRadii, setMeRings, forgetMe, fmtDist, panLine:() => pan.line, renumberPlan, renumberNext, passRest, passNum, passName, openRenumber, undoRenumber, heat, heatPoints, zoomToArea, startCompass, compass, renderObs, wind, pan, measure:() => measure, distM, bearingDeg, crossLatLng, crossPoint, panToCross, setSheet, sheet:() => sheet, renderAll, drawingPts:() => drawing && drawing.pts, shots:() => shots, shotImgToLatLng, loupe, trail, showMe, personColor, areaHa, parseBorder, parseRing, startDrawing, openAreaForm, roads, cloud, VILT, viltLawful, viltRows, parseCfg, state:() => state, toSweref99TM, parseKML, parseGPX, parseCSV, parseGeoJSON, map, gbif, setSvampMode, loadGbifInView, fitAll, startPlacing, openPinForm};
+window.__fk = {stopSharing, loc, locFix, locStop, locate, photoShrink, photoSet, photoGet, photoMem, pinNoNow, pinNo:p => pinNo(p), noOf:(s, p) => noOf(s, p), openDirs, ppMini, fromSweref99, parseBorderFile, simplifyRing, pinLook, pinGeom, setPinLook, pinSvg, areaAt, setLastArea:v => { lastAreaId = v; }, driveFocus, passMatrixHtml, planMap, planMapStart, planMapStop, pocket, pocketOn, pocketOff, posLost, gpsPos, webHide, posMarkers:() => posMarkers, calIcs, icsFold, calGcalUrl, natQ, natUpdAsk, NAT, natTok, natId, natGpsStart, checkedIn, huntInvitesCheck, calInvites, joinByCode, renderPositions, follow, posFocus, pinVisible, renderAreaView, nav, setTab, openTeam, navBack, drawerOpen, docsPdf, docs, openDocs, docsLock, docsRemind, planStands, planFocus, driveList, lottery, passIssues, renderDriveBar, driveBarHide:() => driveBar.hide, swUpd, openCal, calHunts, startHunt, isoWeek, huntState, passNeighbors, pinById, roseSvg, neighborList, sosOthers, renderSos, power, powerUpdate, gpsMode:() => ({watch:cloud.watchId != null, timer:!!cloud.gpsTimer}), checkPass, sunTimes, msgPlain:() => msgPlain, msgPeopleFor:(gid, hid) => msgPeople(cloud.groups[gid], hid), compassState:() => ({heading:compass.heading, rot:compass.rot}), planHunts, maskRuns, maskDirs, openPlan, planLayer:() => planLayer, meRings:() => meRings.radii.slice(), meRingRadii, setMeRings, forgetMe, fmtDist, panLine:() => pan.line, renumberPlan, renumberNext, passRest, passNum, passName, openRenumber, undoRenumber, heat, heatPoints, zoomToArea, startCompass, compass, renderObs, wind, pan, measure:() => measure, distM, bearingDeg, crossLatLng, crossPoint, panToCross, setSheet, sheet:() => sheet, renderAll, drawingPts:() => drawing && drawing.pts, shots:() => shots, shotImgToLatLng, loupe, trail, showMe, personColor, areaHa, parseBorder, parseRing, startDrawing, openAreaForm, roads, cloud, VILT, viltLawful, viltRows, parseCfg, state:() => state, toSweref99TM, parseKML, parseGPX, parseCSV, parseGeoJSON, map, gbif, setSvampMode, loadGbifInView, fitAll, startPlacing, openPinForm};
 })();
 </script>
 </body>

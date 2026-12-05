@@ -93,11 +93,16 @@ function natGpsStart(){
   };
   if(NAT.gps){
     NAT.gpsMs = natGpsWant();
-    NAT.watch = NAT.listen('JaktGps', 'start', {interval:NAT.gpsMs, title:'Jaktkartan delar din position', text:'Under jakten. Stoppa delningen i appen.'}, onLoc);
+    NAT.watch = NAT.listen('JaktGps', 'start', Object.assign({interval:NAT.gpsMs}, natGpsText()), onLoc);
     return;
   }
-  const opts = {backgroundTitle:'Jaktkartan delar din position', backgroundMessage:'Under jakten. Stoppa delningen i appen.', requestPermissions:true, stale:false, distanceFilter:0};
+  const tx = natGpsText(), opts = {backgroundTitle:tx.title, backgroundMessage:tx.text, requestPermissions:true, stale:false, distanceFilter:0};
   NAT.watch = NAT.listen('BackgroundGeolocation', 'addWatcher', opts, onLoc);
+}
+/* Aviseringen medan GPS-tjänsten är igång: delning under jakten, eller bara inspelning av det egna spåret */
+function natGpsText(){
+  return cloud.sharing ? {title:'Jaktkartan delar din position', text:'Under jakten. Stoppa delningen i appen.'}
+    : {title:'Jaktkartan spelar in ditt spår', text:'Spåret sparas bara i telefonen. Stoppa inspelningen i appen under Kartlager.'};
 }
 function natGpsStop(){
   NAT.gpsRetry = false;
@@ -108,7 +113,7 @@ function natGpsStop(){
 }
 /* Delningen startade medan appen låg i bakgrunden (till exempel när jakten började): Android tillåter inte att
    positionen startas då. Den startas när appen syns igen. */
-document.addEventListener('visibilitychange', () => { if(!document.hidden && NAT.gpsRetry && cloud.sharing) natGpsStart(); });
+document.addEventListener('visibilitychange', () => { if(!document.hidden && NAT.gpsRetry && (cloud.sharing || trail.nat)) natGpsStart(); });
 
 /* ---------- Sändning till Firebase REST med telefonens egen HTTP ----------
    ID-token gäller en timme. När sidan syns hämtas den från Firebase-biblioteket. När skärmen är släckt förnyas den
