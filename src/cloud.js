@@ -855,7 +855,7 @@ function huntCard(g, hid, hunt, lead){
   const now = Date.now(), st = huntState(hunt, now), live = st !== 'ended', upcoming = st === 'planned' || st === 'upcoming';
   const guests = Object.entries(g.guests || {}).filter(([, v]) => v && v.hid === hid);
   const areas = Object.keys(hunt.areas || {}).map(a => (g.areas[a] || {}).name).filter(Boolean);
-  return `<div class="card${live ? '' : ' dim'}" id="hc-${esc(g.id)}-${esc(hid)}"><div class="card-h"><strong>${esc(hunt.name)}</strong><span class="tag${st === 'live' ? ' on' : st === 'planned' ? ' plan' : ''}">${HUNT_TAG[st]}</span></div>
+  return `<div class="card${live ? '' : ' dim'}" id="hc-${esc(g.id)}-${esc(hid)}"><div class="card-h"><button class="card-t" type="button" data-j="hunt-info" data-g="${esc(g.id)}" data-h="${esc(hid)}" aria-label="Visa ${esc(hunt.name)}: pass och såtar"><strong>${esc(hunt.name)}</strong><span class="chev" aria-hidden="true">›</span></button><span class="tag${st === 'live' ? ' on' : st === 'planned' ? ' plan' : ''}">${HUNT_TAG[st]}</span></div>
     ${!live ? `<div class="small muted">Tas bort automatiskt ${esc(fmtTime(hunt.expires + cloud.cleanAfter))}, och observationerna sparas till värmekartan.</div>` : ''}
     <div class="small muted">${esc(fmtDay(hunt.day))}${hunt.lan ? ' · ' + esc(hunt.lan) : ''}${st === 'planned' ? ' · startas av jaktledaren' : st === 'upcoming' ? ` · startar automatiskt ${esc(fmtTime(hunt.starts))}` : hunt.starts && st === 'live' ? ` · startade ${esc(fmtTime(hunt.starts))}` : ''} · gäller till ${esc(fmtTime(hunt.expires))}</div>
     ${live ? sunHtml(hunt.day || todayISO(), huntPlace(g, hunt)) : ''}
@@ -1049,8 +1049,8 @@ function teamHtml(g){
     html += shareHtml();
     html += live.map(([hid, h]) => huntCard(g, hid, h, lead)).join('');
     if(next.length) html += `<h3 class="sec">Kommande jakter</h3>` + next.map(([hid, h]) => { const st = huntState(h);
-      return `<div class="hunt-row"><span><b>${esc(h.name)}</b><br><span class="small muted">${esc(fmtDay(huntDay(h)))} · ${st === 'planned' ? 'startas av jaktledaren' : 'startar automatiskt ' + esc(fmtTime(h.starts))}</span></span>
-        ${lead ? `<button class="btn sm primary" type="button" data-j="hunt-start" data-g="${esc(g.id)}" data-h="${esc(hid)}">Starta jakten</button>` : `<button class="btn sm" type="button" data-j="team-sub" data-s="plan">Visa</button>`}</div>`; }).join('');
+      return `<div class="hunt-row"><span><button class="linkbtn hr-name" type="button" data-j="hunt-info" data-g="${esc(g.id)}" data-h="${esc(hid)}"><b>${esc(h.name)}</b></button><br><span class="small muted">${esc(fmtDay(huntDay(h)))} · ${st === 'planned' ? 'startas av jaktledaren' : 'startar automatiskt ' + esc(fmtTime(h.starts))}</span></span>
+        ${lead ? `<button class="btn sm primary" type="button" data-j="hunt-start" data-g="${esc(g.id)}" data-h="${esc(hid)}">Starta jakten</button>` : `<button class="btn sm" type="button" data-j="hunt-info" data-g="${esc(g.id)}" data-h="${esc(hid)}">Visa</button>`}</div>`; }).join('');
     if(!live.length && !next.length) html += `<p class="note">Ingen jakt pågår.${lead ? ' Planera en jakt under Planera.' : ''}</p>`;
   } else if(sub === 'plan'){
     const plan = all.filter(([, h]) => ['planned', 'upcoming'].includes(huntState(h)));
@@ -1286,6 +1286,7 @@ function jaktClick(e){
   else if(act === 'hunt-new') openHuntForm(g);
   else if(act === 'hunt-edit') openHuntForm(g, hid);
   else if(act === 'plan') openPlan(g, hid);
+  else if(act === 'hunt-info') openHuntInfo(g, hid);
   else if(act === 'check-in') checkSet(g, hid, b.dataset.p, true, true);
   else if(act === 'check-out') checkSet(g, hid, b.dataset.p, false, true);
   else if(act === 'msg-new') openMsgForm(g, hid);
