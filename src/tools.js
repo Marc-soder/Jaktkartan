@@ -17,17 +17,13 @@ const metersPerPixel = (lat, z) => 40075016.686 * Math.cos(lat * Math.PI / 180) 
 const blocked = () => placing || drawing || (typeof cal !== 'undefined' && cal) || (typeof adj !== 'undefined' && adj);
 
 /* ---------- Vindriktning ----------
-   Vinden hämtas från Open-Meteo (gratis, utan nyckel). Det gula området visar vart vittringen driver från din position,
-   och visas bara när positionen är känd (det följer alltså aldrig kartans mitt). De blå pilarna rör sig med vinden
-   över hela den synliga kartan. */
-const WIND_LEN = 600;
+   Vinden hämtas från Open-Meteo (gratis, utan nyckel). De blå pilarna rör sig med vinden över hela den synliga kartan
+   och visar vart vittringen driver. (Ett gult område från min position fanns tidigare, men togs bort: pilarna räcker.) */
 map.createPane('wind'); map.getPane('wind').style.zIndex = 450; map.getPane('wind').style.pointerEvents = 'none';
-const wind = {data:null, at:0, from:null, busy:false, layer:L.layerGroup().addTo(map), canvas:null, raf:0, sector:null, timer:null};
+const wind = {data:null, at:0, from:null, busy:false, canvas:null, raf:0, timer:null};
 // Påslagen från början. Bara den som själv stängt av den (wind === false) har den avstängd.
 const windOn = () => state.settings.wind !== false;
 function windOrigin(){ return myPos ? L.latLng(myPos.lat, myPos.lng) : map.getCenter(); }
-/* Hur brett området är: svag vind vänder mer, så då blir det bredare. */
-const windHalf = s => s < 1.5 ? 45 : s < 4 ? 30 : 20;
 async function windFetch(force){
   if(!windOn() || wind.busy) return;
   const o = windOrigin();
@@ -43,19 +39,8 @@ async function windFetch(force){
   } catch(e){ if(!wind.data) toast('Vinden kunde inte hämtas just nu.'); }
   wind.busy = false; windRender();
 }
-/* Det gula området: spets i origo, öppning mot det håll vinden blåser. */
-function windSector(){
-  const d = wind.data; if(!d || !myPos) return null;
-  const o = L.latLng(myPos.lat, myPos.lng);
-  const axis = (d.dir + 180) % 360, half = windHalf(d.speed), pts = [o];
-  for(let a = -half; a <= half + 1e-9; a += half / 8) pts.push(destPoint(o, WIND_LEN, axis + a));
-  return {o, axis, half, pts};
-}
 function windRender(){
-  wind.layer.clearLayers(); wind.sector = null;
   if(!windOn() || !wind.data){ windChip(); windAnim(false); renderWindNote(); return; }
-  const s = wind.sector = windSector();
-  if(s) L.polygon(s.pts, {color:'#e8b500', weight:2, opacity:.9, fillColor:'#ffd400', fillOpacity:.28, interactive:false, className:'wind-sector'}).addTo(wind.layer);
   windChip(); windAnim(true); renderWindNote();
 }
 function windChip(){
@@ -71,7 +56,7 @@ const fmtNum = v => (Math.round(v * 10) / 10).toLocaleString('sv-SE');
 function renderWindNote(){
   const n = $('#windNote'); if(!n) return;
   const d = wind.data;
-  n.textContent = !windOn() ? 'Gult område där vittringen driver, med pilar som visar vinden' : d ? `Vind från ${dirName(d.dir)}, ${fmtNum(d.speed)} m/s. ${myPos ? 'Gula området utgår från din position.' : 'Gula området visas när din position är känd.'} Open-Meteo.` : 'Hämtar …';
+  n.textContent = !windOn() ? 'Blå pilar som visar vart vinden blåser' : d ? `Vind från ${dirName(d.dir)}, ${fmtNum(d.speed)} m/s. Pilarna visar vart vinden blåser. Open-Meteo.` : 'Hämtar …';
   const c = $('#popWind'); if(c) c.checked = windOn();
 }
 function setWind(on){

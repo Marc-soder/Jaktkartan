@@ -7,7 +7,7 @@
    ('jk-lm', nyckel 'z/x/y'). Sparade rutor används först, även med nät. Rutor som bara visas sparas inte.
    Lantmäteriets karta finns till och med zoomnivå 15 och förstoras därefter.
    Nedladdade områden: state.settings.offAreas = [{id, name, s, w, n, e, z0, z1, tiles, bytes, t}] */
-const LM = {maxZ:15, z0:8, z1:15, cap:4000, kbEst:20, run:null};
+const LM = {maxZ:15, z0:8, z1:15, cap:4000, kbEst:20, run:null, pick:null};
 const LM_URL = (z, x, y) => `https://maps.lantmateriet.se/open/topowebb-ccby/v1/wmts/1.0.0/topowebb/default/3857/${z}/${y}/${x}.png`;
 const LMKEY = 'jk.lm';
 function lmCred(){ try { const v = JSON.parse(lsGet(LMKEY) || 'null'); return v && v.u && v.p ? v : null; } catch(e){ return null; } }
@@ -83,6 +83,7 @@ async function lmTest(c){
 /* Vad som kan laddas ned: det som syns på kartan, eller en jaktmark (med lite marginal runt). */
 function lmSources(){
   const v = map.getBounds(), out = [{id:'view', name:'Det som syns på kartan', b:{s:v.getSouth(), w:v.getWest(), n:v.getNorth(), e:v.getEast()}}];
+  if(LM.pick) out.push({id:'pick', name:'Valt på kartan', b:LM.pick});
   for(const a of state.areas){
     const pts = []; areaRings(a).forEach(r => r.forEach(p => pts.push(p)));
     if(pts.length < 3) continue;
@@ -136,7 +137,7 @@ function openOffline(){
       <div class="btnrow"><button class="btn sm primary" type="button" id="lmSave">Spara och prova</button><a class="btn sm ghost" href="https://geotorget.lantmateriet.se/" target="_blank" rel="noopener">Skapa konto</a></div>
       <p class="note" style="margin-top:2px">Sparas bara i den här telefonen och skickas bara till Lantmäteriet.</p>`}
     ${c ? `<h3 class="sec">Ladda ned</h3>
-      <label class="field" style="margin-top:0"><span>Område</span><select class="input" id="lmSrc">${srcs.map((s, i) => `<option value="${esc(s.id)}"${i === Math.min(1, srcs.length - 1) ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label>
+      <label class="field" style="margin-top:0"><span>Område</span><select class="input" id="lmSrc">${srcs.map((s, i) => `<option value="${esc(s.id)}"${(LM.pick ? s.id === 'pick' : i === Math.min(1, srcs.length - 1)) ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}<option value="__pick">Välj på kartan …</option></select></label>
       <label class="field"><span>Namn</span><input class="input" id="lmName" maxlength="40"></label>
       <p class="note" id="lmEst" style="margin-top:0"></p>
       <div class="btnrow"><button class="btn sm primary" type="button" id="lmGo">Ladda ned</button><button class="btn sm ghost" type="button" id="lmStop" hidden>Avbryt</button></div>
@@ -159,14 +160,16 @@ function openOffline(){
       lsSet(LMKEY, JSON.stringify({u, p})); toast('Inloggningen fungerar.'); closeModal(); openOffline();
     });
     const sel = q('#lmSrc');
-    const upd = () => { const s = srcs.find(x => x.id === sel.value), e = est(s), big = e.n > LM.cap;
+    const upd = () => { if(sel.value === '__pick'){ closeModal(); lmPick(); return; }
+      const s = srcs.find(x => x.id === sel.value), e = est(s), big = e.n > LM.cap;
       q('#lmEst').textContent = big ? `${e.txt}. Det är för stort: zooma in på kartan eller välj en mindre jaktmark.` : e.txt + '.';
-      q('#lmGo').disabled = big; q('#lmName').value = s.id === 'view' ? 'Kartutsnitt ' + new Date().toLocaleDateString('sv-SE') : s.name; };
+      q('#lmGo').disabled = big; q('#lmName').value = s.id === 'view' || s.id === 'pick' ? 'Kartutsnitt ' + new Date().toLocaleDateString('sv-SE') : s.name; };
     if(sel){ sel.addEventListener('change', upd); upd(); }
     if(q('#lmGo')) q('#lmGo').addEventListener('click', async () => {
       const s = srcs.find(x => x.id === sel.value); if(lmCount(s.b, LM.z0, LM.z1) > LM.cap) return;
       const name = q('#lmName').value.trim() || s.name;
       q('#lmGo').hidden = true; q('#lmStop').hidden = false; q('#lmProg').hidden = false; sel.disabled = true;
+      if(s.id === 'pick') LM.pick = null;
       const run = await lmDownload(s, r => { if(!modalEl || !modalEl.contains(q('#lmBar'))) return; q('#lmBar').style.width = (100 * r.done / r.n) + '%'; q('#lmProgTxt').textContent = `${r.done} av ${r.n} · ${fmtMB(r.bytes)}`; });
       if(run.stop){ toast('Nedladdningen avbröts. Det som hann laddas ned ligger kvar tills du laddar ned eller tar bort området.', 6000); }
       else {
@@ -185,4 +188,29 @@ function openOffline(){
     });
   });
 }
+/* Välj på kartan: en ram mitt på kartan. Man flyttar och zoomar kartan tills ramen täcker det som ska laddas ned.
+   Fungerar på telefonen, där man inte kan dra upp en ruta utan att kartan flyttas. */
+function lmPickBounds(){
+  const f = document.getElementById('lmFrame'); if(!f) return null;
+  const r = f.getBoundingClientRect(), m = map.getContainer().getBoundingClientRect();
+  const a = map.containerPointToLatLng([r.left - m.left, r.bottom - m.top]), b = map.containerPointToLatLng([r.right - m.left, r.top - m.top]);
+  return {s:a.lat, w:a.lng, n:b.lat, e:b.lng};
+}
+function lmPick(){
+  lmPickEnd();
+  const prev = sheet; if(!isDesktop()) setSheet('min');
+  const frame = L.DomUtil.create('div', 'lm-frame', map.getContainer()); frame.id = 'lmFrame';
+  const bar = document.createElement('div'); bar.className = 'placebar'; bar.id = 'lmPickBar';
+  bar.innerHTML = `<p>Flytta och zooma kartan så att ramen täcker det du vill ladda ned.</p><p class="small" id="lmPickEst"></p>
+    <div class="btnrow"><button class="btn primary" type="button" id="lmPickOk">Välj det här området</button><button class="btn ghost" type="button" id="lmPickNo">Avbryt</button></div>`;
+  document.body.appendChild(bar);
+  const upd = () => { const b = lmPickBounds(); if(!b) return; const n = lmCount(b, LM.z0, LM.z1), big = n > LM.cap;
+    bar.querySelector('#lmPickEst').textContent = `${n.toLocaleString('sv-SE')} kartrutor, cirka ${fmtMB(n * LM.kbEst * 1000)}${big ? '. För stort: zooma in.' : ''}`;
+    bar.querySelector('#lmPickOk').disabled = big; };
+  map.on('moveend zoomend', upd); LM.pickOff = () => { map.off('moveend zoomend', upd); frame.remove(); bar.remove(); if(!isDesktop()) setSheet(prev); };
+  bar.querySelector('#lmPickOk').addEventListener('click', () => { LM.pick = lmPickBounds(); lmPickEnd(); openOffline(); });
+  bar.querySelector('#lmPickNo').addEventListener('click', () => { lmPickEnd(); openOffline(); });
+  upd();
+}
+function lmPickEnd(){ if(LM.pickOff){ LM.pickOff(); LM.pickOff = null; } }
 $('#popOffline').addEventListener('click', () => { toggleLayerPop(false); openOffline(); });
