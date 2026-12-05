@@ -46,14 +46,20 @@ function sosTrack(){
 }
 
 /* Med Meshtastic påslaget väljer man om larmet går till jaktlaget i appen (internet), via Meshtastic, eller båda.
-   Meshtastic-appen öppnas direkt i trycket med larmet och min senast kända position ifyllda. */
+   Är radion ansluten till Jaktkartan går larmet direkt via radion till alla på kanalen. Annars öppnas Meshtastic-appen
+   direkt i trycket med larmet och min senast kända position ifyllda. */
+/* Larm och ”Jag är OK” via Meshtastic: alltid till alla på kanalen, aldrig bara till valda radioenheter. Svarar true via radion. */
+function meshSosPush(text){
+  if(mrOn() && mrSend(text, {ch:+meshCfg().ch || 0})) return true;
+  meshOpen(text); return false;
+}
 const meshSosLive = () => MESH.sosMesh && Date.now() - MESH.sosMesh < SOS_LIVE;
 function openSos(){
   if(mySos() || meshSosLive()){ sosCancelAsk(); return; }
   const team = sosGroups().length > 0 && !!fb, mesh = meshOn();
   const via = mesh ? `<div class="field"><span>Skicka till</span>
       <label class="checkline"><input type="checkbox" id="sosNet"${team ? ' checked' : ' disabled'}><span><b>Jaktlaget i Jaktkartan</b> (internet)${team ? '' : '<br><span class="small muted">Du är inte med i något jaktlag.</span>'}</span></label>
-      <label class="checkline"><input type="checkbox" id="sosMesh" checked><span><b>Meshtastic</b>, ${esc(meshChName(meshCfg().ch))}<br><span class="small muted">Meshtastic-appen öppnas med larmet och din position. Tryck Skicka där.</span></span></label></div>` : '';
+      <label class="checkline"><input type="checkbox" id="sosMesh" checked><span><b>Meshtastic</b>, ${esc(meshChName(meshCfg().ch))}<br><span class="small muted">${mrOn() ? 'Går direkt via radion till alla på kanalen, med din position.' : 'Meshtastic-appen öppnas med larmet och din position. Tryck Skicka där.'}</span></span></label></div>` : '';
   openModal(`<h2 class="sos-h">Nödläge</h2>
     <p>${mesh ? 'Skickar ett nödlarm med din position.' : 'Skickar ett nödlarm med din position till alla i jaktlaget som har appen öppen. De får frågan om de vill navigera till dig.'}</p>
     ${via}
@@ -64,7 +70,7 @@ function openSos(){
       const net = !mesh || m.querySelector('#sosNet').checked, viaMesh = mesh && m.querySelector('#sosMesh').checked;
       if(!net && !viaMesh){ toast('Välj vart larmet ska skickas.'); return; }
       closeModal();
-      if(viaMesh){ meshOpen(meshSosText()); MESH.sosMesh = Date.now(); renderSos(); if(!net) toast('Meshtastic öppnas med nödlarmet. Tryck Skicka där. Ring 112 om det är fara för liv.', 8000); }
+      if(viaMesh){ const radio = meshSosPush(meshSosText()); MESH.sosMesh = Date.now(); renderSos(); if(!net) toast(radio ? 'Nödlarmet skickas via radion till alla på kanalen. Ring 112 om det är fara för liv.' : 'Meshtastic öppnas med nödlarmet. Tryck Skicka där. Ring 112 om det är fara för liv.', 8000); }
       if(net) sosSend();
     });
   });
@@ -78,9 +84,9 @@ function sosCancelAsk(){
     m.querySelector('#sosOk').addEventListener('click', () => {
       const ok = m.querySelector('#sosOkMesh');
       closeModal();
-      if(ok && ok.checked) meshOpen(meshOkText());
+      const radio = ok && ok.checked ? meshSosPush(meshOkText()) : false;
       MESH.sosMesh = 0;
-      if(net) sosCancel(); else { renderSos(); toast(ok && ok.checked ? 'Meshtastic öppnas med ”Jag är OK”. Tryck Skicka där.' : 'Nödlarmet är avbrutet.', 5000); }
+      if(net) sosCancel(); else { renderSos(); toast(ok && ok.checked ? (radio ? '”Jag är OK” skickas via radion. Nödlarmet är avbrutet.' : 'Meshtastic öppnas med ”Jag är OK”. Tryck Skicka där.') : 'Nödlarmet är avbrutet.', 5000); }
     });
   });
 }

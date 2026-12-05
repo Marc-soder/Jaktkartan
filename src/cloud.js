@@ -1281,6 +1281,8 @@ function jaktClick(e){
   else if(act === 'phone-save') phoneSave();
   else if(act === 'mesh-via') meshToggle();
   else if(act === 'mesh-pos') meshSendPos();
+  else if(act === 'mesh-to') openMeshTo();
+  else if(act === 'mesh-conn') mrConnTap();
   else if(act === 'pos-go') posFocus(u, true);
   else if(act === 'app-check') natUpdateCheck(true).then(u => { if(NAT.app && !u) toast('Appen är uppdaterad.'); });
   else if(act === 'notif'){ try { Notification.requestPermission().then(p => { toast(p === 'granted' ? 'Aviseringar om nödlarm är tillåtna.' : 'Aviseringar är inte tillåtna. Det går att ändra i webbläsarens inställningar.', 5000); renderJakt(); }); } catch(e){} }

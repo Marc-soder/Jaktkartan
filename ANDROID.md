@@ -296,6 +296,7 @@ Versionsnumret räknas upp av sig själv. Samma nyckel måste användas varje g�
 | "Positionen är blockerad" | Inställningar → Appar → Jaktkartan → Behörigheter → Plats → **När appen används** och **Använd exakt plats**. |
 | "Ingen täckning" när appen startar | Appen har aldrig öppnats med nät. Öppna den en gång med täckning. |
 | Ingen avisering när jakten startar | Aviseringar är inte tillåtna (Mitt konto → **Tillåt aviseringar**), eller jakten startas för hand av jaktledaren. Då finns ingen tid att påminna om. |
+| Meshtastic-radion hittas inte eller ansluter inte | Bluetooth måste vara på, och radion får inte vara ansluten till Meshtastic-appen samtidigt (en radio tar bara emot en app åt gången). Koppla från i Meshtastic-appen, eller stäng den, och tryck **Anslut** under Mitt konto. Första gången frågar Android om behörigheten **Enheter i närheten**: tillåt den. |
 
 ---
 
@@ -324,6 +325,10 @@ Versionsnumret räknas upp av sig själv. Samma nyckel måste användas varje g�
 - **Uppdatering av appen:** `android/app/src/main/java/.../AppUpdatePlugin.java` (appens eget insticksprogram) och
   `natUpdateCheck` i `src/native.js`. Appen frågar GitHub efter senaste releasen (`app-1.<nr>`, där nr är versionCode),
   högst var sjätte timme, laddar bara ned APK-filer från repots egna releaser, kontrollerar paketnamnet och öppnar Androids installerare.
+- **Meshtastic-radion:** `@capacitor-community/bluetooth-le` (MIT) och `src/meshradio.js`. Appen ansluter till radion över
+  Bluetooth med Meshtastics eget protokoll och skickar och tar emot meddelanden utan Meshtastic-appen. Behörigheten
+  `BLUETOOTH_SCAN` är markerad `neverForLocation`: sökningen används inte för att bestämma var man är. Meddelandena
+  sparas bara på telefonen.
 - **Export** (säkerhetskopia, GPX, GeoJSON): `@capacitor/filesystem` och `@capacitor/share`. Webbvyn kan inte ladda ned filer,
   så filen skrivs i appens cache och öppnas i Androids Dela-meny, där man sparar den (Filer, Drive) eller skickar den.
 - **Säkerhetsreglerna** i Firebase är oförändrade. Appen skriver samma sökvägar och fält som webben.

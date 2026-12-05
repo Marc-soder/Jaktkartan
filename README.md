@@ -35,7 +35,8 @@ Efter merge klistrar du in den nya filen i Firebase-konsolen under Realtime Data
 | `src/msg.js` | Krypterade meddelanden mellan jaktens deltagare. |
 | `src/wx.js` | Väder och vind för planerade jakter: prognosen för jaktdagen från Open-Meteo, timme för timme under jakttiden, på jaktens kort och i Planera jakten. Under Placera skyttar visar vindpilarna prognosens vind för vald timme. |
 | `src/offmap.js` | Kartor offline: Lantmäteriets Topografiska webbkarta som bakgrund, och nedladdning av ett område (zoomnivå 8–15) till IndexedDB. Kräver ett eget konto hos Lantmäteriet, som bara sparas på enheten. |
-| `src/mesh.js` | Skicka meddelanden, nödlarm och min position via Meshtastic. Öppnar Meshtastic-appen med texten ifylld i vald kanal (Meshtastic-appen har inget gränssnitt för andra appar sedan version 2.8.0). |
+| `src/mesh.js` | Skicka meddelanden, nödlarm och min position via Meshtastic. Utan ansluten radio öppnas Meshtastic-appen med texten ifylld i vald kanal (Meshtastic-appen har inget gränssnitt för andra appar sedan version 2.8.0). |
+| `src/meshradio.js` | Ansluter direkt till Meshtastic-radion över Bluetooth (Android-appen och Chrome med Web Bluetooth): skickar till en kanal eller till valda radioenheter, tar emot meddelanden och kvitton. Meddelandena visas i chatten med egen färg och sparas bara på enheten. |
 | `src/sw.js`, `src/manifest.webmanifest`, `src/icons/` | Offline och installation på hemskärmen. Byggs till roten (`sw.js` får en version från `index.html`). Ändra inte i roten. |
 | `src/cal.js` | Kalendern: planerade jakter och inbjudningar för varje användare. |
 | `src/docs.js` | Mina dokument: jaktkort, jägarexamensbevis och vapenlicenser (bild, JPG, PNG eller PDF), krypterade och sparade bara på enheten. |
@@ -67,6 +68,7 @@ Testerna går utan nätverk. Kartrutor, GBIF, OpenStreetMap och Firebase ersätt
 `tests/test5.py` startar en lokal webbserver och prövar offlineläget (service workern registreras bara på https, eller lokalt med `?sw=1`).
 `tests/test6.py` startar också en lokal webbserver och prövar Mina dokument: kryptering, låsning och att inget skickas till nätet.
 `tests/test2.js` prövar varje läsning och skrivning mot de riktiga säkerhetsreglerna.
+`tests/test7.py` prövar anslutningen till Meshtastic-radion mot en låtsasradio i en låtsad Android-app.
 Skärmbilder hamnar i `tests/shots/`.
 Om du vill använda en befintlig Chrome i stället för Playwrights, sätt `CHROME_PATH` till sökvägen.
 
