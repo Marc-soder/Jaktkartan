@@ -327,6 +327,28 @@ function focusPanes(){
   const a = map.createPane('planMask'); a.style.zIndex = 450; a.style.pointerEvents = 'none';
   const b = map.createPane('planTop'); b.style.zIndex = 460; b.style.pointerEvents = 'none';
 }
+/* ---------- Pass som syns under jakten ----------
+   Under planeringen syns alla pass. När jakten pågår syns bara de pass där någon står (i såten som gäller, se planStands),
+   där någon har checkat in, och de som jaktledaren har valt att alltid visa: huntPlan/<jakt>/show/<pass> = true.
+   Övriga pass och jakttorn i jaktens områden döljs för alla i jakten. Har planen inget sådant pass döljs inget.
+   Inget döljs när Jaktplan är avstängd under Kartlager, och inte i Placera skyttar på kartan.
+   Ligger ett pass i flera pågående jakter döljs det bara om ingen av dem visar det. Ger id:n för nålarna som döljs. */
+function huntHiddenPasses(){
+  const hide = new Set(), keep = new Set();
+  if(!planOn()) return hide;
+  for(const {g, hid, hunt} of planHunts()){
+    if(!huntLive(hunt)) continue;
+    const passes = planPasses(g, hunt);
+    if(planMap.on && planMap.gid === g.id && planMap.hid === hid){ for(const p of passes) keep.add(p.id); continue; }
+    const plan = planOf(g, hid), st = planStands(plan), used = new Set();
+    for(const [pid, s] of Object.entries(st)) if(s.who || s.uid) used.add(pid);
+    for(const c of Object.values((g.huntCheck || {})[hid] || {})) if(c && c.in && c.pid) used.add(c.pid);
+    for(const [pid, v] of Object.entries(plan.show || {})) if(v === true) used.add(pid);
+    for(const p of passes) (!used.size || used.has(p.id) ? keep : hide).add(p.id);
+  }
+  for(const k of keep) hide.delete(k);
+  return hide;
+}
 /* Nålar inuti en såt i fokus behåller full styrka (klassen pin-in). Körs också när nålarna ritas om. */
 function planFocusPins(){
   if(typeof pinMarkers === 'undefined') return;
@@ -500,14 +522,16 @@ function planBodyRender(force){
   // Väder och vind för jaktdagen (se wx.js)
   h += `<h3 class="sec">Väder och vind</h3>${fcBoxHtml(g, hid, hunt, 'plan')}`;
   // Pass: egenskaper, förbjudna riktningar, och vem som står var när jakten inte är uppdelad i såtar
-  h += `<h3 class="sec">Pass och jakttorn</h3><p class="note" style="margin-top:0">${ds.length ? 'Vem som står var väljs för varje såt längre ned.' : 'Vem som står var gäller hela jakten. Rita såtar längre ned för att dela upp jakten.'} Lättillgängligt, hagel eller kula och skjutriktningarna sparas på passet och gäller i alla jakter. Skjutriktningarna kan ändras för bara den här jakten.</p>`;
+  h += `<h3 class="sec">Pass och jakttorn</h3><p class="note" style="margin-top:0">${ds.length ? 'Vem som står var väljs för varje såt längre ned.' : 'Vem som står var gäller hela jakten. Rita såtar längre ned för att dela upp jakten.'} Lättillgängligt, hagel eller kula och skjutriktningarna sparas på passet och gäller i alla jakter. Skjutriktningarna kan ändras för bara den här jakten.</p>
+    <p class="note" style="margin-top:0">Under planeringen syns alla pass på kartan. När jakten startar syns bara pass där någon står, och de du kryssar för med Visa under jakten. Det gäller alla i jakten.</p>`;
   if(!passes.length) h += `<p class="note" style="margin-top:0">Det finns inga pass eller jakttorn i jaktens områden. Lägg ut nålar av typen Pass eller Jakttorn i ett område som delas med laget.</p>`;
   else h += `<div class="btnrow"><button class="btn sm primary" type="button" data-pl="pmap">Placera skyttar på kartan</button></div>`;
   for(const p of passes){
     const s = (plan.stands || {})[p.id] || {}, no = maskDirs(noOf(s, p)), own = typeof s.no === 'number' && s.no !== pinNo(p), ed = canEditPin(p) ? '' : ' disabled';
     h += `<div class="plan-pass"><div class="pp-h"><b>${esc(p.name || 'Pass')}</b>
         <label class="pp-easy"><input type="checkbox" data-pl="easy" data-p="${esc(p.id)}"${p.easy ? ' checked' : ''}${ed}> Lättillgängligt</label>
-        <select class="input pp-ammo" data-pl="ammo" data-p="${esc(p.id)}" aria-label="Hagel eller kula på ${esc(p.name || 'passet')}"${ed}><option value="">Hagel eller kula</option><option value="hagel"${p.ammo === 'hagel' ? ' selected' : ''}>Hagel</option><option value="kula"${p.ammo === 'kula' ? ' selected' : ''}>Kula</option></select></div>
+        <select class="input pp-ammo" data-pl="ammo" data-p="${esc(p.id)}" aria-label="Hagel eller kula på ${esc(p.name || 'passet')}"${ed}><option value="">Hagel eller kula</option><option value="hagel"${p.ammo === 'hagel' ? ' selected' : ''}>Hagel</option><option value="kula"${p.ammo === 'kula' ? ' selected' : ''}>Kula</option></select>
+        <label class="pp-easy"><input type="checkbox" data-pl="show" data-p="${esc(p.id)}"${(plan.show || {})[p.id] === true ? ' checked' : ''}> Visa under jakten</label></div>
       <div class="plan-row">${ds.length ? '<span></span><span></span>' : `<span class="pr-name small muted">Står här</span><select class="input" data-pl="who" data-p="${esc(p.id)}" aria-label="Vem står på ${esc(p.name || 'passet')}">${opts(s.who, s.uid)}</select>`}
         <button class="btn sm${no.length ? ' nofire' : ''}" type="button" data-pl="dirs" data-p="${esc(p.id)}">${no.length ? 'Ej mot ' + no.join(', ') : 'Skjutriktningar'}${own ? ' (ändrat för jakten)' : ''}</button></div>
       ${ds.length ? '' : warnHtml(g, p, s)}</div>`;
@@ -605,6 +629,7 @@ function planChange(e){
   }
   else if(k === 'dname'){ const v = t.value.trim().slice(0, 60); if(v) planRef(c.g, c.hid, 'drives/' + t.dataset.d + '/name').set(v).catch(fail()); }
   else if(k === 'mname'){ const v = t.value.trim().slice(0, 60); if(v) planRef(c.g, c.hid, 'meets/' + t.dataset.m + '/name').set(v).catch(fail()); }
+  else if(k === 'show') planRef(c.g, c.hid, 'show/' + t.dataset.p).set(t.checked ? true : null).catch(fail());
   else if(k === 'easy' || k === 'ammo'){
     const p = pinById(t.dataset.p); if(!p || !canEditPin(p)) return;
     if(k === 'easy'){ if(t.checked) p.easy = true; else delete p.easy; }
@@ -755,14 +780,14 @@ function planMapStart(g, hid, did){
   if(!pts.length && c) pts = fcAreaPts(c.g, c.hunt);
   if(pts.length === 1) map.setView(pts[0], 16, {animate:false});
   else if(pts.length) map.fitBounds(L.latLngBounds(pts).pad(0.25), {maxZoom:17, animate:false});
-  renderPlan();
+  renderMarkers(); renderPlan();
 }
 function planMapStop(back){
   const g = cloud.groups[planMap.gid], hid = planMap.hid;
   planMap.on = false; if(planMap.layer) planMap.layer.clearLayers();
   const bar = document.getElementById('planMapBar'); if(bar) bar.hidden = true;
   fcMapWind();
-  renderPlan();
+  renderMarkers(); renderPlan();
   if(back && g && (g.hunts || {})[hid]) openPlan(g, hid);
 }
 function planMapRender(){
@@ -967,4 +992,4 @@ function openDirs(g, hid, pid){
     draw();
   });
 }
-$('#popPlan').addEventListener('change', e => { state.settings.planOn = e.target.checked; save(); renderPlan(); });
+$('#popPlan').addEventListener('change', e => { state.settings.planOn = e.target.checked; save(); renderMarkers(); renderPlan(); });
