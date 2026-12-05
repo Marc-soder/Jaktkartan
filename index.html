@@ -964,6 +964,22 @@ body.loupe-on .compass,body.loupe-on .mode-chip,body.loupe-on .powerchip{visibil
 .msg-h{font-size:13px}
 .msg-t{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:2px}
 .tab.has-news::after{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);margin-left:4px;vertical-align:top}
+.fc{margin:6px 0 4px}
+.fc-sum{font-size:14px;line-height:1.45}
+.fc-i svg,.fc-w svg{width:14px;height:14px;vertical-align:-2px;color:#1a73e8}
+.fc-tab{margin-top:8px;border:1px solid var(--line);border-radius:10px;max-height:300px;overflow-y:auto;overscroll-behavior:contain}
+.fc-row{display:grid;grid-template-columns:2.2em minmax(6.8em,auto) 2.6em 5.4em minmax(0,1fr);gap:6px;align-items:center;width:100%;padding:6px 8px;border:0;border-top:1px solid var(--line);background:none;color:inherit;font:inherit;font-size:13px;line-height:1.25;text-align:left}
+.fc-row:first-child{border-top:0}
+.fc-row.fc-head{position:sticky;top:0;z-index:1;background:var(--surface-2);color:var(--muted);font-size:12px;font-weight:600}
+button.fc-row{cursor:pointer}
+button.fc-row.on{background:var(--accent-soft);box-shadow:inset 3px 0 0 var(--accent)}
+.fc-t{font-family:var(--font-mono);font-size:12px}
+.fc-x{overflow-wrap:anywhere}
+.fc-src{margin-top:4px}
+details.fc-box{margin:8px 0;padding:8px 10px;border-radius:10px;background:var(--surface-2);border:1px solid var(--line)}
+details.fc-box summary{cursor:pointer;font-size:14px;line-height:1.4}
+details.fc-box .fc-tab{background:var(--surface)}
+.pm-wind{display:flex;align-items:center;gap:6px;font-size:14px}.pm-wind .fc-w{flex:1;min-width:0}
 .sunbox{display:grid;gap:3px;margin:8px 0;padding:8px 10px;border-radius:10px;background:var(--surface-2);border:1px solid var(--line)}
 .sun-i{display:inline-block;width:1.3em}
 .powerchip{position:fixed;z-index:950;left:calc(96px + var(--sal));top:calc(14px + var(--sat));padding:5px 10px;border-radius:999px;border:1px solid #15803d;background:var(--surface);color:#15803d;font:600 12px/1 var(--font-body);box-shadow:0 1px 4px rgba(0,0,0,.2)}
@@ -4367,6 +4383,7 @@ function huntCard(g, hid, hunt, lead){
     ${!live ? `<div class="small muted">Tas bort automatiskt ${esc(fmtTime(hunt.expires + cloud.cleanAfter))}, och observationerna sparas till värmekartan.</div>` : ''}
     <div class="small muted">${esc(fmtDay(hunt.day))}${hunt.lan ? ' · ' + esc(hunt.lan) : ''}${st === 'planned' ? ' · startas av jaktledaren' : st === 'upcoming' ? ` · startar automatiskt ${esc(fmtTime(hunt.starts))}` : hunt.starts && st === 'live' ? ` · startade ${esc(fmtTime(hunt.starts))}` : ''} · gäller till ${esc(fmtTime(hunt.expires))}</div>
     ${live ? sunHtml(hunt.day || todayISO(), huntPlace(g, hunt)) : ''}
+    ${upcoming ? fcBoxHtml(g, hid, hunt, 'card') : ''}
     <div class="lbl">Jaktbart vilt</div>${huntChips(hunt)}
     ${live ? rsvpHtml(g, hid) : ''}
     ${live ? planCardHtml(g, hid, hunt, lead) : ''}
@@ -5621,7 +5638,7 @@ const blocked = () => placing || drawing || (typeof cal !== 'undefined' && cal) 
    Vinden hämtas från Open-Meteo (gratis, utan nyckel). De blå pilarna rör sig med vinden över hela den synliga kartan
    och visar vart vittringen driver. (Ett gult område från min position fanns tidigare, men togs bort: pilarna räcker.) */
 map.createPane('wind'); map.getPane('wind').style.zIndex = 450; map.getPane('wind').style.pointerEvents = 'none';
-const wind = {data:null, at:0, from:null, busy:false, canvas:null, raf:0, timer:null};
+const wind = {data:null, fc:null, at:0, from:null, busy:false, canvas:null, raf:0, timer:null};
 // Påslagen från början. Bara den som själv stängt av den (wind === false) har den avstängd.
 const windOn = () => state.settings.wind !== false;
 function windOrigin(){ return myPos ? L.latLng(myPos.lat, myPos.lng) : map.getCenter(); }
@@ -5640,18 +5657,21 @@ async function windFetch(force){
   } catch(e){ if(!wind.data) toast('Vinden kunde inte hämtas just nu.'); }
   wind.busy = false; windRender();
 }
+/* Vinden som pilarna visar: prognosens vind under Placera skyttar (wind.fc, se wx.js), annars vinden just nu. */
+const windCur = () => wind.fc || wind.data;
+const windShown = () => windOn() || !!wind.fc;
 function windRender(){
-  if(!windOn() || !wind.data){ windChip(); windAnim(false); renderWindNote(); return; }
+  if(!windShown() || !windCur()){ windChip(); windAnim(false); renderWindNote(); return; }
   windChip(); windAnim(true); renderWindNote();
 }
 function windChip(){
   const el = $('#windChip'); if(!el) return;
-  el.hidden = !windOn();
-  if(!windOn()) return;
-  const d = wind.data;
-  el.innerHTML = d ? `<svg viewBox="0 0 24 24" style="transform:rotate(${(d.dir + 180) % 360}deg)" aria-hidden="true"><path d="M12 3l5 9h-3.5v9h-3v-9H7z" fill="currentColor"/></svg><span><b>${dirName(d.dir)}</b> ${fmtNum(d.speed)} m/s${d.gust != null ? ` <span class="muted">byar ${fmtNum(d.gust)}</span>` : ''}</span>`
+  el.hidden = !windShown();
+  if(!windShown()) return;
+  const d = windCur(), f = wind.fc;
+  el.innerHTML = d ? `<svg viewBox="0 0 24 24" style="transform:rotate(${(d.dir + 180) % 360}deg)" aria-hidden="true"><path d="M12 3l5 9h-3.5v9h-3v-9H7z" fill="currentColor"/></svg><span><b>${dirName(d.dir)}</b> ${fmtNum(d.speed)} m/s${d.gust != null ? ` <span class="muted">byar ${fmtNum(d.gust)}</span>` : ''}${f ? ` <span class="muted">prognos kl. ${String(f.h).padStart(2, '0')}</span>` : ''}</span>`
     : `<span>${wind.busy ? 'Hämtar vind …' : 'Ingen vinddata'}</span>`;
-  el.title = d ? `Vind från ${dirName(d.dir)} (${Math.round(d.dir)}°). Tryck för att hämta igen.` : '';
+  el.title = !d ? '' : f ? `Prognos för jakten kl. ${String(f.h).padStart(2, '0')}: vind från ${dirName(d.dir)} (${Math.round(d.dir)}°).` : `Vind från ${dirName(d.dir)} (${Math.round(d.dir)}°). Tryck för att hämta igen.`;
 }
 const fmtNum = v => (Math.round(v * 10) / 10).toLocaleString('sv-SE');
 function renderWindNote(){
@@ -5675,7 +5695,7 @@ function windAnim(on){
 }
 function windFrame(t){
   wind.raf = 0;
-  const d = wind.data, cv = wind.canvas; if(!d || !cv || cv.hidden) return;
+  const d = windCur(), cv = wind.canvas; if(!d || !cv || cv.hidden) return;
   // Utan sparläge: rita bara om cirka 30 gånger i sekunden (varannan skärmuppdatering)
   if(!power.on && t - (wind.lastT || 0) < WIND_FRAME_MS - 4){ wind.raf = requestAnimationFrame(windFrame); return; }
   wind.lastT = t;
@@ -5715,7 +5735,10 @@ function windFrame(t){
 }
 map.on('moveend', () => { if(windOn()) windFetch(); });
 $('#popWind').addEventListener('change', e => setWind(e.target.checked));
-$('#windChip').addEventListener('click', () => { windFetch(true); toast('Hämtar vinden igen …', 1500); });
+$('#windChip').addEventListener('click', () => {
+  if(wind.fc){ toast(`Pilarna visar prognosen för jakten kl. ${String(wind.fc.h).padStart(2, '0')}. Byt timme i listen nedanför.`, 4000); return; }
+  windFetch(true); toast('Hämtar vinden igen …', 1500);
+});
 
 /* ---------- Kryss med avståndsringar ----------
    Visas i mitten av den synliga kartan medan man panorerar och zoomar, och en stund efteråt.
@@ -6740,6 +6763,8 @@ function planBodyRender(force){
   };
   const now = Date.now(), upcoming = !live && hunt.expires > now;
   let h = `<p class="note" style="margin-top:0"><b>${esc(hunt.name)}</b> · ${upcoming ? (hunt.manual ? 'planerad' : 'startar ' + esc(fmtTime(hunt.starts))) : 'pågår'}. Planen syns för alla i jakten, även gästerna, och tas bort när jakten avslutas.</p>`;
+  // Väder och vind för jaktdagen (se wx.js)
+  h += `<h3 class="sec">Väder och vind</h3>${fcBoxHtml(g, hid, hunt, 'plan')}`;
   // Pass: egenskaper, förbjudna riktningar, och vem som står var när jakten inte är uppdelad i såtar
   h += `<h3 class="sec">Pass och jakttorn</h3><p class="note" style="margin-top:0">${ds.length ? 'Vem som står var väljs för varje såt längre ned.' : 'Vem som står var gäller hela jakten. Rita såtar längre ned för att dela upp jakten.'} Lättillgängligt, hagel eller kula och skjutriktningarna sparas på passet och gäller i alla jakter. Skjutriktningarna kan ändras för bara den här jakten.</p>`;
   if(!passes.length) h += `<p class="note" style="margin-top:0">Det finns inga pass eller jakttorn i jaktens områden. Lägg ut nålar av typen Pass eller Jakttorn i ett område som delas med laget.</p>`;
@@ -6992,7 +7017,8 @@ function planMapStart(g, hid, did){
   Object.assign(planMap, {on:true, gid:g.id, hid, did:did || null});
   closeModal(); map.closePopup();
   if(!isDesktop()) setSheet('peek');
-  const c = planMapCtx(), pts = c ? c.passes.map(p => [p.lat, p.lng]) : [];
+  const c = planMapCtx(); let pts = c ? c.passes.map(p => [p.lat, p.lng]) : [];
+  if(!pts.length && c) pts = fcAreaPts(c.g, c.hunt);
   if(pts.length === 1) map.setView(pts[0], 16, {animate:false});
   else if(pts.length) map.fitBounds(L.latLngBounds(pts).pad(0.25), {maxZoom:17, animate:false});
   renderPlan();
@@ -7001,12 +7027,13 @@ function planMapStop(back){
   const g = cloud.groups[planMap.gid], hid = planMap.hid;
   planMap.on = false; if(planMap.layer) planMap.layer.clearLayers();
   const bar = document.getElementById('planMapBar'); if(bar) bar.hidden = true;
+  fcMapWind();
   renderPlan();
   if(back && g && (g.hunts || {})[hid]) openPlan(g, hid);
 }
 function planMapRender(){
   const bar = document.getElementById('planMapBar');
-  if(!planMap.on){ if(planMap.layer) planMap.layer.clearLayers(); if(bar) bar.hidden = true; return; }
+  if(!planMap.on){ if(planMap.layer) planMap.layer.clearLayers(); if(bar) bar.hidden = true; fcMapWind(); return; }
   const c = planMapCtx();
   if(!c){ planMapStop(false); toast('Jakten finns inte längre.'); return; }
   if(!planMap.layer) planMap.layer = L.layerGroup().addTo(map);
@@ -7020,12 +7047,15 @@ function planMapRender(){
     L.marker([p.lat, p.lng], {icon:L.divIcon({className:'pm-icon' + (who ? ' set' : ' free') + (warn ? ' warn' : ''), html:who ? `<span class="pm-ring"></span><span class="pm-lbl">${esc(who)}${warn ? ' ⚠' : ''}</span>` : '<span class="pm-hit"></span>', iconSize:[44, 44], iconAnchor:[22, Math.round(22 + head)]}), zIndexOffset:3000, keyboard:true, title:`${p.name || 'Pass'}: ${who || 'ledigt'}`})
       .on('click', () => planMapPick(p.id)).addTo(planMap.layer);
   }
+  fcMapWind();
   if(!bar) return;
   bar.hidden = false;
-  bar.innerHTML = `<div class="pm-head"><b>Placera skyttar</b><span class="small muted">${set} av ${c.passes.length} pass har en skytt. Tryck på ett pass.</span></div>
+  bar.innerHTML = `<div class="pm-head"><b>Placera skyttar</b><span class="small muted">${c.passes.length ? `${set} av ${c.passes.length} pass har en skytt. Tryck på ett pass.` : 'Det finns inga pass eller jakttorn i jaktens områden.'}</span></div>
+    ${fcMapRowHtml(c.g, c.hid, c.hunt)}
     ${c.ds.length ? `<select class="input" id="pmScope" aria-label="Såt">${c.ds.map(([k, d], i) => `<option value="${esc(k)}"${k === c.did ? ' selected' : ''}>${i + 1}. ${esc(driveName(d))}</option>`).join('')}</select>` : ''}
     <div class="actions"><button class="btn primary grow" type="button" id="pmDone">Klar</button></div>`;
   bar.querySelector('#pmDone').addEventListener('click', () => planMapStop(true));
+  bar.querySelectorAll('[data-fcs]').forEach(b => b.addEventListener('click', () => fcMapStep(+b.dataset.fcs)));
   const sc = bar.querySelector('#pmScope'); if(sc) sc.addEventListener('change', () => { planMap.did = sc.value; renderPlan(); });
 }
 function planMapPick(pid){
@@ -7204,6 +7234,183 @@ function openDirs(g, hid, pid){
   });
 }
 $('#popPlan').addEventListener('change', e => { state.settings.planOn = e.target.checked; save(); renderPlan(); });
+
+/* ---------- Väder och vind för planerade jakter ----------
+   Prognosen för jaktdagen hämtas från Open-Meteo (gratis, utan nyckel), för mitten av jaktens områden.
+   Den visas på jaktens kort under Planera och överst i Planera jakten: väder, temperatur, nederbörd och vind
+   timme för timme under jakttiden. Prognosen räcker 16 dagar fram (i dag och 15 dagar till).
+   Under Placera skyttar på kartan visar de blå pilarna prognosens vind för vald timme i stället för vinden just nu.
+   Saknas ett värde i svaret visas raden ändå, utan det värdet. */
+const FC_DAYS = 16, FC_TTL = 30 * 60000, FC_RETRY = 60000;
+const fc = {cache:{}, busy:{}, sel:{}, open:{}, place:{}};
+const WMO = {0:'Klart', 1:'Mest klart', 2:'Halvklart', 3:'Mulet', 45:'Dimma', 48:'Dimma med rimfrost',
+  51:'Lätt duggregn', 53:'Duggregn', 55:'Tätt duggregn', 56:'Underkylt duggregn', 57:'Underkylt duggregn',
+  61:'Lätt regn', 63:'Regn', 65:'Kraftigt regn', 66:'Underkylt regn', 67:'Kraftigt underkylt regn',
+  71:'Lätt snöfall', 73:'Snöfall', 75:'Kraftigt snöfall', 77:'Snökorn', 80:'Lätta regnskurar', 81:'Regnskurar',
+  82:'Kraftiga regnskurar', 85:'Snöbyar', 86:'Kraftiga snöbyar', 95:'Åska', 96:'Åska med hagel', 99:'Åska med kraftigt hagel'};
+const wmoText = c => WMO[c] || '';
+const pad2 = n => String(n).padStart(2, '0');
+const fcIso = t => { const d = new Date(t); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
+const fcArrow = dir => `<svg viewBox="0 0 24 24" style="transform:rotate(${Math.round((dir + 180) % 360)}deg)" aria-hidden="true"><path d="M12 3l5 9h-3.5v9h-3v-9H7z" fill="currentColor"/></svg>`;
+
+/* Platsen: mitten av jaktens områden, annars passen, annars min position eller kartans mitt (som då sparas,
+   så att prognosen inte hämtas på nytt varje gång kartan flyttas). */
+function fcAreaPts(g, hunt){
+  const pts = [];
+  for(const aid of planAreaIds(g, hunt)){ const a = areaById(aid); if(a) for(const r of areaRings(a)) for(const q of r) pts.push(q); }
+  return pts;
+}
+function fcPlace(g, hid, hunt){
+  let pts = fcAreaPts(g, hunt);
+  if(!pts.length) pts = planPasses(g, hunt).map(p => [p.lat, p.lng]);
+  if(pts.length){ const c = L.latLngBounds(pts).getCenter(); return {lat:c.lat, lng:c.lng}; }
+  const k = g.id + '/' + hid;
+  if(!fc.place[k]){ const c = myPos ? myPos : map.getCenter(); fc.place[k] = {lat:c.lat, lng:c.lng}; }
+  return fc.place[k];
+}
+/* Timmarna som visas: jakttiden. En jakt som startas för hand har ingen starttid: då dagtid, 06 till 18.
+   Under en pågående jakt: från timmen nu. */
+function fcHours(hunt){
+  const now = Date.now(), live = huntLive(hunt, now), timed = !hunt.manual && !!hunt.starts;
+  let a = live ? new Date(now).getHours() : timed ? new Date(hunt.starts).getHours() : 6, b = new Date(hunt.expires).getHours();
+  if(!timed && !live) b = Math.min(b, 18);
+  if(live && fcIso(hunt.expires) !== fcIso(now)) b = 23;
+  if(b < a) b = live ? 23 : Math.max(a, 18);
+  return [a, b];
+}
+/* Prognosen för jakten: läget och, om den är hämtad, timmarna under jakttiden. Hämtar den om det behövs. */
+function fcGet(g, hid, hunt){
+  const live = huntLive(hunt), day = live ? todayISO() : huntDay(hunt), p = fcPlace(g, hid, hunt);
+  const ahead = Math.round((dayMs(day) - dayMs(todayISO())) / 864e5);
+  const key = `${day}@${p.lat.toFixed(2)},${p.lng.toFixed(2)}`;
+  const x = {key, day, p, ahead, far:ahead >= FC_DAYS, past:ahead < 0, live};
+  if(x.far || x.past) return x;
+  const c = fc.cache[key];
+  if(!c || Date.now() - c.at > (c.err ? FC_RETRY : FC_TTL)) fcLoad(key, day, p);
+  x.busy = !!fc.busy[key];
+  if(c && c.rows){ const [a, b] = fcHours(hunt); x.rows = c.rows.filter(r => r.h >= a && r.h <= b); x.err = !x.rows.length; }
+  else x.err = !!(c && c.err);
+  return x;
+}
+async function fcLoad(key, day, p){
+  if(fc.busy[key]) return;
+  fc.busy[key] = true;
+  try {
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${p.lat.toFixed(3)}&longitude=${p.lng.toFixed(3)}&hourly=temperature_2m,precipitation,precipitation_probability,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=ms&timezone=auto&start_date=${day}&end_date=${day}`);
+    if(!r.ok) throw new Error('http');
+    const H = (await r.json()).hourly || {}, T = Array.isArray(H.time) ? H.time : [];
+    const v = (k, i) => Array.isArray(H[k]) && typeof H[k][i] === 'number' ? H[k][i] : null;
+    const rows = T.map((t, i) => ({day:String(t).slice(0, 10), h:+String(t).slice(11, 13), temp:v('temperature_2m', i), pr:v('precipitation', i), pp:v('precipitation_probability', i),
+      code:v('weather_code', i), speed:v('wind_speed_10m', i), dir:v('wind_direction_10m', i), gust:v('wind_gusts_10m', i)}))
+      .filter(x => x.day === day && x.speed != null && x.dir != null);
+    if(!rows.length) throw new Error('data');
+    fc.cache[key] = {at:Date.now(), rows};
+  } catch(e){ fc.cache[key] = {at:Date.now(), err:true}; }
+  fc.busy[key] = false;
+  fcPaint(key);
+}
+/* Sammanfattning: vanligaste vädret (vid lika det sämre), temperaturen, nederbörden och vinden.
+   Vindriktningen är medelvärdet av timmarnas vindar, där en starkare vind väger mer. */
+function fcSum(rows){
+  let x = 0, y = 0, pr = 0, hasPr = false, gust = null; const temps = [], speeds = [], codes = {};
+  for(const r of rows){
+    const a = r.dir * Math.PI / 180; x += Math.sin(a) * (r.speed || 0.1); y += Math.cos(a) * (r.speed || 0.1);
+    speeds.push(r.speed); if(r.temp != null) temps.push(r.temp);
+    if(r.pr != null){ pr += r.pr; hasPr = true; }
+    if(r.gust != null) gust = Math.max(gust == null ? 0 : gust, r.gust);
+    if(r.code != null) codes[r.code] = (codes[r.code] || 0) + 1;
+  }
+  const code = Object.keys(codes).map(Number).sort((a, b) => codes[b] - codes[a] || b - a)[0];
+  return {dir:(Math.atan2(x, y) * 180 / Math.PI + 360) % 360, smin:Math.min(...speeds), smax:Math.max(...speeds), gust,
+    tmin:temps.length ? Math.min(...temps) : null, tmax:temps.length ? Math.max(...temps) : null, pr:hasPr ? pr : null, code:code == null ? null : code};
+}
+const fcSpan = (a, b, u) => Math.round(a) === Math.round(b) ? `${Math.round(a)} ${u}` : `${Math.round(a)}–${Math.round(b)} ${u}`;
+const fcSel = (g, hid, rows) => { const s = fc.sel[g.id + '/' + hid]; return rows.find(r => r.h === s) || rows[0]; };
+
+/* Rutan med prognosen. mode 'plan': i Planera jakten, där en timme kan väljas och visas på kartan.
+   mode 'card': på jaktens kort, hopfälld till en rad. */
+function fcBoxHtml(g, hid, hunt, mode){
+  const x = fcGet(g, hid, hunt);
+  return `<div class="fc fc-${mode}" data-fc="${esc(x.key)}" data-g="${esc(g.id)}" data-h="${esc(hid)}" data-mode="${mode}">${fcInner(g, hid, hunt, mode, x)}</div>`;
+}
+function fcInner(g, hid, hunt, mode, x){
+  x = x || fcGet(g, hid, hunt);
+  const k = g.id + '/' + hid;
+  if(x.far){ const from = fcIso(dayMs(x.day) - (FC_DAYS - 1) * 864e5); return `<div class="small muted">Väderprognosen för ${esc(fmtDay(x.day))} kommer ${esc(fmtDay(from))}. Den räcker ${FC_DAYS} dagar fram.</div>`; }
+  if(x.past) return '';
+  if(!x.rows){
+    if(x.err) return `<div class="small muted">Väderprognosen kunde inte hämtas. <button class="linkbtn" type="button" data-fcr>Försök igen</button></div>`;
+    return `<div class="small muted">Hämtar väderprognosen …</div>`;
+  }
+  const s = fcSum(x.rows), sel = fcSel(g, hid, x.rows), [a, b] = fcHours(hunt);
+  const when = `kl. ${pad2(a)}–${pad2(b)}`;
+  const weather = [s.code != null ? wmoText(s.code) : '', s.tmin != null ? fcSpan(s.tmin, s.tmax, '°C') : '', s.pr != null ? (s.pr >= 0.1 ? fmtNum(Math.round(s.pr * 10) / 10) + ' mm' : 'uppehåll') : ''].filter(Boolean).join(', ');
+  const windTxt = `vind från <b>${dirName(s.dir)}</b>, ${fcSpan(s.smin, s.smax, 'm/s')}${s.gust != null ? `, byar upp till ${Math.round(s.gust)} m/s` : ''}`;
+  const head = `<div class="fc-row fc-head" aria-hidden="true"><span>Tid</span><span>Vind m/s (byar)</span><span>Temp</span><span>Nederbörd</span><span>Väder</span></div>`;
+  const row = r => {
+    const cells = `<span class="fc-t">${pad2(r.h)}</span><span class="fc-w">${fcArrow(r.dir)} ${dirName(r.dir)} ${Math.round(r.speed)}${r.gust != null ? ` <span class="muted">(${Math.round(r.gust)})</span>` : ''}</span><span>${r.temp != null ? Math.round(r.temp) + '°' : ''}</span><span>${r.pr != null && r.pr >= 0.1 ? fmtNum(Math.round(r.pr * 10) / 10) + ' mm' : r.pp ? `<span class="muted">${Math.round(r.pp)} %</span>` : ''}</span><span class="fc-x">${esc(wmoText(r.code))}</span>`;
+    const label = `Kl. ${pad2(r.h)}: vind från ${dirName(r.dir)} ${Math.round(r.speed)} meter per sekund${r.gust != null ? `, byar ${Math.round(r.gust)}` : ''}${r.temp != null ? `, ${Math.round(r.temp)} grader` : ''}${r.code != null ? ', ' + wmoText(r.code).toLowerCase() : ''}`;
+    return mode === 'plan' && !x.live ? `<button class="fc-row${r === sel ? ' on' : ''}" type="button" data-fch="${r.h}" aria-pressed="${r === sel}" aria-label="${esc(label)}">${cells}</button>`
+      : `<div class="fc-row" role="listitem" aria-label="${esc(label)}">${cells}</div>`;
+  };
+  const table = `<div class="fc-tab" role="list">${head}${x.rows.map(row).join('')}</div>`;
+  const src = `<div class="small muted fc-src">Prognos från Open-Meteo för mitten av jaktens område${x.live ? ', resten av dagen' : ''}. Pilarna visar vart vinden blåser. Nedtonad procent: risken för nederbörd.</div>`;
+  if(mode === 'card'){
+    const open = fc.open[k] ? ' open' : '';
+    return `<details class="fc-box" data-hk="${esc(k)}"${open}><summary><span class="fc-i">${fcArrow(s.dir)}</span> Väder ${esc(when)}: ${esc(weather)}${weather ? ', ' : ''}${windTxt}</summary>${table}${src}</details>`;
+  }
+  const sun = sunTimes(x.day, x.p.lat, x.p.lng);
+  const sunTxt = sun.polar ? '' : ` Solen går upp ${hm(sun.rise)} och ned ${hm(sun.set)}.`;
+  return `<div class="fc-sum">${esc(fmtDay(x.day))} ${esc(when)}: ${esc(weather)}${weather ? '.' : ''} <span class="fc-i">${fcArrow(s.dir)}</span> ${windTxt.charAt(0).toUpperCase() + windTxt.slice(1)}.${sunTxt}</div>
+    ${table}${src}
+    ${x.live ? '' : `<div class="btnrow"><button class="btn sm" type="button" data-fcmap>Visa vinden kl. ${pad2(sel.h)} på kartan</button></div>`}`;
+}
+/* Ritar om rutorna för en prognos när den är hämtad, utan att rita om resten av panelen eller dialogen. */
+function fcPaint(key){
+  for(const el of $$('.fc[data-fc]')){
+    if(el.dataset.fc !== key) continue;
+    const g = cloud.groups[el.dataset.g], hunt = g && (g.hunts || {})[el.dataset.h];
+    if(hunt) el.innerHTML = fcInner(g, el.dataset.h, hunt, el.dataset.mode);
+  }
+  if(planMap.on) planMapRender();
+}
+document.addEventListener('toggle', e => { const d = e.target; if(d.matches && d.matches('details.fc-box')) fc.open[d.dataset.hk] = d.open; }, true);
+document.addEventListener('click', e => {
+  const box = e.target.closest && e.target.closest('.fc[data-fc]'); if(!box) return;
+  const b = e.target.closest('[data-fch],[data-fcr],[data-fcmap]'); if(!b) return;
+  const g = cloud.groups[box.dataset.g], hid = box.dataset.h, hunt = g && (g.hunts || {})[hid]; if(!hunt) return;
+  if('fcr' in b.dataset){ delete fc.cache[box.dataset.fc]; fcGet(g, hid, hunt); fcPaint(box.dataset.fc); }
+  else if('fch' in b.dataset){ fc.sel[g.id + '/' + hid] = +b.dataset.fch; fcPaint(box.dataset.fc); }
+  else planMapStart(g, hid);
+});
+
+/* Placera skyttar på kartan: pilarna visar prognosens vind för vald timme (inte under en pågående jakt,
+   då visar de vinden just nu). Raden i listen väljer timme. */
+function fcMapRowHtml(g, hid, hunt){
+  if(huntLive(hunt)) return '';
+  const x = fcGet(g, hid, hunt);
+  if(x.far) return `<div class="small muted">Väderprognosen kommer ${esc(fmtDay(fcIso(dayMs(x.day) - (FC_DAYS - 1) * 864e5)))}.</div>`;
+  if(!x.rows) return `<div class="small muted">${x.err ? 'Väderprognosen kunde inte hämtas.' : 'Hämtar väderprognosen …'}</div>`;
+  const r = fcSel(g, hid, x.rows), i = x.rows.indexOf(r);
+  return `<div class="pm-wind"><button class="iconbtn" type="button" data-fcs="-1" aria-label="Timmen före"${i <= 0 ? ' disabled' : ''}>‹</button>
+    <span class="fc-w">${fcArrow(r.dir)} Prognos kl. ${pad2(r.h)}: vind från <b>${dirName(r.dir)}</b> ${Math.round(r.speed)} m/s${r.gust != null ? `, byar ${Math.round(r.gust)}` : ''}</span>
+    <button class="iconbtn" type="button" data-fcs="1" aria-label="Timmen efter"${i >= x.rows.length - 1 ? ' disabled' : ''}>›</button></div>`;
+}
+function fcMapStep(d){
+  const g = cloud.groups[planMap.gid], hid = planMap.hid, hunt = g && (g.hunts || {})[hid]; if(!hunt) return;
+  const x = fcGet(g, hid, hunt); if(!x.rows) return;
+  const i = Math.max(0, Math.min(x.rows.length - 1, x.rows.indexOf(fcSel(g, hid, x.rows)) + d));
+  fc.sel[g.id + '/' + hid] = x.rows[i].h; planMapRender();
+}
+function fcMapWind(){
+  let w = null;
+  if(planMap.on){
+    const g = cloud.groups[planMap.gid], hunt = g && (g.hunts || {})[planMap.hid];
+    if(hunt && !huntLive(hunt)){ const x = fcGet(g, planMap.hid, hunt); if(x.rows){ const r = fcSel(g, planMap.hid, x.rows); w = {dir:r.dir, speed:r.speed, gust:r.gust, h:r.h}; } }
+  }
+  const was = wind.fc; wind.fc = w;
+  if(JSON.stringify(was || null) !== JSON.stringify(w)) windRender();
+}
 
 /* ---------- Krypterade meddelanden i jakten ----------
    Varje enhet har ett eget nyckelpar (ECDH P-256). Den privata nyckeln skapas i webbläsaren, kan inte exporteras
@@ -8610,7 +8817,7 @@ document.addEventListener('focusout', () => setTimeout(unscroll, 50));
 window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { setSheet(sheet, true); map.invalidateSize(); }, 120); });
 
 /* Testkrok */
-window.__fk = {LM, lmPick, lmPickBounds, lmCred, lmKeys, lmCount, lmGet, lmTile, lmSources, openOffline, openMeshBox, MESH, meshUrl, meshFit, meshSosText, meshMeText, meshOn, meshVia, utf8Len, stopSharing, loc, locFix, locStop, locate, photoShrink, photoSet, photoGet, photoMem, pinNoNow, pinNo:p => pinNo(p), noOf:(s, p) => noOf(s, p), openDirs, ppMini, fromSweref99, parseBorderFile, simplifyRing, pinLook, pinGeom, setPinLook, pinSvg, areaAt, setLastArea:v => { lastAreaId = v; }, driveFocus, passMatrixHtml, planMap, planMapStart, planMapStop, pocket, pocketOn, pocketOff, posLost, gpsPos, webHide, posMarkers:() => posMarkers, calIcs, icsFold, calGcalUrl, natQ, natUpdAsk, NAT, natTok, natId, natGpsStart, checkedIn, huntInvitesCheck, calInvites, joinByCode, renderPositions, follow, posFocus, pinVisible, renderAreaView, nav, setTab, openTeam, navBack, drawerOpen, docsPdf, docs, openDocs, docsLock, docsRemind, planStands, planFocus, driveList, lottery, passIssues, renderDriveBar, driveBarHide:() => driveBar.hide, swUpd, openCal, calHunts, startHunt, isoWeek, huntState, passNeighbors, pinById, roseSvg, neighborList, sosOthers, renderSos, power, powerUpdate, gpsMode:() => ({watch:cloud.watchId != null, timer:!!cloud.gpsTimer}), checkPass, sunTimes, msgPlain:() => msgPlain, msgPeopleFor:(gid, hid) => msgPeople(cloud.groups[gid], hid), compassState:() => ({heading:compass.heading, rot:compass.rot}), planHunts, maskRuns, maskDirs, openPlan, planLayer:() => planLayer, meRings:() => meRings.radii.slice(), meRingRadii, setMeRings, forgetMe, fmtDist, panLine:() => pan.line, renumberPlan, renumberNext, passRest, passNum, passName, openRenumber, undoRenumber, heat, heatPoints, zoomToArea, startCompass, compass, renderObs, wind, pan, measure:() => measure, distM, bearingDeg, crossLatLng, crossPoint, panToCross, setSheet, sheet:() => sheet, renderAll, drawingPts:() => drawing && drawing.pts, shots:() => shots, shotImgToLatLng, loupe, trail, showMe, personColor, areaHa, parseBorder, parseRing, startDrawing, openAreaForm, roads, cloud, VILT, viltLawful, viltRows, parseCfg, state:() => state, toSweref99TM, parseKML, parseGPX, parseCSV, parseGeoJSON, map, gbif, setSvampMode, loadGbifInView, fitAll, startPlacing, openPinForm};
+window.__fk = {fc, fcGet, fcSum, fcHours, fcMapWind, wmoText, windCur, LM, lmPick, lmPickBounds, lmCred, lmKeys, lmCount, lmGet, lmTile, lmSources, openOffline, openMeshBox, MESH, meshUrl, meshFit, meshSosText, meshMeText, meshOn, meshVia, utf8Len, stopSharing, loc, locFix, locStop, locate, photoShrink, photoSet, photoGet, photoMem, pinNoNow, pinNo:p => pinNo(p), noOf:(s, p) => noOf(s, p), openDirs, ppMini, fromSweref99, parseBorderFile, simplifyRing, pinLook, pinGeom, setPinLook, pinSvg, areaAt, setLastArea:v => { lastAreaId = v; }, driveFocus, passMatrixHtml, planMap, planMapStart, planMapStop, pocket, pocketOn, pocketOff, posLost, gpsPos, webHide, posMarkers:() => posMarkers, calIcs, icsFold, calGcalUrl, natQ, natUpdAsk, NAT, natTok, natId, natGpsStart, checkedIn, huntInvitesCheck, calInvites, joinByCode, renderPositions, follow, posFocus, pinVisible, renderAreaView, nav, setTab, openTeam, navBack, drawerOpen, docsPdf, docs, openDocs, docsLock, docsRemind, planStands, planFocus, driveList, lottery, passIssues, renderDriveBar, driveBarHide:() => driveBar.hide, swUpd, openCal, calHunts, startHunt, isoWeek, huntState, passNeighbors, pinById, roseSvg, neighborList, sosOthers, renderSos, power, powerUpdate, gpsMode:() => ({watch:cloud.watchId != null, timer:!!cloud.gpsTimer}), checkPass, sunTimes, msgPlain:() => msgPlain, msgPeopleFor:(gid, hid) => msgPeople(cloud.groups[gid], hid), compassState:() => ({heading:compass.heading, rot:compass.rot}), planHunts, maskRuns, maskDirs, openPlan, planLayer:() => planLayer, meRings:() => meRings.radii.slice(), meRingRadii, setMeRings, forgetMe, fmtDist, panLine:() => pan.line, renumberPlan, renumberNext, passRest, passNum, passName, openRenumber, undoRenumber, heat, heatPoints, zoomToArea, startCompass, compass, renderObs, wind, pan, measure:() => measure, distM, bearingDeg, crossLatLng, crossPoint, panToCross, setSheet, sheet:() => sheet, renderAll, drawingPts:() => drawing && drawing.pts, shots:() => shots, shotImgToLatLng, loupe, trail, showMe, personColor, areaHa, parseBorder, parseRing, startDrawing, openAreaForm, roads, cloud, VILT, viltLawful, viltRows, parseCfg, state:() => state, toSweref99TM, parseKML, parseGPX, parseCSV, parseGeoJSON, map, gbif, setSvampMode, loadGbifInView, fitAll, startPlacing, openPinForm};
 })();
 </script>
 </body>

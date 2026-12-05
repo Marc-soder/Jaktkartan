@@ -497,6 +497,8 @@ function planBodyRender(force){
   };
   const now = Date.now(), upcoming = !live && hunt.expires > now;
   let h = `<p class="note" style="margin-top:0"><b>${esc(hunt.name)}</b> · ${upcoming ? (hunt.manual ? 'planerad' : 'startar ' + esc(fmtTime(hunt.starts))) : 'pågår'}. Planen syns för alla i jakten, även gästerna, och tas bort när jakten avslutas.</p>`;
+  // Väder och vind för jaktdagen (se wx.js)
+  h += `<h3 class="sec">Väder och vind</h3>${fcBoxHtml(g, hid, hunt, 'plan')}`;
   // Pass: egenskaper, förbjudna riktningar, och vem som står var när jakten inte är uppdelad i såtar
   h += `<h3 class="sec">Pass och jakttorn</h3><p class="note" style="margin-top:0">${ds.length ? 'Vem som står var väljs för varje såt längre ned.' : 'Vem som står var gäller hela jakten. Rita såtar längre ned för att dela upp jakten.'} Lättillgängligt, hagel eller kula och skjutriktningarna sparas på passet och gäller i alla jakter. Skjutriktningarna kan ändras för bara den här jakten.</p>`;
   if(!passes.length) h += `<p class="note" style="margin-top:0">Det finns inga pass eller jakttorn i jaktens områden. Lägg ut nålar av typen Pass eller Jakttorn i ett område som delas med laget.</p>`;
@@ -749,7 +751,8 @@ function planMapStart(g, hid, did){
   Object.assign(planMap, {on:true, gid:g.id, hid, did:did || null});
   closeModal(); map.closePopup();
   if(!isDesktop()) setSheet('peek');
-  const c = planMapCtx(), pts = c ? c.passes.map(p => [p.lat, p.lng]) : [];
+  const c = planMapCtx(); let pts = c ? c.passes.map(p => [p.lat, p.lng]) : [];
+  if(!pts.length && c) pts = fcAreaPts(c.g, c.hunt);
   if(pts.length === 1) map.setView(pts[0], 16, {animate:false});
   else if(pts.length) map.fitBounds(L.latLngBounds(pts).pad(0.25), {maxZoom:17, animate:false});
   renderPlan();
@@ -758,12 +761,13 @@ function planMapStop(back){
   const g = cloud.groups[planMap.gid], hid = planMap.hid;
   planMap.on = false; if(planMap.layer) planMap.layer.clearLayers();
   const bar = document.getElementById('planMapBar'); if(bar) bar.hidden = true;
+  fcMapWind();
   renderPlan();
   if(back && g && (g.hunts || {})[hid]) openPlan(g, hid);
 }
 function planMapRender(){
   const bar = document.getElementById('planMapBar');
-  if(!planMap.on){ if(planMap.layer) planMap.layer.clearLayers(); if(bar) bar.hidden = true; return; }
+  if(!planMap.on){ if(planMap.layer) planMap.layer.clearLayers(); if(bar) bar.hidden = true; fcMapWind(); return; }
   const c = planMapCtx();
   if(!c){ planMapStop(false); toast('Jakten finns inte längre.'); return; }
   if(!planMap.layer) planMap.layer = L.layerGroup().addTo(map);
@@ -777,12 +781,15 @@ function planMapRender(){
     L.marker([p.lat, p.lng], {icon:L.divIcon({className:'pm-icon' + (who ? ' set' : ' free') + (warn ? ' warn' : ''), html:who ? `<span class="pm-ring"></span><span class="pm-lbl">${esc(who)}${warn ? ' ⚠' : ''}</span>` : '<span class="pm-hit"></span>', iconSize:[44, 44], iconAnchor:[22, Math.round(22 + head)]}), zIndexOffset:3000, keyboard:true, title:`${p.name || 'Pass'}: ${who || 'ledigt'}`})
       .on('click', () => planMapPick(p.id)).addTo(planMap.layer);
   }
+  fcMapWind();
   if(!bar) return;
   bar.hidden = false;
-  bar.innerHTML = `<div class="pm-head"><b>Placera skyttar</b><span class="small muted">${set} av ${c.passes.length} pass har en skytt. Tryck på ett pass.</span></div>
+  bar.innerHTML = `<div class="pm-head"><b>Placera skyttar</b><span class="small muted">${c.passes.length ? `${set} av ${c.passes.length} pass har en skytt. Tryck på ett pass.` : 'Det finns inga pass eller jakttorn i jaktens områden.'}</span></div>
+    ${fcMapRowHtml(c.g, c.hid, c.hunt)}
     ${c.ds.length ? `<select class="input" id="pmScope" aria-label="Såt">${c.ds.map(([k, d], i) => `<option value="${esc(k)}"${k === c.did ? ' selected' : ''}>${i + 1}. ${esc(driveName(d))}</option>`).join('')}</select>` : ''}
     <div class="actions"><button class="btn primary grow" type="button" id="pmDone">Klar</button></div>`;
   bar.querySelector('#pmDone').addEventListener('click', () => planMapStop(true));
+  bar.querySelectorAll('[data-fcs]').forEach(b => b.addEventListener('click', () => fcMapStep(+b.dataset.fcs)));
   const sc = bar.querySelector('#pmScope'); if(sc) sc.addEventListener('change', () => { planMap.did = sc.value; renderPlan(); });
 }
 function planMapPick(pid){

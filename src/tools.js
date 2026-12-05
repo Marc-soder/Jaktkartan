@@ -20,7 +20,7 @@ const blocked = () => placing || drawing || (typeof cal !== 'undefined' && cal) 
    Vinden hämtas från Open-Meteo (gratis, utan nyckel). De blå pilarna rör sig med vinden över hela den synliga kartan
    och visar vart vittringen driver. (Ett gult område från min position fanns tidigare, men togs bort: pilarna räcker.) */
 map.createPane('wind'); map.getPane('wind').style.zIndex = 450; map.getPane('wind').style.pointerEvents = 'none';
-const wind = {data:null, at:0, from:null, busy:false, canvas:null, raf:0, timer:null};
+const wind = {data:null, fc:null, at:0, from:null, busy:false, canvas:null, raf:0, timer:null};
 // Påslagen från början. Bara den som själv stängt av den (wind === false) har den avstängd.
 const windOn = () => state.settings.wind !== false;
 function windOrigin(){ return myPos ? L.latLng(myPos.lat, myPos.lng) : map.getCenter(); }
@@ -39,18 +39,21 @@ async function windFetch(force){
   } catch(e){ if(!wind.data) toast('Vinden kunde inte hämtas just nu.'); }
   wind.busy = false; windRender();
 }
+/* Vinden som pilarna visar: prognosens vind under Placera skyttar (wind.fc, se wx.js), annars vinden just nu. */
+const windCur = () => wind.fc || wind.data;
+const windShown = () => windOn() || !!wind.fc;
 function windRender(){
-  if(!windOn() || !wind.data){ windChip(); windAnim(false); renderWindNote(); return; }
+  if(!windShown() || !windCur()){ windChip(); windAnim(false); renderWindNote(); return; }
   windChip(); windAnim(true); renderWindNote();
 }
 function windChip(){
   const el = $('#windChip'); if(!el) return;
-  el.hidden = !windOn();
-  if(!windOn()) return;
-  const d = wind.data;
-  el.innerHTML = d ? `<svg viewBox="0 0 24 24" style="transform:rotate(${(d.dir + 180) % 360}deg)" aria-hidden="true"><path d="M12 3l5 9h-3.5v9h-3v-9H7z" fill="currentColor"/></svg><span><b>${dirName(d.dir)}</b> ${fmtNum(d.speed)} m/s${d.gust != null ? ` <span class="muted">byar ${fmtNum(d.gust)}</span>` : ''}</span>`
+  el.hidden = !windShown();
+  if(!windShown()) return;
+  const d = windCur(), f = wind.fc;
+  el.innerHTML = d ? `<svg viewBox="0 0 24 24" style="transform:rotate(${(d.dir + 180) % 360}deg)" aria-hidden="true"><path d="M12 3l5 9h-3.5v9h-3v-9H7z" fill="currentColor"/></svg><span><b>${dirName(d.dir)}</b> ${fmtNum(d.speed)} m/s${d.gust != null ? ` <span class="muted">byar ${fmtNum(d.gust)}</span>` : ''}${f ? ` <span class="muted">prognos kl. ${String(f.h).padStart(2, '0')}</span>` : ''}</span>`
     : `<span>${wind.busy ? 'Hämtar vind …' : 'Ingen vinddata'}</span>`;
-  el.title = d ? `Vind från ${dirName(d.dir)} (${Math.round(d.dir)}°). Tryck för att hämta igen.` : '';
+  el.title = !d ? '' : f ? `Prognos för jakten kl. ${String(f.h).padStart(2, '0')}: vind från ${dirName(d.dir)} (${Math.round(d.dir)}°).` : `Vind från ${dirName(d.dir)} (${Math.round(d.dir)}°). Tryck för att hämta igen.`;
 }
 const fmtNum = v => (Math.round(v * 10) / 10).toLocaleString('sv-SE');
 function renderWindNote(){
@@ -74,7 +77,7 @@ function windAnim(on){
 }
 function windFrame(t){
   wind.raf = 0;
-  const d = wind.data, cv = wind.canvas; if(!d || !cv || cv.hidden) return;
+  const d = windCur(), cv = wind.canvas; if(!d || !cv || cv.hidden) return;
   // Utan sparläge: rita bara om cirka 30 gånger i sekunden (varannan skärmuppdatering)
   if(!power.on && t - (wind.lastT || 0) < WIND_FRAME_MS - 4){ wind.raf = requestAnimationFrame(windFrame); return; }
   wind.lastT = t;
@@ -114,7 +117,10 @@ function windFrame(t){
 }
 map.on('moveend', () => { if(windOn()) windFetch(); });
 $('#popWind').addEventListener('change', e => setWind(e.target.checked));
-$('#windChip').addEventListener('click', () => { windFetch(true); toast('Hämtar vinden igen …', 1500); });
+$('#windChip').addEventListener('click', () => {
+  if(wind.fc){ toast(`Pilarna visar prognosen för jakten kl. ${String(wind.fc.h).padStart(2, '0')}. Byt timme i listen nedanför.`, 4000); return; }
+  windFetch(true); toast('Hämtar vinden igen …', 1500);
+});
 
 /* ---------- Kryss med avståndsringar ----------
    Visas i mitten av den synliga kartan medan man panorerar och zoomar, och en stund efteråt.
