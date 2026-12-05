@@ -473,6 +473,91 @@ with sync_playwright() as p:
     check(not errors, f'inga JS-fel på dator: {errors[:3]}')
     ctx.close()
 
+    # ---------- Kartor offline (Lantmäteriet) och Meshtastic utan nät ----------
+    lm = {'calls': 0, 'net': True}
+    LM_AUTH = 'Basic ' + __import__('base64').b64encode('testare:hemligt'.encode()).decode()
+    def lm_route(r):
+        u = r.request.url
+        if 'maps.lantmateriet.se' in u:
+            h = {'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization', 'Access-Control-Allow-Methods': 'GET, OPTIONS'}
+            if r.request.method == 'OPTIONS':
+                return r.fulfill(status=204, headers=h)
+            if not lm['net']:
+                return r.abort('internetdisconnected')
+            lm['calls'] += 1
+            if r.request.headers.get('authorization') != LM_AUTH:
+                return r.fulfill(status=401, body='Unauthorized', content_type='text/html', headers={'WWW-Authenticate': 'Basic realm="x"'})   # utan CORS, som hos Lantmäteriet
+            return r.fulfill(status=200, body=tile['osm'], content_type='image/png', headers=h)
+        return route(r)
+    ctx = br.new_context(viewport={'width': 1280, 'height': 820}, color_scheme='light')
+    ctx.route('**/*', lm_route)
+    pg = ctx.new_page(); lerr = []
+    pg.on('pageerror', lambda e: lerr.append(str(e)))
+    pg.goto(APP); pg.wait_for_timeout(1000)
+    pg.evaluate("""window.__toasts = []; new MutationObserver(() => window.__toasts.push(document.getElementById('toast').textContent)).observe(document.getElementById('toast'), {childList:true, characterData:true, subtree:true});
+      window.__mesh = []; document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('a'); if(a && a.href.startsWith('meshtastic:')){ e.preventDefault(); window.__mesh.push(a.href); } }, true);""")
+    pg.click('#btnLayers'); pg.wait_for_timeout(150)
+    check(pg.is_visible('#popOffline') and 'Terrängkarta' in pg.inner_text('#baseOpts'), 'Kartlager har Terrängkarta (Lantmäteriet) och knappen Kartor offline')
+    pg.click('#popOffline'); pg.wait_for_timeout(200)
+    check(pg.is_visible('#lmU') and pg.is_visible('#lmP') and not pg.is_visible('#lmGo'), 'utan inloggning frågar Kartor offline efter användarnamn och lösenord hos Lantmäteriet')
+    pg.fill('#lmU', 'testare'); pg.fill('#lmP', 'fel'); pg.click('#lmSave'); pg.wait_for_timeout(600)
+    check(any('godtog inte inloggningen' in t for t in pg.evaluate('window.__toasts')) and pg.evaluate('__fk.lmCred()') is None, 'fel lösenord: Lantmäteriet godtar inte inloggningen och den sparas inte')
+    pg.fill('#lmP', 'hemligt'); pg.click('#lmSave'); pg.wait_for_timeout(600)
+    check(pg.evaluate('__fk.lmCred() && __fk.lmCred().u') == 'testare' and pg.is_visible('#lmGo') and 'testare' in pg.inner_text('.modal'), 'rätt inloggning sparas på enheten och nedladdning visas')
+    pg.click('#lmClose')
+    # En jaktmark med gräns går att välja, och för stora områden går inte att ladda ned
+    pg.evaluate("(() => { const a = __fk.state().areas[0]; a.border = '58.715,14.595;58.725,14.595;58.725,14.615;58.715,14.615'; __fk.map.setView([58.72, 14.60], 9); })()"); pg.wait_for_timeout(300)
+    pg.evaluate('__fk.openOffline()'); pg.wait_for_timeout(200)
+    opts = pg.eval_on_selector_all('#lmSrc option', 'o => o.map(x => x.textContent)')
+    check(opts[0] == 'Det som syns på kartan' and 'Exempel: Jaktmarken' in opts, f'man kan ladda ned det som syns eller en jaktmark ({opts})')
+    check(pg.input_value('#lmSrc') != 'view', 'finns en jaktmark med gräns är den förvald')
+    pg.select_option('#lmSrc', 'view'); pg.wait_for_timeout(100)
+    check(pg.is_disabled('#lmGo') and 'för stort' in pg.inner_text('#lmEst'), 'ett för stort område (hela kartvyn på zoomnivå 9) kan inte laddas ned')
+    pg.select_option('#lmSrc', label='Exempel: Jaktmarken'); pg.wait_for_timeout(100)
+    n_est = pg.evaluate("(() => { const s = __fk.lmSources().find(x => x.name === 'Exempel: Jaktmarken'); return __fk.lmCount(s.b, 8, 15); })()")
+    check(not pg.is_disabled('#lmGo') and pg.input_value('#lmName') == 'Exempel: Jaktmarken' and f'{n_est} kartrutor' in pg.inner_text('#lmEst'), f'jaktmarken: {n_est} rutor för zoomnivå 8–15, med namnet förifyllt')
+    c0 = lm['calls']
+    pg.click('#lmGo')
+    for _ in range(40):
+        pg.wait_for_timeout(150)
+        if pg.evaluate('(__fk.state().settings.offAreas || []).length'): break
+    pg.wait_for_timeout(300)
+    oa = pg.evaluate('__fk.state().settings.offAreas')
+    check(len(oa) == 1 and oa[0]['tiles'] == n_est and lm['calls'] - c0 == n_est and oa[0]['bytes'] > 0 and 'Exempel: Jaktmarken' in pg.inner_text('#lmList'), f'jaktmarken laddas ned: {lm["calls"] - c0} rutor hämtade med inloggning och sparade ({oa and oa[0]["tiles"]})')
+    pg.screenshot(path=f'{SHOTS}/d_kartor_offline.png')
+    # Utan nät: kartan visas från de sparade rutorna, och inget hämtas från Lantmäteriet
+    lm['net'] = False; c1 = lm['calls']
+    pg.click('#lmClose'); pg.evaluate("document.querySelector('input[name=base][value=lm]').click()"); pg.wait_for_timeout(200)
+    pg.evaluate('__fk.map.setView([58.72, 14.605], 14)'); pg.wait_for_timeout(1500)
+    loaded = pg.evaluate("document.querySelectorAll('.leaflet-tile-loaded').length")
+    check(pg.evaluate('__fk.state().settings.base') == 'lm' and loaded >= 4 and lm['calls'] == c1, f'utan nät visas Lantmäteriets karta från de sparade rutorna ({loaded} rutor)')
+    pg.evaluate('__fk.map.setView([58.72, 14.605], 17)'); pg.wait_for_timeout(1200)
+    check(pg.evaluate("document.querySelectorAll('.leaflet-tile-loaded').length") >= 1, 'på zoomnivå 17 förstoras zoomnivå 15, även utan nät')
+    pg.screenshot(path=f'{SHOTS}/d_lantmateriet_offline.png')
+    pg.evaluate('__fk.openOffline()'); pg.wait_for_timeout(200)
+    pg.click('[data-lm-del]'); pg.click('[data-lm-del]'); pg.wait_for_timeout(600)
+    k = pg.evaluate("__fk.lmKeys(__fk.lmSources().find(x => x.name === 'Exempel: Jaktmarken').b, 15, 15)[0]")
+    check(pg.evaluate('(__fk.state().settings.offAreas || []).length') == 0 and pg.evaluate(f"__fk.lmGet('{k}').then(v => !v)"), 'Ta bort raderar den nedladdade kartan från telefonen')
+    pg.click('#lmClose')
+    # Meshtastic-knappen på kartan: fungerar utan nät och utan jaktlag (som i flygplansläge)
+    check(not pg.is_visible('#btnMesh'), 'utan Meshtastic finns ingen Meshtastic-knapp på kartan')
+    pg.evaluate("(() => { __fk.MESH.force = true; __fk.state().settings.mesh = {on:true, ch:1, via:'net'}; __fk.renderAll(); })()"); pg.wait_for_timeout(200)
+    check(pg.is_visible('#btnMesh'), 'med Meshtastic påslaget finns knappen på kartan, även utan inloggning och jakt')
+    pg.click('#btnMesh'); pg.wait_for_timeout(200)
+    check('kanal 1' in pg.inner_text('.modal') and 'flygplansläge' in pg.inner_text('.modal'), 'fönstret säger kanal och att det fungerar i flygplansläge')
+    pg.fill('#meshText', 'ö' * 110); pg.wait_for_timeout(100)
+    check(pg.inner_text('#meshCount').startswith('220 / 200') and 'over' in pg.get_attribute('#meshCount', 'class'), 'räknaren visar byte och blir röd över 200')
+    pg.click('#meshSend'); pg.wait_for_timeout(200)
+    check(pg.evaluate('window.__mesh.length') == 0 and pg.is_visible('#meshText'), 'för lång text skickas inte')
+    pg.fill('#meshText', 'Samling vid vägen'); pg.click('#meshSend'); pg.wait_for_timeout(200)
+    u = pg.evaluate('window.__mesh[0] || ""')
+    check(u.startswith('meshtastic://meshtastic/messages?contactKey=1%5Eall&message=') and urllib.parse.unquote(u.split('message=')[1]) == 'Samling vid vägen' and not pg.is_visible('#meshText'), f'Skicka öppnar Meshtastic med texten i kanal 1 ({u[:80]})')
+    pg.evaluate('__fk.showMe(58.72, 14.61, 6)'); pg.click('#btnMesh'); pg.wait_for_timeout(150); pg.click('#meshPos'); pg.wait_for_timeout(200)
+    u = urllib.parse.unquote(pg.evaluate('window.__mesh[1] || ""'))
+    check('58.72000, 14.61000' in u and 'SWEREF' in u, 'Skicka min position fungerar från knappen på kartan')
+    check(not lerr, f'kartor offline och Meshtastic: inga JS-fel {lerr[:2]}')
+    ctx.close()
+
     # ---------- Mobil, mörkt läge ----------
     for scheme in ('light', 'dark'):
         ctx = br.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True, color_scheme=scheme)

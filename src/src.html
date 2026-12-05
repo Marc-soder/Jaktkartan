@@ -288,6 +288,12 @@ body.loupe-on .compass,body.loupe-on .mode-chip,body.loupe-on .powerchip{visibil
 .chat-bar{position:sticky;bottom:-24px;z-index:2;display:flex;align-items:flex-end;gap:6px;margin:8px -4px -24px;padding:8px 4px 24px;background:var(--bg)}
 .chat-bar textarea.input{flex:1;height:40px;min-height:40px;max-height:120px;resize:none;padding:8px 10px;font-size:15px;line-height:1.4}
 .chat-bar .btn,.chat-bar .iconbtn{flex:none;height:40px}
+.lm-row{display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.lm-prog{display:grid;gap:4px;margin-top:8px}
+.lm-bar{height:8px;border-radius:4px;background:var(--surface-2);overflow:hidden}
+.lm-bar span{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+.mesh-count{text-align:right}
+.mesh-count.over{color:var(--danger);font-weight:700}
 .iconbtn.mesh-tg.on{background:var(--accent);border-color:var(--accent);color:#fff}
 .chat-bar.mesh textarea.input{border-color:var(--accent)}
 .msg{padding:8px 10px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line)}
@@ -660,6 +666,7 @@ input[type=color].color-opt::-webkit-color-swatch{border:0;border-radius:50%}
   </button>
   <div class="ctrl-gap"></div>
   <button class="ctrl" id="btnObs" type="button" title="Viltobservation i jakten" aria-label="Lägg in viltobservation" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.5" cy="15.5" r="3.5"/><circle cx="17.5" cy="15.5" r="3.5"/><path d="M10 15.5h4M4 13l2-7h3l1 6M20 13l-2-7h-3l-1 6"/></svg></button>
+  <button class="ctrl" id="btnMesh" type="button" title="Meshtastic" aria-label="Skicka via Meshtastic" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 13v8"/><circle cx="12" cy="11" r="2"/><path d="M8.5 7.5a5 5 0 0 0 0 7M15.5 7.5a5 5 0 0 1 0 7M5.6 4.6a9 9 0 0 0 0 12.8M18.4 4.6a9 9 0 0 1 0 12.8"/></svg></button>
   <button class="ctrl sos" id="btnSos" type="button" title="Nödläge" aria-label="Nödläge: skicka nödlarm till jaktlaget" hidden>SOS</button>
   <button class="ctrl" id="btnMeasure" type="button" title="Mät avstånd" aria-label="Mät avstånd" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/></svg></button>
   <button class="ctrl" id="btnZoomIn" type="button" title="Zooma in" aria-label="Zooma in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
@@ -669,6 +676,7 @@ input[type=color].color-opt::-webkit-color-swatch{border:0;border-radius:50%}
 <div class="layer-pop" id="layerPop" hidden role="dialog" aria-label="Kartlager">
   <h3 class="sec">Bakgrund</h3>
   <div id="baseOpts"></div>
+  <button class="base-opt" type="button" id="popOffline" style="width:100%;border:0;background:none;text-align:left;color:inherit;font:inherit"><span style="width:18px;text-align:center;font-weight:700;color:var(--accent)" aria-hidden="true">↓</span><span><strong>Kartor offline</strong><small>Ladda ned Lantmäteriets karta för jaktmarken, så att den syns utan täckning</small></span></button>
   <label class="base-opt" id="satLabelsRow"><input type="checkbox" id="satLabels"><span>Ortnamn och gränser på satellit</span></label>
   <div class="pop-sep"></div>
   <label class="base-opt"><input type="checkbox" id="popRoads"><span><strong>Skogsvägar och stigar</strong><small id="roadNote">Från OpenStreetMap, syns när du zoomat in</small></span></label>
@@ -1072,6 +1080,7 @@ const canvasR = L.canvas({padding:0.5});
 const BASES = {
   osm:  {label:'Karta', sub:'OpenStreetMap', make:() => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:20,maxNativeZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-bidragsgivare'})},
   topo: {label:'Terräng', sub:'OpenTopoMap, höjdkurvor', make:() => L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{subdomains:'abc',maxZoom:20,maxNativeZoom:17,attribution:'Kartdata © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, SRTM · Kartstil © <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)'})},
+  lm:   {label:'Terrängkarta', sub:'Lantmäteriet, kan laddas ned för offline', make:() => lmLayer()},
   sat:  {label:'Satellit', sub:'Esri World Imagery', make:() => L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:18,attribution:'Bilder © Esri, Maxar, Earthstar Geographics m.fl.'})},
 };
 const satLabelLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:18,pane:'labels'});
@@ -1088,6 +1097,7 @@ function setBase(key){
     tileStat.err++;
     if(!tileStat.warned && tileStat.err >= 4 && tileStat.ok === 0){
       tileStat.warned = true;
+      if(key === 'lm' && !lmCred()){ toast('Lantmäteriets karta kräver ett konto hos Lantmäteriet. Lägg in det under Kartlager, Kartor offline.', 8000); return; }
       toast(location.protocol === 'file:' && key === 'osm'
         ? 'OpenStreetMap laddas inte när filen öppnas lokalt. Välj Terräng eller Satellit, eller lägg filen på en webbadress.'
         : 'Kartbilderna laddas inte. Öppna sidan i Chrome eller Safari – förhandsvisningar i appar blockerar kartbilder. Annars: kontrollera nätverket.', 9000);
@@ -2332,7 +2342,7 @@ document.addEventListener('focusout', () => setTimeout(unscroll, 50));
 window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { setSheet(sheet, true); map.invalidateSize(); }, 120); });
 
 /* Testkrok */
-window.__fk = {MESH, meshUrl, meshFit, meshSosText, meshMeText, meshOn, meshVia, utf8Len, stopSharing, loc, locFix, locStop, locate, photoShrink, photoSet, photoGet, photoMem, pinNoNow, pinNo:p => pinNo(p), noOf:(s, p) => noOf(s, p), openDirs, ppMini, fromSweref99, parseBorderFile, simplifyRing, pinLook, pinGeom, setPinLook, pinSvg, areaAt, setLastArea:v => { lastAreaId = v; }, driveFocus, passMatrixHtml, planMap, planMapStart, planMapStop, pocket, pocketOn, pocketOff, posLost, gpsPos, webHide, posMarkers:() => posMarkers, calIcs, icsFold, calGcalUrl, natQ, natUpdAsk, NAT, natTok, natId, natGpsStart, checkedIn, huntInvitesCheck, calInvites, joinByCode, renderPositions, follow, posFocus, pinVisible, renderAreaView, nav, setTab, openTeam, navBack, drawerOpen, docsPdf, docs, openDocs, docsLock, docsRemind, planStands, planFocus, driveList, lottery, passIssues, renderDriveBar, driveBarHide:() => driveBar.hide, swUpd, openCal, calHunts, startHunt, isoWeek, huntState, passNeighbors, pinById, roseSvg, neighborList, sosOthers, renderSos, power, powerUpdate, gpsMode:() => ({watch:cloud.watchId != null, timer:!!cloud.gpsTimer}), checkPass, sunTimes, msgPlain:() => msgPlain, msgPeopleFor:(gid, hid) => msgPeople(cloud.groups[gid], hid), compassState:() => ({heading:compass.heading, rot:compass.rot}), planHunts, maskRuns, maskDirs, openPlan, planLayer:() => planLayer, meRings:() => meRings.radii.slice(), meRingRadii, setMeRings, forgetMe, fmtDist, panLine:() => pan.line, renumberPlan, renumberNext, passRest, passNum, passName, openRenumber, undoRenumber, heat, heatPoints, zoomToArea, startCompass, compass, renderObs, wind, pan, measure:() => measure, distM, bearingDeg, crossLatLng, crossPoint, panToCross, setSheet, sheet:() => sheet, renderAll, drawingPts:() => drawing && drawing.pts, shots:() => shots, shotImgToLatLng, loupe, trail, showMe, personColor, areaHa, parseBorder, parseRing, startDrawing, openAreaForm, roads, cloud, VILT, viltLawful, viltRows, parseCfg, state:() => state, toSweref99TM, parseKML, parseGPX, parseCSV, parseGeoJSON, map, gbif, setSvampMode, loadGbifInView, fitAll, startPlacing, openPinForm};
+window.__fk = {LM, lmCred, lmKeys, lmCount, lmGet, lmTile, lmSources, openOffline, openMeshBox, MESH, meshUrl, meshFit, meshSosText, meshMeText, meshOn, meshVia, utf8Len, stopSharing, loc, locFix, locStop, locate, photoShrink, photoSet, photoGet, photoMem, pinNoNow, pinNo:p => pinNo(p), noOf:(s, p) => noOf(s, p), openDirs, ppMini, fromSweref99, parseBorderFile, simplifyRing, pinLook, pinGeom, setPinLook, pinSvg, areaAt, setLastArea:v => { lastAreaId = v; }, driveFocus, passMatrixHtml, planMap, planMapStart, planMapStop, pocket, pocketOn, pocketOff, posLost, gpsPos, webHide, posMarkers:() => posMarkers, calIcs, icsFold, calGcalUrl, natQ, natUpdAsk, NAT, natTok, natId, natGpsStart, checkedIn, huntInvitesCheck, calInvites, joinByCode, renderPositions, follow, posFocus, pinVisible, renderAreaView, nav, setTab, openTeam, navBack, drawerOpen, docsPdf, docs, openDocs, docsLock, docsRemind, planStands, planFocus, driveList, lottery, passIssues, renderDriveBar, driveBarHide:() => driveBar.hide, swUpd, openCal, calHunts, startHunt, isoWeek, huntState, passNeighbors, pinById, roseSvg, neighborList, sosOthers, renderSos, power, powerUpdate, gpsMode:() => ({watch:cloud.watchId != null, timer:!!cloud.gpsTimer}), checkPass, sunTimes, msgPlain:() => msgPlain, msgPeopleFor:(gid, hid) => msgPeople(cloud.groups[gid], hid), compassState:() => ({heading:compass.heading, rot:compass.rot}), planHunts, maskRuns, maskDirs, openPlan, planLayer:() => planLayer, meRings:() => meRings.radii.slice(), meRingRadii, setMeRings, forgetMe, fmtDist, panLine:() => pan.line, renumberPlan, renumberNext, passRest, passNum, passName, openRenumber, undoRenumber, heat, heatPoints, zoomToArea, startCompass, compass, renderObs, wind, pan, measure:() => measure, distM, bearingDeg, crossLatLng, crossPoint, panToCross, setSheet, sheet:() => sheet, renderAll, drawingPts:() => drawing && drawing.pts, shots:() => shots, shotImgToLatLng, loupe, trail, showMe, personColor, areaHa, parseBorder, parseRing, startDrawing, openAreaForm, roads, cloud, VILT, viltLawful, viltRows, parseCfg, state:() => state, toSweref99TM, parseKML, parseGPX, parseCSV, parseGeoJSON, map, gbif, setSvampMode, loadGbifInView, fitAll, startPlacing, openPinForm};
 })();
 </script>
 </body>

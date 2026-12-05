@@ -949,6 +949,12 @@ body.loupe-on .compass,body.loupe-on .mode-chip,body.loupe-on .powerchip{visibil
 .chat-bar{position:sticky;bottom:-24px;z-index:2;display:flex;align-items:flex-end;gap:6px;margin:8px -4px -24px;padding:8px 4px 24px;background:var(--bg)}
 .chat-bar textarea.input{flex:1;height:40px;min-height:40px;max-height:120px;resize:none;padding:8px 10px;font-size:15px;line-height:1.4}
 .chat-bar .btn,.chat-bar .iconbtn{flex:none;height:40px}
+.lm-row{display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.lm-prog{display:grid;gap:4px;margin-top:8px}
+.lm-bar{height:8px;border-radius:4px;background:var(--surface-2);overflow:hidden}
+.lm-bar span{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+.mesh-count{text-align:right}
+.mesh-count.over{color:var(--danger);font-weight:700}
 .iconbtn.mesh-tg.on{background:var(--accent);border-color:var(--accent);color:#fff}
 .chat-bar.mesh textarea.input{border-color:var(--accent)}
 .msg{padding:8px 10px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line)}
@@ -1321,6 +1327,7 @@ input[type=color].color-opt::-webkit-color-swatch{border:0;border-radius:50%}
   </button>
   <div class="ctrl-gap"></div>
   <button class="ctrl" id="btnObs" type="button" title="Viltobservation i jakten" aria-label="Lägg in viltobservation" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.5" cy="15.5" r="3.5"/><circle cx="17.5" cy="15.5" r="3.5"/><path d="M10 15.5h4M4 13l2-7h3l1 6M20 13l-2-7h-3l-1 6"/></svg></button>
+  <button class="ctrl" id="btnMesh" type="button" title="Meshtastic" aria-label="Skicka via Meshtastic" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 13v8"/><circle cx="12" cy="11" r="2"/><path d="M8.5 7.5a5 5 0 0 0 0 7M15.5 7.5a5 5 0 0 1 0 7M5.6 4.6a9 9 0 0 0 0 12.8M18.4 4.6a9 9 0 0 1 0 12.8"/></svg></button>
   <button class="ctrl sos" id="btnSos" type="button" title="Nödläge" aria-label="Nödläge: skicka nödlarm till jaktlaget" hidden>SOS</button>
   <button class="ctrl" id="btnMeasure" type="button" title="Mät avstånd" aria-label="Mät avstånd" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/></svg></button>
   <button class="ctrl" id="btnZoomIn" type="button" title="Zooma in" aria-label="Zooma in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
@@ -1330,6 +1337,7 @@ input[type=color].color-opt::-webkit-color-swatch{border:0;border-radius:50%}
 <div class="layer-pop" id="layerPop" hidden role="dialog" aria-label="Kartlager">
   <h3 class="sec">Bakgrund</h3>
   <div id="baseOpts"></div>
+  <button class="base-opt" type="button" id="popOffline" style="width:100%;border:0;background:none;text-align:left;color:inherit;font:inherit"><span style="width:18px;text-align:center;font-weight:700;color:var(--accent)" aria-hidden="true">↓</span><span><strong>Kartor offline</strong><small>Ladda ned Lantmäteriets karta för jaktmarken, så att den syns utan täckning</small></span></button>
   <label class="base-opt" id="satLabelsRow"><input type="checkbox" id="satLabels"><span>Ortnamn och gränser på satellit</span></label>
   <div class="pop-sep"></div>
   <label class="base-opt"><input type="checkbox" id="popRoads"><span><strong>Skogsvägar och stigar</strong><small id="roadNote">Från OpenStreetMap, syns när du zoomat in</small></span></label>
@@ -1738,6 +1746,7 @@ const canvasR = L.canvas({padding:0.5});
 const BASES = {
   osm:  {label:'Karta', sub:'OpenStreetMap', make:() => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:20,maxNativeZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-bidragsgivare'})},
   topo: {label:'Terräng', sub:'OpenTopoMap, höjdkurvor', make:() => L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{subdomains:'abc',maxZoom:20,maxNativeZoom:17,attribution:'Kartdata © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, SRTM · Kartstil © <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)'})},
+  lm:   {label:'Terrängkarta', sub:'Lantmäteriet, kan laddas ned för offline', make:() => lmLayer()},
   sat:  {label:'Satellit', sub:'Esri World Imagery', make:() => L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:18,attribution:'Bilder © Esri, Maxar, Earthstar Geographics m.fl.'})},
 };
 const satLabelLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:18,pane:'labels'});
@@ -1754,6 +1763,7 @@ function setBase(key){
     tileStat.err++;
     if(!tileStat.warned && tileStat.err >= 4 && tileStat.ok === 0){
       tileStat.warned = true;
+      if(key === 'lm' && !lmCred()){ toast('Lantmäteriets karta kräver ett konto hos Lantmäteriet. Lägg in det under Kartlager, Kartor offline.', 8000); return; }
       toast(location.protocol === 'file:' && key === 'osm'
         ? 'OpenStreetMap laddas inte när filen öppnas lokalt. Välj Terräng eller Satellit, eller lägg filen på en webbadress.'
         : 'Kartbilderna laddas inte. Öppna sidan i Chrome eller Safari – förhandsvisningar i appar blockerar kartbilder. Annars: kontrollera nätverket.', 9000);
@@ -7550,6 +7560,217 @@ function meshToggle(){
   toast(meshVia() ? `Skickar via Meshtastic, ${meshChName(meshCfg().ch)}. Meddelandet går till alla på kanalen.` : 'Skickar via internet, krypterat i Jaktkartan.', 4000);
 }
 
+/* Knappen på kartan: skriv och skicka via Meshtastic utan att vara i en jakt. Behöver varken nät eller Firebase,
+   så den fungerar även i flygplansläge (med Bluetooth påslaget, så att Meshtastic-appen når radion). */
+function openMeshBox(){
+  openModal(`<h2>Meshtastic</h2>
+    <p class="note" style="margin-top:0">Går till alla på ${esc(meshChName(meshCfg().ch))}. Fungerar utan mobilnät, även i flygplansläge, om Bluetooth är på och Meshtastic-appen är ansluten till radion.</p>
+    <label class="field"><span>Meddelande</span><textarea class="input" id="meshText" rows="3" maxlength="${MESH_MAX}" placeholder="Skriv här"></textarea></label>
+    <div class="small muted mesh-count" id="meshCount">0 / ${MESH_MAX} byte</div>
+    <div class="actions"><button class="btn primary grow" type="button" id="meshSend">Skicka</button><button class="btn" type="button" id="meshPos">Skicka min position</button><button class="btn ghost" type="button" id="meshClose">Stäng</button></div>`, m => {
+    const ta = m.querySelector('#meshText'), cnt = m.querySelector('#meshCount');
+    ta.addEventListener('input', () => { const n = utf8Len(ta.value); cnt.textContent = `${n} / ${MESH_MAX} byte`; cnt.classList.toggle('over', n > MESH_MAX); });
+    m.querySelector('#meshClose').addEventListener('click', closeModal);
+    m.querySelector('#meshPos').addEventListener('click', () => { if(!meshPos()){ meshSendPos(); return; } closeModal(); meshSendPos(); });
+    m.querySelector('#meshSend').addEventListener('click', () => {
+      const text = ta.value.trim(); if(!text){ toast('Skriv ett meddelande.'); ta.focus(); return; }
+      if(meshSendText(text)) closeModal();
+    });
+    setTimeout(() => ta.focus(), 50);
+  });
+}
+function meshRender(){ const b = $('#btnMesh'); if(b) b.hidden = !meshOn(); }
+$('#btnMesh').addEventListener('click', openMeshBox);
+
+/* ---------- Kartor offline: Lantmäteriets Topografiska webbkarta ----------
+   Kartan (Topografisk webbkarta Visning, cache) är öppna data från Lantmäteriet, men tjänsten kräver inloggning:
+   ett eget, kostnadsfritt konto hos Lantmäteriet (Geotorget). Användarnamn och lösenord sparas bara på enheten
+   (localStorage 'jk.lm') och skickas bara till Lantmäteriet. De ligger aldrig i koden eller i Firebase.
+   Kartrutorna hämtas med fetch, eftersom en vanlig <img> inte kan skicka inloggningen.
+   Ett område (det som syns på kartan, eller en jaktmark) kan laddas ned för zoomnivå 8–15 och sparas i IndexedDB
+   ('jk-lm', nyckel 'z/x/y'). Sparade rutor används först, även med nät. Rutor som bara visas sparas inte.
+   Lantmäteriets karta finns till och med zoomnivå 15 och förstoras därefter.
+   Nedladdade områden: state.settings.offAreas = [{id, name, s, w, n, e, z0, z1, tiles, bytes, t}] */
+const LM = {maxZ:15, z0:8, z1:15, cap:4000, kbEst:20, run:null};
+const LM_URL = (z, x, y) => `https://maps.lantmateriet.se/open/topowebb-ccby/v1/wmts/1.0.0/topowebb/default/3857/${z}/${y}/${x}.png`;
+const LMKEY = 'jk.lm';
+function lmCred(){ try { const v = JSON.parse(lsGet(LMKEY) || 'null'); return v && v.u && v.p ? v : null; } catch(e){ return null; } }
+const lmAuth = c => 'Basic ' + btoa(unescape(encodeURIComponent(c.u + ':' + c.p)));
+
+/* IndexedDB för rutorna */
+let lmDbP = null;
+function lmDb(){
+  if(lmDbP) return lmDbP;
+  lmDbP = new Promise((res, rej) => {
+    const o = indexedDB.open('jk-lm', 1);
+    o.onupgradeneeded = () => o.result.createObjectStore('t');
+    o.onsuccess = () => res(o.result); o.onerror = () => rej(o.error);
+  });
+  lmDbP.catch(() => { lmDbP = null; });
+  return lmDbP;
+}
+function lmTx(mode, fn){
+  return lmDb().then(db => new Promise((res, rej) => {
+    const tx = db.transaction('t', mode), r = fn(tx.objectStore('t'));
+    tx.oncomplete = () => res(r && r.result); tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error);
+  }));
+}
+const lmGet = k => lmTx('readonly', s => s.get(k));
+const lmPut = (k, v) => lmTx('readwrite', s => s.put(v, k));
+const lmDelMany = keys => lmTx('readwrite', s => { keys.forEach(k => s.delete(k)); });
+
+/* Rutor i ett område (Web Mercator, samma numrering som OpenStreetMap) */
+const lmX = (lng, z) => Math.min(2 ** z - 1, Math.max(0, Math.floor((lng + 180) / 360 * 2 ** z)));
+const lmY = (lat, z) => { const r = lat * Math.PI / 180; return Math.min(2 ** z - 1, Math.max(0, Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * 2 ** z))); };
+function lmRange(b, z){ return {x0:lmX(b.w, z), x1:lmX(b.e, z), y0:lmY(b.n, z), y1:lmY(b.s, z)}; }
+function lmCount(b, z0, z1){ let n = 0; for(let z = z0; z <= z1; z++){ const r = lmRange(b, z); n += (r.x1 - r.x0 + 1) * (r.y1 - r.y0 + 1); } return n; }
+function lmKeys(b, z0, z1){
+  const out = [];
+  for(let z = z0; z <= z1; z++){ const r = lmRange(b, z); for(let x = r.x0; x <= r.x1; x++) for(let y = r.y0; y <= r.y1; y++) out.push(z + '/' + x + '/' + y); }
+  return out;
+}
+const lmCovers = (a, k) => { const [z, x, y] = k.split('/').map(Number); if(z < a.z0 || z > a.z1) return false; const r = lmRange(a, z); return x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1; };
+
+/* En ruta: den sparade om den finns, annars från Lantmäteriet (kräver inloggning). */
+async function lmFetch(z, x, y, c){
+  const r = await fetch(LM_URL(z, x, y), {headers:{Authorization:lmAuth(c)}, credentials:'omit', cache:'no-store'});
+  if(!r.ok) throw new Error('http ' + r.status);
+  return r.blob();
+}
+async function lmTile(z, x, y){
+  let hit = null; try { hit = await lmGet(z + '/' + x + '/' + y); } catch(e){}
+  if(hit && hit.b) return hit.b;
+  const c = lmCred(); if(!c) throw new Error('nokey');
+  return lmFetch(z, x, y, c);
+}
+const LmLayer = L.GridLayer.extend({
+  createTile(c, done){
+    const img = document.createElement('img'); img.alt = ''; img.setAttribute('role', 'presentation');
+    lmTile(c.z, c.x, c.y).then(b => {
+      const u = URL.createObjectURL(b);
+      img.onload = () => { URL.revokeObjectURL(u); done(null, img); };
+      img.onerror = () => { URL.revokeObjectURL(u); done(new Error('bild'), img); };
+      img.src = u;
+    }).catch(e => done(e, img));
+    return img;
+  }
+});
+function lmLayer(){ return new LmLayer({maxZoom:20, maxNativeZoom:LM.maxZ, attribution:'© <a href="https://www.lantmateriet.se/">Lantmäteriet</a>'}); }
+
+/* Inloggningen prövas med en ruta. Är användarnamn eller lösenord fel svarar Lantmäteriet utan CORS-rubriker,
+   så webbläsaren ser bara att anropet misslyckades: då kan det lika gärna vara nätet. */
+async function lmTest(c){
+  const z = 8;   // en ruta mitt i Sverige, som alltid finns
+  try { await lmFetch(z, lmX(15, z), lmY(59, z), c); return true; } catch(e){ return false; }
+}
+
+/* Vad som kan laddas ned: det som syns på kartan, eller en jaktmark (med lite marginal runt). */
+function lmSources(){
+  const v = map.getBounds(), out = [{id:'view', name:'Det som syns på kartan', b:{s:v.getSouth(), w:v.getWest(), n:v.getNorth(), e:v.getEast()}}];
+  for(const a of state.areas){
+    const pts = []; areaRings(a).forEach(r => r.forEach(p => pts.push(p)));
+    if(pts.length < 3) continue;
+    const bb = L.latLngBounds(pts).pad(0.15);
+    out.push({id:a.id, name:a.name || 'Jaktmark', b:{s:bb.getSouth(), w:bb.getWest(), n:bb.getNorth(), e:bb.getEast()}});
+  }
+  return out;
+}
+const fmtMB = bytes => bytes >= 1e6 ? (bytes / 1e6).toLocaleString('sv-SE', {maximumFractionDigits:1}) + ' MB' : Math.max(1, Math.round(bytes / 1e3)) + ' kB';
+
+/* Laddar ned rutorna, fyra åt gången. Rutor som redan finns hoppas över. */
+async function lmDownload(src, onProgress){
+  const c = lmCred(); if(!c) throw new Error('nokey');
+  const keys = lmKeys(src.b, LM.z0, LM.z1), run = {stop:false, done:0, fail:0, bytes:0, n:keys.length};
+  LM.run = run;
+  try { if(navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch(e){}
+  let i = 0;
+  const worker = async () => {
+    while(!run.stop && i < keys.length){
+      const k = keys[i++];
+      try {
+        const hit = await lmGet(k).catch(() => null);
+        if(hit && hit.b) run.bytes += hit.b.size;
+        else { const [z, x, y] = k.split('/').map(Number), b = await lmFetch(z, x, y, c); await lmPut(k, {b, t:Date.now()}); run.bytes += b.size; }
+      } catch(e){ run.fail++; }
+      run.done++; if(onProgress) onProgress(run);
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  LM.run = null;
+  return run;
+}
+/* Tar bort ett nedladdat område. Rutor som också hör till ett annat sparat område ligger kvar. */
+async function lmRemove(id){
+  const list = state.settings.offAreas || [], a = list.find(x => x.id === id); if(!a) return;
+  const rest = list.filter(x => x.id !== id);
+  const keys = lmKeys(a, a.z0, a.z1).filter(k => !rest.some(o => lmCovers(o, k)));
+  try { await lmDelMany(keys); } catch(e){}
+  state.settings.offAreas = rest; save();
+}
+
+/* Fönstret Kartor offline: inloggning, ladda ned, sparade områden */
+function openOffline(){
+  const c = lmCred(), list = state.settings.offAreas || [], srcs = lmSources();
+  const est = s => { const n = lmCount(s.b, LM.z0, LM.z1); return {n, txt:`${n.toLocaleString('sv-SE')} kartrutor, cirka ${fmtMB(n * LM.kbEst * 1000)}`}; };
+  openModal(`<h2>Kartor offline</h2>
+    <p class="note" style="margin-top:0">Lantmäteriets terrängkarta kan laddas ned och visas utan täckning, till exempel i flygplansläge. Kartan är öppna data men kräver ett eget, kostnadsfritt konto hos Lantmäteriet (Geotorget) med tillgång till <b>Topografisk webbkarta Visning, cache</b>.</p>
+    ${c ? `<div class="userrow"><span class="grow">Lantmäteriet: <b>${esc(c.u)}</b></span><button class="btn sm ghost" type="button" id="lmForget">Ta bort inloggningen</button></div>`
+    : `<label class="field"><span>Användarnamn hos Lantmäteriet</span><input class="input" id="lmU" autocomplete="username" autocapitalize="off" spellcheck="false"></label>
+      <label class="field"><span>Lösenord</span><input class="input" id="lmP" type="password" autocomplete="current-password"></label>
+      <div class="btnrow"><button class="btn sm primary" type="button" id="lmSave">Spara och prova</button><a class="btn sm ghost" href="https://geotorget.lantmateriet.se/" target="_blank" rel="noopener">Skapa konto</a></div>
+      <p class="note" style="margin-top:2px">Sparas bara i den här telefonen och skickas bara till Lantmäteriet.</p>`}
+    ${c ? `<h3 class="sec">Ladda ned</h3>
+      <label class="field" style="margin-top:0"><span>Område</span><select class="input" id="lmSrc">${srcs.map((s, i) => `<option value="${esc(s.id)}"${i === Math.min(1, srcs.length - 1) ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label>
+      <label class="field"><span>Namn</span><input class="input" id="lmName" maxlength="40"></label>
+      <p class="note" id="lmEst" style="margin-top:0"></p>
+      <div class="btnrow"><button class="btn sm primary" type="button" id="lmGo">Ladda ned</button><button class="btn sm ghost" type="button" id="lmStop" hidden>Avbryt</button></div>
+      <div class="lm-prog" id="lmProg" hidden><div class="lm-bar"><span id="lmBar"></span></div><span class="small" id="lmProgTxt"></span></div>` : ''}
+    <h3 class="sec">Sparade kartor</h3>
+    <div id="lmList">${list.length ? list.map(a => `<div class="lm-row"><span class="grow"><b>${esc(a.name)}</b><br><span class="small muted">${a.tiles.toLocaleString('sv-SE')} rutor · ${fmtMB(a.bytes)} · ${esc(new Date(a.t).toLocaleDateString('sv-SE'))}</span></span>
+      <button class="btn sm" type="button" data-lm-show="${esc(a.id)}">Visa</button><button class="btn sm ghost" type="button" data-lm-del="${esc(a.id)}">Ta bort</button></div>`).join('') : '<p class="note" style="margin-top:0">Inga ännu.</p>'}</div>
+    <p class="note">Kartan visas när du väljer <b>Terrängkarta, Lantmäteriet</b> under Bakgrund. Zoomnivå 8–15 laddas ned, vilket räcker från länsnivå till enskilda stigar. Högst ${LM.cap.toLocaleString('sv-SE')} rutor åt gången.</p>
+    <div class="actions">${state.settings.base !== 'lm' ? '<button class="btn primary grow" type="button" id="lmUse">Visa Lantmäteriets karta</button>' : ''}<button class="btn ghost" type="button" id="lmClose">Stäng</button></div>`, m => {
+    const q = s => m.querySelector(s);
+    q('#lmClose').addEventListener('click', () => { if(LM.run) LM.run.stop = true; closeModal(); });
+    const use = q('#lmUse'); if(use) use.addEventListener('click', () => { closeModal(); setBase('lm'); });
+    if(q('#lmForget')) q('#lmForget').addEventListener('click', e => confirmClick(e.currentTarget, 'Tryck igen för att ta bort', () => { try { localStorage.removeItem(LMKEY); } catch(er){} closeModal(); openOffline(); }));
+    if(q('#lmSave')) q('#lmSave').addEventListener('click', async e => {
+      const btn = e.currentTarget, u = q('#lmU').value.trim(), p = q('#lmP').value;
+      if(!u || !p){ toast('Fyll i användarnamn och lösenord.'); return; }
+      btn.disabled = true;
+      const ok = await lmTest({u, p});
+      if(!ok){ btn.disabled = false; toast(navigator.onLine === false ? 'Ingen täckning. Prova igen när du har nät.' : 'Lantmäteriet godtog inte inloggningen. Kontrollera användarnamn och lösenord, och att kontot har tillgång till Topografisk webbkarta Visning, cache.', 8000); return; }
+      lsSet(LMKEY, JSON.stringify({u, p})); toast('Inloggningen fungerar.'); closeModal(); openOffline();
+    });
+    const sel = q('#lmSrc');
+    const upd = () => { const s = srcs.find(x => x.id === sel.value), e = est(s), big = e.n > LM.cap;
+      q('#lmEst').textContent = big ? `${e.txt}. Det är för stort: zooma in på kartan eller välj en mindre jaktmark.` : e.txt + '.';
+      q('#lmGo').disabled = big; q('#lmName').value = s.id === 'view' ? 'Kartutsnitt ' + new Date().toLocaleDateString('sv-SE') : s.name; };
+    if(sel){ sel.addEventListener('change', upd); upd(); }
+    if(q('#lmGo')) q('#lmGo').addEventListener('click', async () => {
+      const s = srcs.find(x => x.id === sel.value); if(lmCount(s.b, LM.z0, LM.z1) > LM.cap) return;
+      const name = q('#lmName').value.trim() || s.name;
+      q('#lmGo').hidden = true; q('#lmStop').hidden = false; q('#lmProg').hidden = false; sel.disabled = true;
+      const run = await lmDownload(s, r => { if(!modalEl || !modalEl.contains(q('#lmBar'))) return; q('#lmBar').style.width = (100 * r.done / r.n) + '%'; q('#lmProgTxt').textContent = `${r.done} av ${r.n} · ${fmtMB(r.bytes)}`; });
+      if(run.stop){ toast('Nedladdningen avbröts. Det som hann laddas ned ligger kvar tills du laddar ned eller tar bort området.', 6000); }
+      else {
+        const list2 = (state.settings.offAreas || []).filter(a => !(a.name === name && a.s === s.b.s && a.n === s.b.n && a.w === s.b.w && a.e === s.b.e));
+        list2.push(Object.assign({id:'o' + uid().replace(/[^a-z0-9]/gi, ''), name, z0:LM.z0, z1:LM.z1, tiles:run.n - run.fail, bytes:run.bytes, t:Date.now()}, s.b));
+        state.settings.offAreas = list2; save();
+        toast(run.fail ? `${run.n - run.fail} av ${run.n} rutor laddades ned. ${run.fail} gick inte att hämta: prova igen med bättre täckning.` : `Kartan för ${name} är nedladdad (${fmtMB(run.bytes)}). Den visas nu även utan täckning.`, 7000);
+      }
+      if(modalEl){ closeModal(); openOffline(); }
+    });
+    if(q('#lmStop')) q('#lmStop').addEventListener('click', () => { if(LM.run) LM.run.stop = true; });
+    q('#lmList').addEventListener('click', e => {
+      const show = e.target.closest('[data-lm-show]'), del = e.target.closest('[data-lm-del]');
+      if(show){ const a = (state.settings.offAreas || []).find(x => x.id === show.dataset.lmShow); if(!a) return; closeModal(); if(state.settings.base !== 'lm') setBase('lm'); map.fitBounds([[a.s, a.w], [a.n, a.e]]); }
+      if(del) confirmClick(del, 'Tryck igen', async () => { await lmRemove(del.dataset.lmDel); closeModal(); openOffline(); toast('Den nedladdade kartan är borttagen.'); });
+    });
+  });
+}
+$('#popOffline').addEventListener('click', () => { toggleLayerPop(false); openOffline(); });
+
 /* ---------- Nödläge ----------
    Knappen SOS skickar ett nödlarm med min position till alla i mina jaktlag (medlemmar, och gäster i pågående jakter).
    Larmet ligger i groups/<lag>/sos/<uid> = {t, name, lat, lng, acc}. Positionen uppdateras medan larmet är aktivt.
@@ -7687,6 +7908,7 @@ function sosOnData(g, prev){
 }
 /* Kartan: röda markeringar för aktiva larm. Knappen och raden för mitt eget larm. */
 function renderSos(){
+  meshRender();
   sosLayer.clearLayers();
   for(const {uid:u, s} of sosOthers()){
     if(typeof s.lat !== 'number' || typeof s.lng !== 'number') continue;
@@ -8300,7 +8522,7 @@ document.addEventListener('focusout', () => setTimeout(unscroll, 50));
 window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { setSheet(sheet, true); map.invalidateSize(); }, 120); });
 
 /* Testkrok */
-window.__fk = {MESH, meshUrl, meshFit, meshSosText, meshMeText, meshOn, meshVia, utf8Len, stopSharing, loc, locFix, locStop, locate, photoShrink, photoSet, photoGet, photoMem, pinNoNow, pinNo:p => pinNo(p), noOf:(s, p) => noOf(s, p), openDirs, ppMini, fromSweref99, parseBorderFile, simplifyRing, pinLook, pinGeom, setPinLook, pinSvg, areaAt, setLastArea:v => { lastAreaId = v; }, driveFocus, passMatrixHtml, planMap, planMapStart, planMapStop, pocket, pocketOn, pocketOff, posLost, gpsPos, webHide, posMarkers:() => posMarkers, calIcs, icsFold, calGcalUrl, natQ, natUpdAsk, NAT, natTok, natId, natGpsStart, checkedIn, huntInvitesCheck, calInvites, joinByCode, renderPositions, follow, posFocus, pinVisible, renderAreaView, nav, setTab, openTeam, navBack, drawerOpen, docsPdf, docs, openDocs, docsLock, docsRemind, planStands, planFocus, driveList, lottery, passIssues, renderDriveBar, driveBarHide:() => driveBar.hide, swUpd, openCal, calHunts, startHunt, isoWeek, huntState, passNeighbors, pinById, roseSvg, neighborList, sosOthers, renderSos, power, powerUpdate, gpsMode:() => ({watch:cloud.watchId != null, timer:!!cloud.gpsTimer}), checkPass, sunTimes, msgPlain:() => msgPlain, msgPeopleFor:(gid, hid) => msgPeople(cloud.groups[gid], hid), compassState:() => ({heading:compass.heading, rot:compass.rot}), planHunts, maskRuns, maskDirs, openPlan, planLayer:() => planLayer, meRings:() => meRings.radii.slice(), meRingRadii, setMeRings, forgetMe, fmtDist, panLine:() => pan.line, renumberPlan, renumberNext, passRest, passNum, passName, openRenumber, undoRenumber, heat, heatPoints, zoomToArea, startCompass, compass, renderObs, wind, pan, measure:() => measure, distM, bearingDeg, crossLatLng, crossPoint, panToCross, setSheet, sheet:() => sheet, renderAll, drawingPts:() => drawing && drawing.pts, shots:() => shots, shotImgToLatLng, loupe, trail, showMe, personColor, areaHa, parseBorder, parseRing, startDrawing, openAreaForm, roads, cloud, VILT, viltLawful, viltRows, parseCfg, state:() => state, toSweref99TM, parseKML, parseGPX, parseCSV, parseGeoJSON, map, gbif, setSvampMode, loadGbifInView, fitAll, startPlacing, openPinForm};
+window.__fk = {LM, lmCred, lmKeys, lmCount, lmGet, lmTile, lmSources, openOffline, openMeshBox, MESH, meshUrl, meshFit, meshSosText, meshMeText, meshOn, meshVia, utf8Len, stopSharing, loc, locFix, locStop, locate, photoShrink, photoSet, photoGet, photoMem, pinNoNow, pinNo:p => pinNo(p), noOf:(s, p) => noOf(s, p), openDirs, ppMini, fromSweref99, parseBorderFile, simplifyRing, pinLook, pinGeom, setPinLook, pinSvg, areaAt, setLastArea:v => { lastAreaId = v; }, driveFocus, passMatrixHtml, planMap, planMapStart, planMapStop, pocket, pocketOn, pocketOff, posLost, gpsPos, webHide, posMarkers:() => posMarkers, calIcs, icsFold, calGcalUrl, natQ, natUpdAsk, NAT, natTok, natId, natGpsStart, checkedIn, huntInvitesCheck, calInvites, joinByCode, renderPositions, follow, posFocus, pinVisible, renderAreaView, nav, setTab, openTeam, navBack, drawerOpen, docsPdf, docs, openDocs, docsLock, docsRemind, planStands, planFocus, driveList, lottery, passIssues, renderDriveBar, driveBarHide:() => driveBar.hide, swUpd, openCal, calHunts, startHunt, isoWeek, huntState, passNeighbors, pinById, roseSvg, neighborList, sosOthers, renderSos, power, powerUpdate, gpsMode:() => ({watch:cloud.watchId != null, timer:!!cloud.gpsTimer}), checkPass, sunTimes, msgPlain:() => msgPlain, msgPeopleFor:(gid, hid) => msgPeople(cloud.groups[gid], hid), compassState:() => ({heading:compass.heading, rot:compass.rot}), planHunts, maskRuns, maskDirs, openPlan, planLayer:() => planLayer, meRings:() => meRings.radii.slice(), meRingRadii, setMeRings, forgetMe, fmtDist, panLine:() => pan.line, renumberPlan, renumberNext, passRest, passNum, passName, openRenumber, undoRenumber, heat, heatPoints, zoomToArea, startCompass, compass, renderObs, wind, pan, measure:() => measure, distM, bearingDeg, crossLatLng, crossPoint, panToCross, setSheet, sheet:() => sheet, renderAll, drawingPts:() => drawing && drawing.pts, shots:() => shots, shotImgToLatLng, loupe, trail, showMe, personColor, areaHa, parseBorder, parseRing, startDrawing, openAreaForm, roads, cloud, VILT, viltLawful, viltRows, parseCfg, state:() => state, toSweref99TM, parseKML, parseGPX, parseCSV, parseGeoJSON, map, gbif, setSvampMode, loadGbifInView, fitAll, startPlacing, openPinForm};
 })();
 </script>
 </body>
