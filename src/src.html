@@ -2022,18 +2022,44 @@ function showMe(lat, lng, acc){
 }
 /* Glöm positionen (används av testerna). */
 function forgetMe(){ myPos = null; if(meMarker){ map.removeLayer(meMarker); map.removeLayer(meCircle); meMarker = meCircle = null; } panLine(null); meRingsRender(); }
+/* Min position på kartan. Telefonens första svar kommer ofta från mobilnätet och wifi och kan vara fel på hundratals
+   meter. Därför fortsätter mätningen så länge sidan syns, som i kartappar, och positionen blir exakt när GPS:en har fått
+   kontakt med satelliterna. En sämre mätning ersätter inte en bättre som är färsk. Är positionen fortfarande osäker efter
+   en stund får man veta varför: oftast att telefonen bara ger appen ungefärlig plats. */
+const loc = {on:false, watch:null, t:0, start:0, warned:false};
+const LOC_FRESH = 15000, LOC_ROUGH = 500, LOC_WARN_MS = 30000;
+function locFix(pos){
+  const c = pos.coords, acc = c.accuracy || 0;
+  if(myPos && myPos.acc && loc.t && Date.now() - loc.t < LOC_FRESH && acc > 50 && acc > myPos.acc * 2) return false;
+  loc.t = Date.now(); showMe(c.latitude, c.longitude, acc);
+  if(acc > LOC_ROUGH && !loc.warned && Date.now() - loc.start >= LOC_WARN_MS){
+    loc.warned = true;
+    toast(`Positionen är osäker, ± ${fmtDist(acc)}. ` + (NAT.on ? 'Tillåt exakt plats för Jaktkartan: Inställningar, Appar, Jaktkartan, Behörigheter, Plats, och slå på Använd exakt plats.'
+      : 'Kontrollera att exakt plats är tillåten för webbläsaren och att telefonens plats är på.'), 9000);
+  }
+  return true;
+}
+function locWatch(onFirst){
+  locUnwatch();
+  let first = true;
+  loc.watch = navigator.geolocation.watchPosition(pos => { locFix(pos); if(first){ first = false; if(onFirst) onFirst(); } }, err => {
+    if(err.code === 1){ locStop(); toast('Positionen är blockerad. ' + (NAT.on ? 'Tillåt plats för Jaktkartan, med exakt plats.' : 'Tillåt plats för sidan i webbläsarens inställningar.')); return; }
+    if(first && !myPos) toast('Kunde inte hitta din position just nu. Försöker igen.');   // mätningen fortsätter
+  }, {enableHighAccuracy:true, timeout:30000, maximumAge:5000});
+}
+function locUnwatch(){ if(loc.watch != null){ navigator.geolocation.clearWatch(loc.watch); loc.watch = null; } }
+function locStop(){ locUnwatch(); loc.on = false; $('#btnLocate').setAttribute('aria-pressed','false'); }
 function locate(fly){
   if(!('geolocation' in navigator)){ toast('Den här webbläsaren kan inte ge din position.'); return; }
   $('#btnLocate').setAttribute('aria-pressed','true');
-  navigator.geolocation.getCurrentPosition(pos => {
-    showMe(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy || 0);
-    if(fly) map.setView([myPos.lat,myPos.lng], Math.max(map.getZoom(), 15));
-    renderList();
-  }, err => {
-    $('#btnLocate').setAttribute('aria-pressed','false');
-    toast(err.code === 1 ? 'Positionen är blockerad. Tillåt plats för sidan i webbläsarens inställningar.' : 'Kunde inte hitta din position just nu.');
-  }, {enableHighAccuracy:true, timeout:15000, maximumAge:30000});
+  if(fly && myPos) map.setView([myPos.lat,myPos.lng], Math.max(map.getZoom(), 15));
+  if(loc.on && loc.watch != null) return;   // mäter redan
+  loc.on = true; loc.start = Date.now(); loc.warned = false;
+  locWatch(() => { if(fly && myPos) map.setView([myPos.lat,myPos.lng], Math.max(map.getZoom(), 15)); renderList(); });
 }
+/* Mätningen vilar när sidan inte syns (sparar batteri) och fortsätter när den syns igen. Delas positionen fortsätter
+   den delningen som vanligt. */
+document.addEventListener('visibilitychange', () => { if(document.hidden) locUnwatch(); else if(loc.on){ loc.start = Date.now(); locWatch(); } });
 $('#btnLocate').addEventListener('click', () => locate(true));
 
 /* ---------- Visa alla ---------- */
@@ -2304,7 +2330,7 @@ document.addEventListener('focusout', () => setTimeout(unscroll, 50));
 window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { setSheet(sheet, true); map.invalidateSize(); }, 120); });
 
 /* Testkrok */
-window.__fk = {photoShrink, photoSet, photoGet, photoMem, pinNoNow, pinNo:p => pinNo(p), noOf:(s, p) => noOf(s, p), openDirs, ppMini, fromSweref99, parseBorderFile, simplifyRing, pinLook, pinGeom, setPinLook, pinSvg, areaAt, setLastArea:v => { lastAreaId = v; }, driveFocus, passMatrixHtml, planMap, planMapStart, planMapStop, pocket, pocketOn, pocketOff, posLost, gpsPos, webHide, posMarkers:() => posMarkers, calIcs, icsFold, calGcalUrl, natQ, natUpdAsk, NAT, natTok, natId, natGpsStart, checkedIn, huntInvitesCheck, calInvites, joinByCode, renderPositions, follow, posFocus, pinVisible, renderAreaView, nav, setTab, openTeam, navBack, drawerOpen, docsPdf, docs, openDocs, docsLock, docsRemind, planStands, planFocus, driveList, lottery, passIssues, renderDriveBar, driveBarHide:() => driveBar.hide, swUpd, openCal, calHunts, startHunt, isoWeek, huntState, passNeighbors, pinById, roseSvg, neighborList, sosOthers, renderSos, power, powerUpdate, gpsMode:() => ({watch:cloud.watchId != null, timer:!!cloud.gpsTimer}), checkPass, sunTimes, msgPlain:() => msgPlain, msgPeopleFor:(gid, hid) => msgPeople(cloud.groups[gid], hid), compassState:() => ({heading:compass.heading, rot:compass.rot}), planHunts, maskRuns, maskDirs, openPlan, planLayer:() => planLayer, meRings:() => meRings.radii.slice(), meRingRadii, setMeRings, forgetMe, fmtDist, panLine:() => pan.line, renumberPlan, renumberNext, passRest, passNum, passName, openRenumber, undoRenumber, heat, heatPoints, zoomToArea, startCompass, compass, renderObs, wind, pan, measure:() => measure, distM, bearingDeg, crossLatLng, crossPoint, panToCross, setSheet, sheet:() => sheet, renderAll, drawingPts:() => drawing && drawing.pts, shots:() => shots, shotImgToLatLng, loupe, trail, showMe, personColor, areaHa, parseBorder, parseRing, startDrawing, openAreaForm, roads, cloud, VILT, viltLawful, viltRows, parseCfg, state:() => state, toSweref99TM, parseKML, parseGPX, parseCSV, parseGeoJSON, map, gbif, setSvampMode, loadGbifInView, fitAll, startPlacing, openPinForm};
+window.__fk = {loc, locFix, locStop, locate, photoShrink, photoSet, photoGet, photoMem, pinNoNow, pinNo:p => pinNo(p), noOf:(s, p) => noOf(s, p), openDirs, ppMini, fromSweref99, parseBorderFile, simplifyRing, pinLook, pinGeom, setPinLook, pinSvg, areaAt, setLastArea:v => { lastAreaId = v; }, driveFocus, passMatrixHtml, planMap, planMapStart, planMapStop, pocket, pocketOn, pocketOff, posLost, gpsPos, webHide, posMarkers:() => posMarkers, calIcs, icsFold, calGcalUrl, natQ, natUpdAsk, NAT, natTok, natId, natGpsStart, checkedIn, huntInvitesCheck, calInvites, joinByCode, renderPositions, follow, posFocus, pinVisible, renderAreaView, nav, setTab, openTeam, navBack, drawerOpen, docsPdf, docs, openDocs, docsLock, docsRemind, planStands, planFocus, driveList, lottery, passIssues, renderDriveBar, driveBarHide:() => driveBar.hide, swUpd, openCal, calHunts, startHunt, isoWeek, huntState, passNeighbors, pinById, roseSvg, neighborList, sosOthers, renderSos, power, powerUpdate, gpsMode:() => ({watch:cloud.watchId != null, timer:!!cloud.gpsTimer}), checkPass, sunTimes, msgPlain:() => msgPlain, msgPeopleFor:(gid, hid) => msgPeople(cloud.groups[gid], hid), compassState:() => ({heading:compass.heading, rot:compass.rot}), planHunts, maskRuns, maskDirs, openPlan, planLayer:() => planLayer, meRings:() => meRings.radii.slice(), meRingRadii, setMeRings, forgetMe, fmtDist, panLine:() => pan.line, renumberPlan, renumberNext, passRest, passNum, passName, openRenumber, undoRenumber, heat, heatPoints, zoomToArea, startCompass, compass, renderObs, wind, pan, measure:() => measure, distM, bearingDeg, crossLatLng, crossPoint, panToCross, setSheet, sheet:() => sheet, renderAll, drawingPts:() => drawing && drawing.pts, shots:() => shots, shotImgToLatLng, loupe, trail, showMe, personColor, areaHa, parseBorder, parseRing, startDrawing, openAreaForm, roads, cloud, VILT, viltLawful, viltRows, parseCfg, state:() => state, toSweref99TM, parseKML, parseGPX, parseCSV, parseGeoJSON, map, gbif, setSvampMode, loadGbifInView, fitAll, startPlacing, openPinForm};
 })();
 </script>
 </body>
