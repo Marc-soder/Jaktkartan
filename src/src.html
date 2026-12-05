@@ -76,6 +76,10 @@ a{color:var(--accent)}
 .pin-icon .ps-hollow,.pin-icon .ps-ring,.pin-icon .ps-dot{filter:drop-shadow(0 1px 1px rgba(0,0,0,.45))}
 .pin-label{display:none;position:absolute;left:50%;top:100%;transform:translateX(-50%);max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 12px/1.2 var(--font-body);color:#16231c;background:rgba(255,255,255,.88);padding:2px 6px;border-radius:6px;box-shadow:0 1px 3px rgba(0,0,0,.3);pointer-events:none}
 #map.pin-labels .pin-label{display:block}
+/* Namnens bakgrund och synlighet (Kartlager → Nålarnas utseende): hel, tonad eller ingen bakgrund. Utan bakgrund får texten en ljus kant. */
+.pin-label{opacity:var(--lbl-op,1)}
+#map.lbl-dim .pin-label,.lbl-demo.lbl-dim{background:rgba(255,255,255,.5);box-shadow:none}
+#map.lbl-none .pin-label,.lbl-demo.lbl-none{background:none;box-shadow:none;text-shadow:0 0 2px #fff,0 0 2px #fff,0 0 3px #fff,0 0 5px rgba(255,255,255,.9)}
 .me-icon{background:none;border:0;overflow:visible}
 .me-dot{position:absolute;inset:0;background:#1a73e8;border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 2px rgba(26,115,232,.35)}
 .me-cone{position:absolute;left:50%;top:50%;width:76px;height:76px;margin:-38px 0 0 -38px;pointer-events:none;transition:transform .15s linear}
@@ -398,6 +402,9 @@ details.fc-box .fc-tab{background:var(--surface)}
 .pin-look:focus-within{outline:2px solid var(--accent);outline-offset:1px}
 .pl-prev{height:34px;display:flex;align-items:center;justify-content:center;border-radius:6px;width:100%;background:linear-gradient(135deg,#9fbf8f,#d9cfa4 55%,#8fb3c9)}
 .pl-prev svg{filter:drop-shadow(0 1px 1px rgba(0,0,0,.35))}
+.lbl-looks{grid-template-columns:repeat(3,1fr)}
+.lbl-demo{font:600 12px/1.2 var(--font-body);color:#16231c;padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.88);box-shadow:0 1px 3px rgba(0,0,0,.3);white-space:nowrap}
+.lbl-h{display:block;padding:6px 8px 4px;font-size:14px}
 .pin-look-foot{display:flex;justify-content:flex-end;padding:0 8px 6px}
 .trail-range label{display:flex;justify-content:space-between;gap:8px;font-size:14px}
 .trail-range input{width:100%;accent-color:var(--accent);margin:8px 0 2px}
@@ -712,6 +719,9 @@ input[type=color].color-opt::-webkit-color-swatch{border:0;border-radius:50%}
   <div class="pin-looks" id="pinLooks" role="radiogroup" aria-label="Stil på nålarna"></div>
   <div class="trail-range"><label for="pinSize"><strong>Storlek</strong><span id="pinSizeTxt"></span></label><input type="range" id="pinSize" min="60" max="160" step="10"></div>
   <div class="trail-range"><label for="pinOp"><strong>Synlighet</strong><span id="pinOpTxt"></span></label><input type="range" id="pinOp" min="30" max="100" step="10" aria-describedby="pinOpHelp"><small id="pinOpHelp">Lägre värde gör nålarna genomskinliga, så att kartan syns igenom. Ring och Liten prick täcker minst av kartan.</small></div>
+  <strong class="lbl-h" id="lblLooksH">Bakgrund bakom namnen</strong>
+  <div class="pin-looks lbl-looks" id="lblLooks" role="radiogroup" aria-labelledby="lblLooksH"></div>
+  <div class="trail-range"><label for="lblOp"><strong>Namnens synlighet</strong><span id="lblOpTxt"></span></label><input type="range" id="lblOp" min="30" max="100" step="10" aria-describedby="lblOpHelp"><small id="lblOpHelp">Tonad eller ingen bakgrund täcker mindre av kartan. Utan bakgrund får texten en ljus kant, så att den går att läsa. Namnen visas när Namn på nålar är på och du har zoomat in.</small></div>
   <div class="pin-look-foot"><button class="btn sm" type="button" id="pinLookReset">Återställ</button></div>
   <div id="heatBox" hidden><div class="pop-sep"></div>
   <h3 class="sec">Värmekarta</h3>
@@ -1165,6 +1175,25 @@ map.on('zoomend', syncPinLabels);
 function pinLookCss(){
   const k = pinLook(), el = map.getContainer();
   el.style.setProperty('--pin-op', String(k.op)); el.style.setProperty('--pin-top', pinGeom(k).top + 'px');
+  lblLookCss();
+}
+/* Namnen på nålarna: bakgrund (hel, tonad eller ingen) och synlighet. Sparas bara i den här enheten (state.settings.lblLook).
+   Bara CSS på kartan, så nålarna behöver inte ritas om. */
+const LBL_BG = {full:'Hel', dim:'Tonad', none:'Ingen'};
+function lblLook(){
+  const l = (state && state.settings && state.settings.lblLook) || {};
+  return {bg:LBL_BG[l.bg] ? l.bg : 'full', op:clampN(l.op, PIN_OP, 1)};
+}
+function lblLookCss(){
+  const k = lblLook(), el = map.getContainer();
+  el.classList.toggle('lbl-dim', k.bg === 'dim'); el.classList.toggle('lbl-none', k.bg === 'none');
+  el.style.setProperty('--lbl-op', String(k.op));
+}
+function setLblLook(ch){
+  const k = Object.assign(lblLook(), ch || {});
+  k.op = clampN(k.op, PIN_OP, 1); if(!LBL_BG[k.bg]) k.bg = 'full';
+  if(k.bg === 'full' && k.op === 1) delete state.settings.lblLook; else state.settings.lblLook = k;
+  save(); lblLookCss(); renderPinLook();
 }
 function setPinLook(ch){
   const k = Object.assign(pinLook(), ch || {});
@@ -1179,7 +1208,10 @@ function renderPinLook(){
   box.innerHTML = Object.entries(PIN_STYLES).map(([id, name]) => `<label class="pin-look${k.style === id ? ' on' : ''}"><input type="radio" name="pinStyle" value="${id}"${k.style === id ? ' checked' : ''}><span class="pl-prev">${pinSvg(t, {style:id, size:.8})}</span><span>${name}</span></label>`).join('');
   $('#pinSize').value = Math.round(k.size * 100); $('#pinSizeTxt').textContent = Math.round(k.size * 100) + ' %';
   $('#pinOp').value = Math.round(k.op * 100); $('#pinOpTxt').textContent = Math.round(k.op * 100) + ' %';
-  $('#pinLookReset').disabled = !state.settings.pinLook;
+  const lb = lblLook();
+  $('#lblLooks').innerHTML = Object.entries(LBL_BG).map(([id, name]) => `<label class="pin-look${lb.bg === id ? ' on' : ''}"><input type="radio" name="lblBg" value="${id}"${lb.bg === id ? ' checked' : ''}><span class="pl-prev"><span class="lbl-demo lbl-${id}" style="opacity:${lb.op}">Pass 3</span></span><span>${name}</span></label>`).join('');
+  $('#lblOp').value = Math.round(lb.op * 100); $('#lblOpTxt').textContent = Math.round(lb.op * 100) + ' %';
+  $('#pinLookReset').disabled = !state.settings.pinLook && !state.settings.lblLook;
 }
 function findMarker(id){ const c = pinMarkers.get(id); return c ? c.m : null; }
 
@@ -2208,12 +2240,14 @@ $('#layerPop').addEventListener('change', e => {
   else if(e.target.id === 'popLabels'){ state.settings.pinLabels = e.target.checked; save(); syncPinLabels(); }
   else if(e.target.id === 'popRoads'){ state.settings.roads = e.target.checked; save(); roadsUpdate(); }
   else if(e.target.name === 'pinStyle') setPinLook({style:e.target.value});
+  else if(e.target.name === 'lblBg') setLblLook({bg:e.target.value});
 });
 $('#layerPop').addEventListener('input', e => {
   if(e.target.id === 'pinSize') setPinLook({size:+e.target.value / 100});
   else if(e.target.id === 'pinOp') setPinLook({op:+e.target.value / 100});
+  else if(e.target.id === 'lblOp') setLblLook({op:+e.target.value / 100});
 });
-$('#pinLookReset').addEventListener('click', () => { delete state.settings.pinLook; save(); renderMarkers(); if(planMap.on) planMapRender(); renderPinLook(); toast('Nålarna ser ut som från början igen.'); });
+$('#pinLookReset').addEventListener('click', () => { delete state.settings.pinLook; delete state.settings.lblLook; save(); renderMarkers(); if(planMap.on) planMapRender(); renderPinLook(); toast('Nålarna ser ut som från början igen.'); });
 $('#modeChip').addEventListener('click', () => setSvampMode(false));
 $('#followChip').addEventListener('click', () => followStop());
 $('#btnBell').addEventListener('click', () => msgBellOpen());
@@ -2446,7 +2480,7 @@ document.addEventListener('focusout', () => setTimeout(unscroll, 50));
 window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { setSheet(sheet, true); map.invalidateSize(); }, 120); });
 
 /* Testkrok */
-window.__fk = {fc, fcGet, fcSum, fcHours, fcMapWind, wmoText, windCur, LM, lmPick, lmPickBounds, lmCred, lmKeys, lmCount, lmGet, lmTile, lmSources, openOffline, openMeshBox, MESH, meshUrl, meshFit, meshSosText, meshMeText, meshOn, meshVia, utf8Len, stopSharing, loc, locFix, locStop, locate, photoShrink, photoSet, photoGet, photoMem, pinNoNow, pinNo:p => pinNo(p), noOf:(s, p) => noOf(s, p), openDirs, ppMini, fromSweref99, parseBorderFile, simplifyRing, pinLook, pinGeom, setPinLook, pinSvg, areaAt, setLastArea:v => { lastAreaId = v; }, driveFocus, passMatrixHtml, planMap, planMapStart, planMapStop, pocket, pocketOn, pocketOff, posLost, gpsPos, webHide, posMarkers:() => posMarkers, calIcs, icsFold, calGcalUrl, natQ, natUpdAsk, NAT, natTok, natId, natGpsStart, checkedIn, huntInvitesCheck, calInvites, joinByCode, renderPositions, follow, posFocus, pinVisible, renderAreaView, nav, setTab, openTeam, navBack, drawerOpen, docsPdf, docs, openDocs, docsLock, docsRemind, planStands, planFocus, driveList, lottery, passIssues, renderDriveBar, driveBarHide:() => driveBar.hide, swUpd, openCal, calHunts, startHunt, isoWeek, huntState, passNeighbors, pinById, roseSvg, neighborList, sosOthers, renderSos, power, powerUpdate, gpsMode:() => ({watch:cloud.watchId != null, timer:!!cloud.gpsTimer}), checkPass, sunTimes, msgPlain:() => msgPlain, msgPeopleFor:(gid, hid) => msgPeople(cloud.groups[gid], hid), compassState:() => ({heading:compass.heading, rot:compass.rot}), planHunts, maskRuns, maskDirs, openPlan, planLayer:() => planLayer, meRings:() => meRings.radii.slice(), meRingRadii, setMeRings, forgetMe, fmtDist, panLine:() => pan.line, renumberPlan, renumberNext, passRest, passNum, passName, openRenumber, undoRenumber, heat, heatPoints, zoomToArea, startCompass, compass, renderObs, wind, pan, measure:() => measure, distM, bearingDeg, crossLatLng, crossPoint, panToCross, setSheet, sheet:() => sheet, renderAll, drawingPts:() => drawing && drawing.pts, shots:() => shots, shotImgToLatLng, loupe, trail, showMe, personColor, areaHa, parseBorder, parseRing, startDrawing, openAreaForm, roads, cloud, VILT, viltLawful, viltRows, parseCfg, state:() => state, toSweref99TM, parseKML, parseGPX, parseCSV, parseGeoJSON, map, gbif, setSvampMode, loadGbifInView, fitAll, startPlacing, openPinForm};
+window.__fk = {lblLook, setLblLook, fc, fcGet, fcSum, fcHours, fcMapWind, wmoText, windCur, LM, lmPick, lmPickBounds, lmCred, lmKeys, lmCount, lmGet, lmTile, lmSources, openOffline, openMeshBox, MESH, meshUrl, meshFit, meshSosText, meshMeText, meshOn, meshVia, utf8Len, stopSharing, loc, locFix, locStop, locate, photoShrink, photoSet, photoGet, photoMem, pinNoNow, pinNo:p => pinNo(p), noOf:(s, p) => noOf(s, p), openDirs, ppMini, fromSweref99, parseBorderFile, simplifyRing, pinLook, pinGeom, setPinLook, pinSvg, areaAt, setLastArea:v => { lastAreaId = v; }, driveFocus, passMatrixHtml, planMap, planMapStart, planMapStop, pocket, pocketOn, pocketOff, posLost, gpsPos, webHide, posMarkers:() => posMarkers, calIcs, icsFold, calGcalUrl, natQ, natUpdAsk, NAT, natTok, natId, natGpsStart, checkedIn, huntInvitesCheck, calInvites, joinByCode, renderPositions, follow, posFocus, pinVisible, renderAreaView, nav, setTab, openTeam, navBack, drawerOpen, docsPdf, docs, openDocs, docsLock, docsRemind, planStands, planFocus, driveList, lottery, passIssues, renderDriveBar, driveBarHide:() => driveBar.hide, swUpd, openCal, calHunts, startHunt, isoWeek, huntState, passNeighbors, pinById, roseSvg, neighborList, sosOthers, renderSos, power, powerUpdate, gpsMode:() => ({watch:cloud.watchId != null, timer:!!cloud.gpsTimer}), checkPass, sunTimes, msgPlain:() => msgPlain, msgPeopleFor:(gid, hid) => msgPeople(cloud.groups[gid], hid), compassState:() => ({heading:compass.heading, rot:compass.rot}), planHunts, maskRuns, maskDirs, openPlan, planLayer:() => planLayer, meRings:() => meRings.radii.slice(), meRingRadii, setMeRings, forgetMe, fmtDist, panLine:() => pan.line, renumberPlan, renumberNext, passRest, passNum, passName, openRenumber, undoRenumber, heat, heatPoints, zoomToArea, startCompass, compass, renderObs, wind, pan, measure:() => measure, distM, bearingDeg, crossLatLng, crossPoint, panToCross, setSheet, sheet:() => sheet, renderAll, drawingPts:() => drawing && drawing.pts, shots:() => shots, shotImgToLatLng, loupe, trail, showMe, personColor, areaHa, parseBorder, parseRing, startDrawing, openAreaForm, roads, cloud, VILT, viltLawful, viltRows, parseCfg, state:() => state, toSweref99TM, parseKML, parseGPX, parseCSV, parseGeoJSON, map, gbif, setSvampMode, loadGbifInView, fitAll, startPlacing, openPinForm};
 })();
 </script>
 </body>
