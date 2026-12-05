@@ -12,6 +12,11 @@ var planLayer = null;
 const PLAN_R = 150;   // meter, längden på de röda sektorerna för förbjudna skjutriktningar
 const ROUTE_KIND = {hund:{name:'Hundförare', color:'#db2777'}, drev:{name:'Drevkarl', color:'#6d28d9'}};
 const DRIVE_STYLE = {color:'#166534', weight:2.5, dashArray:'8 6', fillColor:'#22c55e', fillOpacity:.08};
+/* Varje såt har en egen färg efter sin plats i ordningen (1 grön, 2 blå, 3 senap, ...), på kartan, i etiketterna och i siffrorna.
+   Färgerna är mörka nog för vit text, och skiljer sig från hundförarens (rosa) och drevkarlens (violett) vägar. */
+const DRIVE_COLORS = ['#15803d', '#1d4ed8', '#a16207', '#92400e', '#0e7490', '#581c87'];
+const driveColor = i => DRIVE_COLORS[((i % DRIVE_COLORS.length) + DRIVE_COLORS.length) % DRIVE_COLORS.length];
+const dcAttr = i => ` style="--dc:${driveColor(i)}"`;
 const planUi = {gid:null, hid:null, open:{}};
 const planMap = {on:false, gid:null, hid:null, did:null, view:false, layer:null};   // Placera skyttar på kartan (se planMapStart). view: bara titta (alla i jakten)
 const planOf = (g, hid) => ((g && g.huntPlan) || {})[hid] || {};
@@ -148,7 +153,7 @@ function sectorPts(c, from, to, r){
   for(let k = 0; k <= n; k++){ const a = (from + (to - from) * k / n) * Math.PI / 180; pts.push([c.lat + dLat * Math.cos(a), c.lng + dLng * Math.sin(a)]); }
   return pts;
 }
-const planLabel = (ll, cls, text) => L.marker(ll, {icon:L.divIcon({className:'plan-lbl ' + cls, html:`<span>${esc(text)}</span>`, iconSize:[0, 0]}), interactive:false, keyboard:false, zIndexOffset:-500});
+const planLabel = (ll, cls, text, color) => L.marker(ll, {icon:L.divIcon({className:'plan-lbl ' + cls, html:`<span${color ? ` style="--dc:${color}"` : ''}>${esc(text)}</span>`, iconSize:[0, 0]}), interactive:false, keyboard:false, zIndexOffset:-500});
 function routeStyle(kind, pts){
   const k = ROUTE_KIND[kind] || ROUTE_KIND.hund, o = {interactive:false};
   return [L.polyline(pts, Object.assign({color:'#ffffff', weight:6, opacity:.8}, o)), L.polyline(pts, Object.assign({color:k.color, weight:3, dashArray:'2 7', lineCap:'round', className:'plan-route ' + kind}, o))];
@@ -261,16 +266,17 @@ function renderPlan(){
     const ft = foc.find(x => x.g === g && x.hid === hid), top = ft ? {pane:'planTop'} : {};
     driveList(plan).forEach(([did, d], i) => {
       const ring = parseBorder(d.ring); if(ring.length < 3) return;
-      const emph = !!ft && ft.dids.has(did);
+      const emph = !!ft && ft.dids.has(did), c = driveColor(i);
       if(emph){
         driveFocus.rings.push(ring);
-        L.polygon(ring, {pane:'planTop', interactive:false, className:'plan-drive emph', color:'#15803d', weight:4, opacity:1, fillColor:'#22c55e', fillOpacity:.16}).addTo(planLayer);
-        planLabel(L.latLngBounds(ring).getCenter(), 'drive emph', `${i + 1}. ${driveName(d)}${f && f.did === did && f.on ? ' · pågår' : ''}`).addTo(planLayer);
+        L.polygon(ring, {pane:'planTop', interactive:false, className:'plan-drive emph', color:c, weight:4, opacity:1, fillColor:c, fillOpacity:.16}).addTo(planLayer);
+        planLabel(L.latLngBounds(ring).getCenter(), 'drive emph', `${i + 1}. ${driveName(d)}${f && f.did === did && f.on ? ' · pågår' : ''}`, c).addTo(planLayer);
         return;
       }
-      const focus = f && f.did === did, style = focus ? Object.assign({}, DRIVE_STYLE, {weight:3.5, fillOpacity:.14}) : d.done ? {color:'#64748b', weight:1.5, dashArray:'4 6', fillColor:'#94a3b8', fillOpacity:.04} : Object.assign({}, DRIVE_STYLE, {weight:2, fillOpacity:.05});
+      // En bruten såt behåller sin färg men blir tunn och blek
+      const focus = f && f.did === did, style = focus ? Object.assign({}, DRIVE_STYLE, {color:c, fillColor:c, weight:3.5, fillOpacity:.14}) : d.done ? {color:c, opacity:.55, weight:1.5, dashArray:'4 6', fillColor:c, fillOpacity:.03} : Object.assign({}, DRIVE_STYLE, {color:c, fillColor:c, weight:2.5, fillOpacity:.07});
       L.polygon(ring, Object.assign({interactive:false, className:'plan-drive' + (focus ? ' focus' : d.done ? ' done' : '')}, style)).addTo(planLayer);
-      planLabel(L.latLngBounds(ring).getCenter(), 'drive' + (focus ? ' focus' : d.done ? ' done' : ''), `${i + 1}. ${driveName(d)}${focus && f.on ? ' · pågår' : d.done ? ' · bruten' : ''}`).addTo(planLayer);
+      planLabel(L.latLngBounds(ring).getCenter(), 'drive' + (focus ? ' focus' : d.done ? ' done' : ''), `${i + 1}. ${driveName(d)}${focus && f.on ? ' · pågår' : d.done ? ' · bruten' : ''}`, c).addTo(planLayer);
     });
     for(const [, r] of focusRoutes(plan)){
       const pts = parseBorder(r.pts), k = ROUTE_KIND[r.kind]; if(pts.length < 2) continue;
@@ -382,7 +388,7 @@ function passMatrixHtml(g, hid, plan){
   for(const u of planPeople(g, hid)) if(u.going) row(u.uid, u.name);
   const list = [...rows.values()].sort((a, b) => a.name.localeCompare(b.name, 'sv'));
   const num = did => all.findIndex(([k]) => k === did) + 1;
-  const head = ds.map(([did, d]) => `<th class="${f && f.did === did ? 'cur' : ''}" scope="col"><span class="dn">${num(did)}</span> ${esc(driveName(d))}${f && f.did === did ? `<br><span class="small muted">${f.on ? 'pågår' : 'nästa'}</span>` : ''}</th>`).join('');
+  const head = ds.map(([did, d]) => `<th class="${f && f.did === did ? 'cur' : ''}" scope="col"><span class="dn"${dcAttr(num(did) - 1)}>${num(did)}</span> ${esc(driveName(d))}${f && f.did === did ? `<br><span class="small muted">${f.on ? 'pågår' : 'nästa'}</span>` : ''}</th>`).join('');
   const body = list.map(r => `<tr><th scope="row">${esc(r.name)}</th>${ds.map(([did]) => { const c = r.cells[did]; return c ? `<td class="${f && f.did === did ? 'cur' : ''}">${esc(c.join(', '))}</td>` : `<td class="none${f && f.did === did ? ' cur' : ''}">–</td>`; }).join('')}</tr>`).join('');
   const free = ds.map(([did, d]) => { const n = passes.filter(p => !((d.pass || {})[p.id] && ((d.pass || {})[p.id].who || (d.pass || {})[p.id].uid))).length; return `<td class="${f && f.did === did ? 'cur' : ''}">${n}</td>`; }).join('');
   return `<div class="pmx" role="region" aria-label="Passöversikt" tabindex="0"><table><thead><tr><th scope="col">Deltagare</th>${head}</tr></thead><tbody>${body || `<tr><td colspan="${ds.length + 1}" class="none">Ingen har ett pass ännu.</td></tr>`}</tbody><tfoot><tr><th scope="row">Lediga pass</th>${free}</tr></tfoot></table></div>`;
@@ -450,7 +456,7 @@ function planOnData(g, prev){
 function driveCardHtml(g, hid, plan, ds, f, live, lead){
   let h = `<div class="drive-list">${ds.map(([did, d], i) => {
     const on = f && f.did === did && f.on, next = f && f.did === did && !f.on;
-    return `<div class="drive-li${on ? ' on' : next ? ' next' : d.done ? ' done' : ''}"><span class="dn">${i + 1}</span><span>${esc(driveName(d))}</span><span class="small muted">${on ? 'pågår sedan ' + esc(fmtClock(plan.cur.t)) : d.done ? 'bruten ' + esc(fmtClock(d.done)) : next ? 'nästa' : ''}</span></div>`;
+    return `<div class="drive-li${on ? ' on' : next ? ' next' : d.done ? ' done' : ''}"><span class="dn"${dcAttr(i)}>${i + 1}</span><span>${esc(driveName(d))}</span><span class="small muted">${on ? 'pågår sedan ' + esc(fmtClock(plan.cur.t)) : d.done ? 'bruten ' + esc(fmtClock(d.done)) : next ? 'nästa' : ''}</span></div>`;
   }).join('')}</div>`;
   const c = plan.cur, call = activeCall(plan);
   if(live && call) h += `<div class="drive-msg call">Återsamling vid <b>${esc(call.name)}</b> <span class="muted">${esc(fmtClock(call.t))}</span> <a class="btn sm" href="${esc(navUrl(call.lat, call.lng))}" target="_blank" rel="noopener">${ICON_NAV}Navigera</a></div>`;
@@ -558,7 +564,7 @@ function planBodyRender(force){
     const set = passes.filter(p => pass[p.id] && (pass[p.id].who || pass[p.id].uid)).length;
     const open = did in planUi.open ? planUi.open[did] : (st === 'on' || st === 'next');
     const routes = Object.entries(plan.routes || {}).filter(([, r]) => r && ROUTE_KIND[r.kind] && r.drive === did);
-    h += `<details class="drive-box${st ? ' ' + st : ''}" data-d="${esc(did)}"${open ? ' open' : ''}><summary><span class="dn">${i + 1}</span><b>${esc(driveName(d))}</b> <span class="small muted">${set} av ${passes.length} pass${routes.length ? ' · ' + routes.length + (routes.length === 1 ? ' väg' : ' vägar') : ''}</span>${st ? `<span class="tag${st === 'on' ? ' on' : ''}">${st === 'on' ? 'Pågår' : st === 'next' ? 'Nästa' : 'Bruten'}</span>` : ''}</summary>
+    h += `<details class="drive-box${st ? ' ' + st : ''}" data-d="${esc(did)}"${dcAttr(i)}${open ? ' open' : ''}><summary><span class="dn">${i + 1}</span><b>${esc(driveName(d))}</b> <span class="small muted">${set} av ${passes.length} pass${routes.length ? ' · ' + routes.length + (routes.length === 1 ? ' väg' : ' vägar') : ''}</span>${st ? `<span class="tag${st === 'on' ? ' on' : ''}">${st === 'on' ? 'Pågår' : st === 'next' ? 'Nästa' : 'Bruten'}</span>` : ''}</summary>
       <div class="drive-name-row"><input class="input" data-pl="dname" data-d="${esc(did)}" maxlength="60" value="${esc(d.name || '')}" aria-label="Namn på såten">
         <button class="iconbtn" type="button" data-pl="up" data-d="${esc(did)}" aria-label="Flytta upp"${i === 0 ? ' disabled' : ''}>↑</button><button class="iconbtn" type="button" data-pl="down" data-d="${esc(did)}" aria-label="Flytta ned"${i === ds.length - 1 ? ' disabled' : ''}>↓</button></div>
       <div class="btnrow">${live ? (st === 'on' ? `<button class="btn sm danger" type="button" data-pl="drive-stop">Bryt såten</button>` : `<button class="btn sm primary" type="button" data-pl="drive-start" data-d="${esc(did)}">Starta såten</button>`) : ''}
@@ -776,7 +782,7 @@ function driveNavHtml(plan, ds, did, attr){
   if(!ds.length) return '';
   const i = ds.findIndex(([k]) => k === did), d = ds[i][1], st = driveStatus(plan, planFocus(plan), did, d);
   return `<div class="hi-nav"><button class="iconbtn" type="button" ${attr}="prev" aria-label="Föregående såt"${i <= 0 ? ' disabled' : ''}>‹</button>
-    <div class="hi-title"><b>${i + 1}. ${esc(driveName(d))}</b><span class="small muted">Såt ${i + 1} av ${ds.length}${st ? ' · ' + esc(st) : ''}</span></div>
+    <div class="hi-title"><b><span class="dn"${dcAttr(i)}>${i + 1}</span> ${esc(driveName(d))}</b><span class="small muted">Såt ${i + 1} av ${ds.length}${st ? ' · ' + esc(st) : ''}</span></div>
     <button class="iconbtn" type="button" ${attr}="next" aria-label="Nästa såt"${i >= ds.length - 1 ? ' disabled' : ''}>›</button></div>`;
 }
 /* Kartans utsnitt för en såt: såtens yta och passen där någon står. Utan såt: alla pass. */
@@ -815,7 +821,7 @@ function huntInfoRender(){
   h += `<h3 class="sec">Pass${ds.length ? ' och såtar' : ''}</h3>`;
   if(!passes.length){ h += `<p class="note" style="margin-top:0">Det finns inga pass eller jakttorn i jaktens områden.</p><div class="btnrow"><button class="btn sm ghost" type="button" data-hi="team">Visa i jaktlaget</button></div>`; box.innerHTML = h; return; }
   if(ds.length){
-    h += `<div class="hi-tabs" role="tablist" aria-label="Såtar">${ds.map(([k, x], j) => `<button type="button" role="tab" class="hi-tab${k === did ? ' on' : ''}${x.done ? ' done' : ''}${f && f.did === k && f.on ? ' live' : ''}" aria-selected="${k === did}" data-hi="d" data-d="${esc(k)}"><span class="dn">${j + 1}</span>${esc(driveName(x))}</button>`).join('')}</div>`;
+    h += `<div class="hi-tabs" role="tablist" aria-label="Såtar">${ds.map(([k, x], j) => `<button type="button" role="tab" class="hi-tab${k === did ? ' on' : ''}${x.done ? ' done' : ''}${f && f.did === k && f.on ? ' live' : ''}" aria-selected="${k === did}" data-hi="d" data-d="${esc(k)}"${dcAttr(j)}><span class="dn">${j + 1}</span>${esc(driveName(x))}</button>`).join('')}</div>`;
     h += driveNavHtml(plan, ds, did, 'data-hi');
     if(!perDrive(plan)) h += `<p class="note" style="margin-top:0">Passen gäller hela jakten, i alla såtar.</p>`;
   }
@@ -1004,8 +1010,9 @@ function driveCall(g, hid, mid){
 function planFit(g, hunt){ return planPasses(g, hunt).map(p => [p.lat, p.lng]); }
 function planDrawDrive(g, hid, did){
   const hunt = (g.hunts || {})[hid], plan = planOf(g, hid), d = did && (plan.drives || {})[did];
+  const di = driveList(plan).findIndex(([k]) => k === did), c = driveColor(di >= 0 ? di : driveList(plan).length);   // en ny såt får nästa färg
   startCustomDrawing({poly:true, cls:'border', pts:d ? parseBorder(d.ring) : [], fit:hunt ? planFit(g, hunt) : [], hint:'Tryck på kartan i varje hörn av såten.',
-    style:p => p.length >= 3 ? [L.polygon(p, Object.assign({interactive:false}, DRIVE_STYLE, {weight:3, fillOpacity:.15}))] : p.length === 2 ? [L.polyline(p, {color:DRIVE_STYLE.color, weight:3, interactive:false})] : [],
+    style:p => p.length >= 3 ? [L.polygon(p, Object.assign({interactive:false}, DRIVE_STYLE, {color:c, fillColor:c, weight:3, fillOpacity:.15}))] : p.length === 2 ? [L.polyline(p, {color:c, weight:3, interactive:false})] : [],
     done:pts => {
       // En befintlig såt behåller namn, ordning och pass: bara ytan ändras
       const ds = driveList(plan), n = ds.length, ord = Math.min(1000, Math.max(-1, ...ds.map(([, x]) => ordOf(x))) + 1);
