@@ -129,17 +129,27 @@ function msgHtml(g, hid, chat){
   h += `<div class="btnrow" style="margin-top:6px"><button class="btn sm primary" type="button" data-j="msg-new" data-g="${esc(g.id)}" data-h="${esc(hid)}">Nytt meddelande</button></div>`;
   return h;
 }
-/* Skrivfältet längst ned i chatten: Skicka går till alla i jakten. Knappen bredvid väljer mottagare. */
+/* Skrivfältet längst ned i chatten: Skicka går till alla i jakten. Knappen bredvid väljer mottagare.
+   Med Meshtastic påslaget väljer knappen med antennen om texten skickas via internet eller via Meshtastic. Via
+   Meshtastic går den till alla på kanalen, och knappen för mottagare blir en knapp som skickar min position. */
 function chatBarHtml(g, hid){
-  if(!msgCryptoOk()) return '';
-  const id = `chatText-${g.id}-${hid}`;
-  return `<div class="chat-bar"><textarea class="input" id="${esc(id)}" rows="1" maxlength="${MSG_MAX}" placeholder="Skriv till alla i jakten" aria-label="Meddelande till alla i jakten">${esc(chatDraft[id] || '')}</textarea>
+  if(!msgCryptoOk() && !meshOn()) return '';
+  const id = `chatText-${g.id}-${hid}`, mesh = meshVia() || !msgCryptoOk();
+  const ph = mesh ? `Skriv via Meshtastic, ${meshChName(meshCfg().ch)}` : 'Skriv till alla i jakten';
+  return `<div class="chat-bar${mesh ? ' mesh' : ''}">${meshToggleHtml()}<textarea class="input" id="${esc(id)}" rows="1" maxlength="${mesh ? MESH_MAX : MSG_MAX}" placeholder="${esc(ph)}" aria-label="${esc(mesh ? 'Meddelande via Meshtastic' : 'Meddelande till alla i jakten')}">${esc(chatDraft[id] || '')}</textarea>
     <button class="btn sm primary" type="button" data-j="chat-send" data-g="${esc(g.id)}" data-h="${esc(hid)}">Skicka</button>
-    <button class="iconbtn" type="button" data-j="msg-new" data-g="${esc(g.id)}" data-h="${esc(hid)}" title="Välj mottagare" aria-label="Skriv till valda mottagare"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 19.5c.6-3.3 3-5.2 6-5.2s5.4 1.9 6 5.2"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 14.2c2.3.2 4 1.8 4.5 4.3"/></svg></button></div>`;
+    ${mesh ? `<button class="iconbtn" type="button" data-j="mesh-pos" title="Skicka min position via Meshtastic" aria-label="Skicka min position via Meshtastic">${PIN_ICON}</button>`
+    : `<button class="iconbtn" type="button" data-j="msg-new" data-g="${esc(g.id)}" data-h="${esc(hid)}" title="Välj mottagare" aria-label="Skriv till valda mottagare"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 19.5c.6-3.3 3-5.2 6-5.2s5.4 1.9 6 5.2"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 14.2c2.3.2 4 1.8 4.5 4.3"/></svg></button>`}</div>`;
 }
 async function chatSend(g, hid, b){
   const ta = document.getElementById(`chatText-${g.id}-${hid}`), text = ta ? ta.value.trim().slice(0, MSG_MAX) : '';
   if(!text){ toast('Skriv ett meddelande.'); if(ta) ta.focus(); return; }
+  // Via Meshtastic: appen öppnas direkt i trycket, med texten ifylld
+  if(meshVia() || !msgCryptoOk()){
+    if(!meshSendText(text)) return;
+    const id = `chatText-${g.id}-${hid}`; ta.value = ''; delete chatDraft[id]; chatGrow(ta);
+    return;
+  }
   b.disabled = true;
   try {
     const r = await msgSend(g, hid, text, msgPeople(g, hid), true);
@@ -259,16 +269,27 @@ function openMsgForm(g, hid, to, re){
   if(!orig) re = null;
   openModal(`<h2>${re ? 'Svara' : 'Nytt meddelande'}</h2><form id="msgForm">
     ${re ? `<div class="lbl" style="margin-top:0">Svarar på</div>${msgQuote(g, hid, re).replace('data-j="msg-goto"', 'disabled')}` : ''}
+    ${meshOn() ? `<div class="field" id="msgVia"><span>Skicka via</span><label class="checkline"><input type="radio" name="msgVia" value="net"${meshVia() ? '' : ' checked'}><span><b>Internet</b>, krypterat i Jaktkartan</span></label>
+      <label class="checkline"><input type="radio" name="msgVia" value="mesh"${meshVia() ? ' checked' : ''}><span><b>Meshtastic</b>, ${esc(meshChName(meshCfg().ch))}<br><span class="small muted">Går till alla på kanalen. Meshtastic-appen öppnas med texten, och du trycker Skicka där.</span></span></label></div>` : ''}
     <label class="checkline"><input type="checkbox" id="msgAll"${all ? ' checked' : ''}><span><b>Alla i jakten</b> (${people.length})</span></label>
     <div class="field" id="msgPeople"><span>Eller välj mottagare</span>${people.length ? people.map(p => `<label class="checkline"><input type="checkbox" data-to="${esc(p.uid)}"${to === p.uid ? ' checked' : ''}${all ? ' disabled' : ''}><span>${esc(p.name)}</span></label>`).join('') : '<span class="small muted">Ingen annan i jakten har öppnat appen ännu.</span>'}</div>
     <label class="field"><span>Meddelande</span><textarea class="input" id="msgText" maxlength="${MSG_MAX}" rows="3" placeholder="Skriv här"></textarea></label>
-    <p class="note" style="margin-top:0">🔒 Krypterat: bara mottagarna kan läsa meddelandet. Deltagare som inte har öppnat Jaktkartan sedan meddelanden infördes finns inte i listan.</p>
+    <p class="note" style="margin-top:0" id="msgNote">🔒 Krypterat: bara mottagarna kan läsa meddelandet. Deltagare som inte har öppnat Jaktkartan sedan meddelanden infördes finns inte i listan.</p>
     <div class="actions"><button class="btn primary grow" type="submit" id="msgSend">Skicka</button><button class="btn ghost" type="button" id="msgCancel">Avbryt</button></div></form>`, m => {
+    const viaMesh = () => !!m.querySelector('input[name="msgVia"][value="mesh"]:checked');
+    // Via Meshtastic går meddelandet till alla på kanalen: mottagarna kan inte väljas och texten är kortare
+    const viaSync = () => { const mesh = viaMesh(), all = m.querySelector('#msgAll');
+      all.disabled = mesh; $$('[data-to]', m).forEach(c => { c.disabled = mesh || all.checked; });
+      m.querySelector('#msgText').maxLength = mesh ? MESH_MAX : MSG_MAX;
+      m.querySelector('#msgNote').textContent = mesh ? `Högst ${MESH_MAX} byte: å, ä och ö räknas som två. Svar läses i Meshtastic-appen.` : '🔒 Krypterat: bara mottagarna kan läsa meddelandet. Deltagare som inte har öppnat Jaktkartan sedan meddelanden infördes finns inte i listan.'; };
+    $$('input[name="msgVia"]', m).forEach(r => r.addEventListener('change', () => { meshSet({via:viaMesh() ? 'mesh' : 'net'}); viaSync(); }));
+    viaSync();
     m.querySelector('#msgAll').addEventListener('change', e => $$('[data-to]', m).forEach(c => { c.disabled = e.target.checked; }));
     m.querySelector('#msgCancel').addEventListener('click', closeModal);
     m.querySelector('#msgForm').addEventListener('submit', async e => {
       e.preventDefault();
       const text = m.querySelector('#msgText').value.trim().slice(0, MSG_MAX); if(!text){ toast('Skriv ett meddelande.'); return; }
+      if(viaMesh()){ if(meshSendText(text)){ closeModal(); scheduleRender(); } return; }
       const toAll = m.querySelector('#msgAll').checked, chosen = toAll ? people : people.filter(p => m.querySelector(`[data-to="${CSS.escape(p.uid)}"]`).checked);
       if(!chosen.length){ toast('Välj minst en mottagare.'); return; }
       const btn = m.querySelector('#msgSend'); btn.disabled = true;

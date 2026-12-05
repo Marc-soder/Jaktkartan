@@ -735,6 +735,58 @@ async function inviteRevokeAll(){
   await C.evaluate(() => { document.documentElement.style.removeProperty('--safe-area-inset-bottom'); document.documentElement.style.removeProperty('--safe-area-inset-top'); }); await W(C, 300);
   await C.fill(`#chatText-${gid}-${hid}`, 'Jag är på plats'); await C.click('.chat-bar [data-j="chat-send"]'); await W(C, 900); await W(A, 600);
   check(msgs().some(m => m.all && m.from === 'anon-carl') && (await A.innerText('#paneJakt')).includes('Jag är på plats') && (await C.inputValue(`#chatText-${gid}-${hid}`)) === '', 'Skicka i chatten går till alla i jakten, och fältet töms');
+  // ---- Meshtastic: meddelanden, position och nödlarm via Meshtastic-appen ----
+  await C.evaluate(() => { window.__mesh = []; document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('a'); if(a && a.href.startsWith('meshtastic:')){ e.preventDefault(); window.__mesh.push(a.href); } }, true);
+    window.__toasts = []; const t = document.getElementById('toast'); new MutationObserver(() => window.__toasts.push(t.textContent)).observe(t, {childList:true, characterData:true, subtree:true}); });
+  const meshLast = async () => { const u = await C.evaluate(() => window.__mesh[window.__mesh.length - 1] || ''); if(!u) return null; const q = new URL(u.replace('meshtastic://', 'https://')); return {host:q.host, path:q.pathname, key:q.searchParams.get('contactKey'), text:q.searchParams.get('message'), n:await C.evaluate(() => window.__mesh.length)}; };
+  await C.evaluate(() => __fk.setTab('konto')); await W(C, 200);
+  check(!(await C.isVisible('#meshOn')) && !(await C.evaluate(() => !!document.querySelector('.mesh-tg'))), 'på en dator finns inget Meshtastic-val (det kräver Android)');
+  await C.evaluate(() => { __fk.MESH.force = true; __fk.renderAll(); }); await W(C, 200);
+  check(await C.isVisible('#meshOn') && !(await C.isChecked('#meshOn')) && !(await C.isVisible('#meshCh')), 'Mitt konto har valet Jag har en Meshtastic-radio, avslaget från början');
+  await C.check('#meshOn'); await W(C, 200);
+  check(await C.isVisible('#meshCh') && (await st(C)).settings.mesh.on === true, 'med Meshtastic påslaget kan man välja kanal, och valet sparas');
+  await C.selectOption('#meshCh', '2'); await W(C, 150);
+  check((await st(C)).settings.mesh.ch === 2, 'kanalen sparas');
+  await team(C, 'chat'); await W(C, 200);
+  check(await C.isVisible('.chat-bar .mesh-tg') && (await C.getAttribute('.chat-bar .mesh-tg', 'aria-pressed')) === 'false' && await C.isVisible('.chat-bar [data-j="msg-new"]'), 'chatten har knappen för Meshtastic, och skickar via internet tills man väljer den');
+  await C.click('.chat-bar .mesh-tg'); await W(C, 200);
+  { const ta = `#chatText-${gid}-${hid}`;
+    check((await C.getAttribute('.chat-bar .mesh-tg', 'aria-pressed')) === 'true' && (await C.getAttribute(ta, 'placeholder')).includes('Meshtastic, kanal 2') && (await C.getAttribute(ta, 'maxlength')) === '200' && await C.isVisible('.chat-bar [data-j="mesh-pos"]') && !(await C.isVisible('.chat-bar [data-j="msg-new"]')) && (await st(C)).settings.mesh.via === 'mesh', 'via Meshtastic: fältet säger kanal 2, högst 200 tecken, och knappen för mottagare blir Skicka min position');
+    await C.screenshot({path:shot('c_chat_meshtastic.png')});
+    const n0 = msgs().length;
+    await C.fill(ta, 'Älg på väg mot pass 3 🦌'); await C.click('.chat-bar [data-j="chat-send"]'); await W(C, 500);
+    const u = await meshLast();
+    check(u && u.host === 'meshtastic' && u.path === '/messages' && u.key === '2^all' && u.text === 'Älg på väg mot pass 3 🦌' && msgs().length === n0 && (await C.inputValue(ta)) === '', `Skicka öppnar Meshtastic-appen med texten i kanal 2, skickar inget via internet och tömmer fältet (${JSON.stringify(u)})`);
+    await C.fill(ta, 'ö'.repeat(110)); await C.click('.chat-bar [data-j="chat-send"]'); await W(C, 300);
+    check((await meshLast()).n === 1 && (await C.evaluate(() => window.__toasts)).some(t => t.includes('För långt för Meshtastic') && t.includes('220')) && (await C.inputValue(ta)).length === 110, 'en text över 200 byte (å, ä, ö räknas som två) skickas inte, och fältet behåller texten');
+    await C.fill(ta, ''); }
+  await C.evaluate(() => __fk.showMe(58.72, 14.61, 8)); await C.click('.chat-bar [data-j="mesh-pos"]'); await W(C, 300);
+  { const u = await meshLast();
+    check(u.n === 2 && u.key === '2^all' && u.text.startsWith('Position Carl') && /58\.72000, 14\.61000 \(±\d+ m\)/.test(u.text) && /SWEREF N \d{7} E \d{6}/.test(u.text) && u.text.includes('https://maps.google.com/?q=58.72000,14.61000') && await C.evaluate(t => __fk.utf8Len(t) <= 200, u.text), `Skicka min position öppnar Meshtastic med koordinater, SWEREF 99 TM och kartlänk (${u.text})`); }
+  check(await C.evaluate(() => { const s = __fk.meshFit('å'.repeat(150)); return __fk.utf8Len(s) <= 200 && s.endsWith('…') && __fk.meshFit('🦌'.repeat(60)).length % 2 === 1; }), 'för lång text kortas till 200 byte utan att klippa mitt i ett tecken');
+  // Formuläret Nytt meddelande: välj internet eller Meshtastic
+  await C.click('.chat-bar .mesh-tg'); await W(C, 200);
+  await C.click('.chat-bar [data-j="msg-new"]'); await W(C, 200);
+  check(await C.isChecked('input[name="msgVia"][value="net"]') && !(await C.isDisabled('#msgAll')), 'Nytt meddelande har valet Skicka via, med internet förvalt när chatten skickar via internet');
+  await C.check('input[name="msgVia"][value="mesh"]'); await W(C, 100);
+  check(await C.isDisabled('#msgAll') && (await C.getAttribute('#msgText', 'maxlength')) === '200' && (await C.innerText('#msgNote')).includes('200 byte') && (await st(C)).settings.mesh.via === 'mesh', 'via Meshtastic går det till alla på kanalen: mottagarna kan inte väljas och texten är högst 200 byte');
+  { const n0 = msgs().length;
+    await C.fill('#msgText', 'Samling vid bilarna'); await C.click('#msgSend'); await W(C, 400);
+    const u = await meshLast();
+    check(u.n === 3 && u.text === 'Samling vid bilarna' && msgs().length === n0 && !(await C.isVisible('#msgForm')), 'formuläret öppnar Meshtastic med texten och stängs'); }
+  // Nödlarm: välj jaktlaget (internet), Meshtastic eller båda
+  await C.click('#btnSos'); await W(C, 200);
+  check(await C.isChecked('#sosNet') && await C.isChecked('#sosMesh') && (await C.innerText('.modal')).includes('Meshtastic, kanal 2'), 'nödlarmet går som standard både till jaktlaget och via Meshtastic');
+  await C.uncheck('#sosNet'); await C.click('#sosSend'); await W(C, 500);
+  { const u = await meshLast(), s = (data.groups[gid].sos || {})['anon-carl'];
+    check(u.n === 4 && u.text.startsWith('SOS! Carl') && u.text.includes('58.72000, 14.61000') && u.text.includes('Ring 112') && !s && await C.isVisible('#sosBar') && (await C.innerText('#sosBar')).includes('via Meshtastic'), `bara Meshtastic: appen öppnas med SOS och position, inget larm via internet, och raden visar att larmet är skickat (${u.text})`); }
+  await C.click('#sosBar [data-sos="ok"]'); await W(C, 200);
+  check(await C.isChecked('#sosOkMesh'), 'Jag är OK frågar om ”Jag är OK” också ska skickas via Meshtastic');
+  await C.click('#sosOk'); await W(C, 300);
+  { const u = await meshLast(); check(u.n === 5 && u.text.startsWith('OK: Carl') && !(await C.isVisible('#sosBar')) && !(await C.evaluate(() => document.getElementById('btnSos').classList.contains('on'))), 'Jag är OK skickar OK via Meshtastic och tar bort raden'); }
+  await C.evaluate(() => { const s = __fk.state().settings; s.mesh = {on:false, ch:0, via:'net'}; __fk.MESH.force = false; __fk.renderAll(); }); await W(C, 200);
+  check(!(await C.isVisible('.chat-bar .mesh-tg')), 'stängs Meshtastic av försvinner valet i chatten');
+  check(!C.errs.length, `inga JS-fel med Meshtastic: ${C.errs.slice(0, 3)}`);
   await C.setViewportSize({width:1280, height:900}); await W(C, 300);
   await team(B, 'jakt'); await team(C, 'jakt');
   // ---- Positioner ----
