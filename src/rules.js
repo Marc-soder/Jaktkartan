@@ -226,6 +226,8 @@ const rules = { rules: {
           ok: {'.validate': 'newData.isBoolean()'},
           '$other': {'.validate': false}
         } },
+        // Pass som alltid syns under jakten, även när ingen står där (lediga pass döljs annars när jakten pågår).
+        show: { '$pid': {'.validate': `${KEY('$pid')} && newData.val() === true`} },
         // Såtar: en i taget, i ordningen ord. Varje såt har egna pass. done = när såten bröts.
         drives: { '$did': {
           '.validate': `${KEY('$did')} && newData.hasChildren(['name','ring'])`,

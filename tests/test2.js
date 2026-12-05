@@ -469,6 +469,35 @@ async function inviteRevokeAll(){
   check(ctxt.includes('Ditt pass: Pass 1 – bäcken') && ctxt.includes('Skjut inte mot NNV, N, NNO') && ctxt.includes('Kalle utan app'), 'gästen ser sitt pass, förbjudna riktningar och vem som står var');
   check(await C.locator('.plan-lbl.who.me').count() === 1 && await C.locator('.plan-lbl.who').count() === 2, 'gästens namn är markerat vid hans pass på kartan');
   check((await A.innerText('#paneJakt')).includes('Du går som hundförare'), 'Alice ser att hon går som hundförare');
+  // Under jakten syns bara pass där någon står, och de jaktledaren har valt att visa. Under planeringen syns alla.
+  { const P3 = 'pass3', onMap = (P, k) => P.evaluate(k => { let m = false; __fk.map.eachLayer(l => { if(l.pinId === k) m = true; }); return m; }, k);
+    await B.evaluate(([g, a, k]) => firebase.database().ref('groups/' + g + '/pins/' + a + '/' + k).set({name:'Pass 3 – ledigt', note:'', typeId:'t-pass', lat:58.7232, lng:14.6110, created:1, updated:1, by:'bob'}), [gid, aid, P3]);
+    for(let i = 0; i < 20 && !(await C.evaluate(k => !!__fk.pinById(k), P3)); i++) await W(C, 150);
+    await W(C, 300);
+    check(await C.evaluate(k => !!__fk.pinById(k), P3) && !(await onMap(C, P3)) && !(await onMap(B, P3)) && await onMap(C, pA) && await onMap(C, pB), 'ett ledigt pass döljs för alla när jakten pågår, passen där någon står syns');
+    check(await C.evaluate(([g, h]) => { const x = __fk.cloud.groups[g].hunts[h], s = x.starts; x.starts = Date.now() + 3600000; const n = __fk.huntHiddenPasses().size; x.starts = s; return n; }, [gid, hid]) === 0, 'under planeringen, innan jakten startar, döljs inget pass');
+    await B.evaluate(([g, h]) => __fk.openPlan(__fk.cloud.groups[g], h), [gid, hid]); await W(B, 300);
+    check(await B.locator(`#planBody input[data-pl="show"][data-p="${P3}"]`).count() === 1 && !(await B.isChecked(`#planBody input[data-pl="show"][data-p="${P3}"]`)) && (await B.innerText('#planBody')).includes('När jakten startar syns bara pass där någon står'), 'planen har Visa under jakten för varje pass, och förklarar det');
+    await B.click('#planBody [data-pl="pmap"]'); await W(B, 500);
+    check(await onMap(B, P3), 'i Placera skyttar på kartan syns alla pass, även lediga');
+    await B.click('#pmDone'); await W(B, 400);
+    check(!(await onMap(B, P3)), 'när man är klar döljs det lediga passet igen');
+    await B.check(`#planBody input[data-pl="show"][data-p="${P3}"]`); await W(B, 600);
+    check(plan().show && plan().show[P3] === true && await onMap(C, P3) && await onMap(B, P3), 'jaktledaren väljer att visa ett ledigt pass: det syns för alla i jakten');
+    await B.uncheck(`#planBody input[data-pl="show"][data-p="${P3}"]`); await W(B, 600);
+    check(!(plan().show || {})[P3] && !(await onMap(C, P3)), 'ur kryssat döljs passet igen');
+    await B.click('#plClose'); await W(B, 200);
+    check(await C.evaluate(([g, h, k]) => firebase.database().ref(`groups/${g}/huntPlan/${h}/show/${k}`).set(true).then(() => 'ok', () => 'denied'), [gid, hid, P3]) === 'denied', 'gästen kan inte välja vilka pass som syns');
+    // Jaktplan avstängd under Kartlager: alla pass syns
+    const planLayerOn = on => C.evaluate(on => { const e = document.getElementById('popPlan'); e.checked = on; e.dispatchEvent(new Event('change', {bubbles:true})); }, on);
+    await planLayerOn(false); await W(C, 200);
+    check(await onMap(C, P3), 'med Jaktplan avstängd under Kartlager syns alla pass');
+    await planLayerOn(true); await W(C, 200);
+    check(!(await onMap(C, P3)), 'och med Jaktplan påslagen döljs de lediga igen');
+    // Söker man fram ett dolt pass får man veta varför det inte syns
+    await C.evaluate(k => __fk.gotoPin(k), P3); await W(C, 600);
+    check((await C.innerText('#toast')).includes('döljs under jakten'), 'söker man fram ett dolt pass får man veta varför det inte syns');
+    await B.evaluate(([g, a, k]) => firebase.database().ref('groups/' + g + '/pins/' + a + '/' + k).remove(), [gid, aid, P3]); await W(B, 500); }
   const sec = await C.evaluate(() => { let r = null; __fk.map.eachLayer(l => { if(l instanceof L.Polygon && l.options.className === 'plan-nofire') r = l.getLatLngs()[0].map(p => [p.lat, p.lng]); }); return r; });
   const pp = data.groups[gid].pins[aid][pA], north = sec && sec.reduce((m, p) => Math.max(m, p[0]), -90);
   check(sec && Math.abs(sec[0][0] - pp.lat) < 1e-9 && Math.abs(north - pp.lat - 150 / 111320) < 2e-6, 'sektorn utgår från passet och pekar mot norr, 150 m lång');
@@ -1166,6 +1195,45 @@ async function inviteRevokeAll(){
   await B.click('#plClose'); await W(B, 300);
   await team(B, 'jakt'); await W(B, 300);
   check(await B.locator(`#hc-${gid}-${hid} .pmx-box .pmx`).count() === 1 && await C.locator('.pmx').count() === 0, 'jaktledaren ser passöversikten i jaktkortet, gästen gör det inte');
+  // Alla i jakten kan trycka på jakten och se passen i varje såt, och bläddra mellan såtarna
+  { const pn = k => data.groups[gid].pins[aid][k].name, before = JSON.stringify(PLN());
+    const carl2 = Object.entries(PLN().drives[d2].pass).find(([, v]) => v.uid === 'anon-carl');
+    await team(C, 'jakt'); await W(C, 200);
+    await C.click(`#hc-${gid}-${hid} .card-t`); await W(C, 300);
+    let it = await C.innerText('#huntInfo');
+    check(await C.isVisible('#huntInfo') && await C.locator('#huntInfo .hi-tab').count() === 2 && (await C.innerText('#huntInfo .hi-tab.on')).includes('Mossen') && it.includes('Såt 1 av 2') && it.includes('nästa'),
+      `gästen trycker på jakten: jakten visas med såtarna som flikar, och nästa såt är vald (${it.split('\n').slice(0, 8).join(' | ')})`);
+    check(it.includes(`Du står på ${pn(pA)} i Mossen`) && await C.locator('#huntInfo .hi-row.me').count() === 1 && (await C.innerText('#huntInfo .hi-row.me')).includes('(du)') && (await C.innerText(`#huntInfo .hi-row[data-p="${pB}"]`)).includes('Alice Test'),
+      'gästen ser sitt eget pass markerat, och vilka pass de andra har i såten');
+    check(await C.isDisabled('#huntInfo [data-hi="prev"]') && !(await C.isDisabled('#huntInfo [data-hi="next"]')) && await C.locator('#huntInfo [data-hi="plan"]').count() === 0, 'i första såten går det bara att bläddra framåt, och gästen kan inte planera');
+    await C.click('#huntInfo [data-hi="next"]'); await W(C, 200);
+    it = await C.innerText('#huntInfo');
+    check(it.includes('2. Såt 2') && it.includes('Såt 2 av 2') && (await C.innerText('#huntInfo .hi-tab.on')).includes('Såt 2') && (await C.innerText(`#huntInfo .hi-row[data-p="${pA}"]`)).includes('Alice Test') && await C.isDisabled('#huntInfo [data-hi="next"]')
+      && (carl2 ? it.includes(`Du står på ${pn(carl2[0])} i Såt 2`) : it.includes('Du har inget pass i Såt 2')), 'pilen bläddrar till nästa såt, med den såtens pass');
+    await C.click(`#huntInfo .hi-tab[data-d="${dM}"]`); await W(C, 200);
+    check((await C.innerText('#huntInfo .hi-tab.on')).includes('Mossen') && (await C.innerText('#huntInfo')).includes(`Du står på ${pn(pA)}`), 'fliken väljer såten direkt');
+    await C.screenshot({path:shot('c_jaktinfo.png')});
+    // På kartan: samma såt, ens eget pass markerat, pilar för att byta såt, och inget går att ändra
+    await C.click('#huntInfo [data-hi="map"]'); await W(C, 500);
+    const bar = await C.innerText('#planMapBar'), icon = k => `.pm-icon[title^="${pn(k)}:"]`;
+    check(!(await C.isVisible('#huntInfo')) && await C.isVisible('#planMapBar') && bar.includes('1. Mossen') && bar.includes('2 av 2 pass') && await C.locator('#pmScope').count() === 0 && await C.locator('.pm-icon').count() === 2
+      && await C.locator(`${icon(pA)}.me`).count() === 1 && (await C.innerText(icon(pB))).includes('Alice Test') && await C.evaluate(() => document.getElementById('map').classList.contains('drive-focus')),
+      `Visa såten på kartan: såten är tydlig, passen har namnen och gästens eget pass är markerat (${bar.split('\n').slice(0, 3).join(' | ')})`);
+    await C.screenshot({path:shot('c_jaktinfo_karta.png')});
+    await C.click(icon(pB)); await W(C, 200);
+    check((await C.innerText('.modal')).includes('Alice Test står här i Mossen') && await C.locator('.modal [data-pm]').count() === 0 && await C.locator('.modal a[href*="google.com/maps/dir"]').count() === 1, 'ett tryck på ett pass visar vem som står där och Navigera, men inget att ändra');
+    await C.click('#vpClose'); await W(C, 200);
+    await C.click('#planMapBar [data-pmd="next"]'); await W(C, 400);
+    check((await C.innerText('#planMapBar')).includes('2. Såt 2') && (await C.innerText(icon(pA))).includes('Alice Test'), 'pilen på kartan byter till nästa såt');
+    await C.click('#pmDone'); await W(C, 400);
+    check(!(await C.isVisible('#planMapBar')) && await C.isVisible('#huntInfo') && (await C.innerText('#huntInfo .hi-tab.on')).includes('Såt 2') && await C.locator('.pm-icon').count() === 0, 'Tillbaka visar jakten igen, i den såt man tittade på');
+    await C.click('#hiClose'); await W(C, 200);
+    check(JSON.stringify(PLN()) === before, 'att titta ändrar inget i planen');
+    // Jaktledaren når planeringen härifrån
+    await team(B, 'jakt'); await W(B, 200);
+    await B.click(`#hc-${gid}-${hid} [data-j="hunt-info"].btn`); await W(B, 300);
+    check(await B.isVisible('#huntInfo') && await B.locator('#huntInfo [data-hi="plan"]').count() === 1, 'jaktledaren öppnar jakten med Pass och såtar, och kan gå till planeringen');
+    await B.click('#hiClose'); await W(B, 200); }
   // under jakten: Carl ser sitt pass i nästa såt, jaktledaren startar såten
   await W(C, 400); await team(C, 'jakt');
   check((await C.innerText('#paneJakt')).includes('Ditt pass i nästa såt, Mossen: Pass 1 – bäcken'), 'Carl ser sitt pass i nästa såt');
@@ -1252,13 +1320,20 @@ async function inviteRevokeAll(){
   check(h3 && H3().manual && H3().expires === new Date(futD.getFullYear(), futD.getMonth(), futD.getDate(), 23, 58, 59).getTime() && H3().starts === H3().expires - 1000 && data.huntCodes[H3().code].hid === h3, 'jakten planeras för ett datum långt fram, med jaktkod');
   check(await A.evaluate(([g, h]) => firebase.database().ref('groups/' + g + '/huntPos/' + h + '/alice').set({lat:1, lng:1, t:Date.now(), name:'A'}).then(() => 'ok', () => 'denied'), [gid, h3]) === 'denied', 'den planerade jakten tar inte emot positioner');
   await go(A, 'jakt');
-  check((await A.innerText('#paneJakt')).includes('Du har en inbjudan att svara på') && await A.locator(`#paneJakt .cal-row.me-invite [data-j="cal-go"][data-h="${h3}"]`).count() >= 1, 'Alice ser inbjudan till den planerade jakten i Jakt-fliken');
+  check((await A.innerText('#paneJakt')).includes('Du har en inbjudan att svara på') && await A.locator(`#paneJakt .cal-row.me-invite [data-j="hunt-info"][data-h="${h3}"]`).count() >= 1, 'Alice ser inbjudan till den planerade jakten i Jakt-fliken');
   await A.click('[data-j="cal"]'); await W(A, 300);
   check(await A.isVisible('#calBox') && await A.locator('.cal-day.today').count() === 1 && await A.locator('.cal-grid .cal-wk').count() >= 5, 'kalendern öppnas med dagens datum markerat och veckonummer');
   for(let i = 0; i < 3 && !(await A.locator(`.cal-day[data-d="${futISO}"]`).count()); i++){ await A.click('[data-c="next"]'); await W(A, 100); }
   check(await A.locator(`.cal-day[data-d="${futISO}"] .cdot.invite`).count() === 1, 'dagen för den planerade jakten har en markering för inbjudan');
   await A.click(`.cal-day[data-d="${futISO}"]`); await W(A, 200);
   { const ct = await A.innerText('#calBox'); check(ct.includes(H3().name) && ct.includes('Startas av jaktledaren') && ct.toUpperCase().includes('INBJUDAN') && await A.locator('#calBox [data-c="plan"]').count() === 1, `dagen visar jakten, att den startas för hand och att Alice är inbjuden: ${ct.split('\n').slice(-8).join(' | ')}`); }
+  // Trycker man på jakten i kalendern visas jakten: när, vilt och pass
+  await A.click(`#calBox .cal-name[data-h="${h3}"]`); await W(A, 300);
+  { const it = await A.innerText('#huntInfo'); check(await A.isVisible('#huntInfo') && it.includes(H3().name) && it.includes('startas av jaktledaren') && it.toLowerCase().includes('jaktbart vilt') && await A.locator('#huntInfo [data-hi="team"]').count() === 1, `ett tryck på jakten i kalendern visar jakten (${it.split('\n').slice(0, 3).join(' | ')})`); }
+  await A.click('#hiClose'); await W(A, 200);
+  await A.evaluate(() => __fk.openCal()); await W(A, 300);
+  for(let i = 0; i < 3 && !(await A.locator(`.cal-day[data-d="${futISO}"]`).count()); i++){ await A.click('[data-c="next"]'); await W(A, 100); }
+  await A.click(`.cal-day[data-d="${futISO}"]`); await W(A, 200);
   await A.click(`#calBox [data-c="rsvp-no"][data-h="${h3}"]`); await W(A, 600);
   const rs3 = () => ((data.groups[gid].huntRsvp || {})[h3] || {}).alice;
   check(rs3() && rs3().no === true && (await A.innerText('#calBox')).toUpperCase().includes('DU HAR AVBÖJT') && await A.locator(`.cal-day[data-d="${futISO}"] .cdot.no`).count() === 1, 'Alice avböjer i kalendern: svaret sparas och syns');
@@ -1572,6 +1647,8 @@ async function inviteRevokeAll(){
   check(!D('e').write('/groups/g/gear/e', {name:'E', gun:'kula'}).allowed && !D('e').read('/groups/g/gear').allowed && !D('gu').read('/groups/g/gear').allowed && D('a2').read('/groups/g/gear').allowed, 'regel: bara jaktledare och admin läser och skriver utrustningen');
   const bad = [{stands:{p:{who:'O', note:'x'}}}, {stands:{p:{no:70000}}}, {stands:{p:{no:1.5}}}, {stands:{p:{who:'x'.repeat(61)}}}, {routes:{r:{kind:'bil', pts:'1,1;1,2'}}}, {routes:{r:{kind:'hund'}}}, {drives:{d:{ring:'1,1;1,2;2,2'}}}, {drives:{d:{name:'S', ring:'1,1;1,2;2,2', by:'x'}}}, {foo:1}];
   check(bad.every(b => !D('a2').write('/groups/g/huntPlan/h2', b).allowed), 'regel: planen tar bara emot kända fält med rätt typ');
+  check(D('a2').write('/groups/g/huntPlan/h/show/p', true).allowed && D('a2').write('/groups/g/huntPlan/h/show/p', null).allowed && !D('a2').write('/groups/g/huntPlan/h/show/p', false).allowed && !D('a2').write('/groups/g/huntPlan/h/show/p', 'ja').allowed && !D('a2').write('/groups/g/huntPlan/h/show/' + 'x" onmouseover="alert(1)', true).allowed, 'regel: pass som syns under jakten sparas som true per pass');
+  check(!D('e').write('/groups/g/huntPlan/h/show/p', true).allowed && !D('gu').write('/groups/g/huntPlan/h/show/p', true).allowed && !D('x').write('/groups/g/huntPlan/h/show/p', true).allowed, 'regel: bara jaktledare och admin väljer vilka pass som syns');
   check(D('e').write('/groups/g/huntRsvp/h2/e', {name:'E', t:t0}).allowed && D('gu').read('/groups/g/huntRsvp').allowed === false && D('v').read('/groups/g/huntRsvp').allowed, 'regel: medlemmar svarar Jag deltar, och laget ser alla svar');
   check(D('gu').read('/groups/g/huntRsvp/h').allowed && !D('gu').read('/groups/g/huntRsvp/h2').allowed && !D('x').read('/groups/g/huntRsvp/h').allowed && !D('gu', t0 + 2000).read('/groups/g/huntRsvp/h').allowed, 'regel: en gäst ser vilka som deltar i sin egen jakt (även före start), inte i andra jakter, och inte när gäståtkomsten har gått ut');
   check(!D('e').write('/groups/g/huntRsvp/h2/v', {name:'V', t:t0}).allowed && !D('x').write('/groups/g/huntRsvp/h2/x', {name:'X', t:t0}).allowed && !D('e').write('/groups/g/huntRsvp/nojakt/e', {name:'E', t:t0}).allowed && !D('e').write('/groups/g/huntRsvp/h2/e', {name:'E', t:t0, extra:1}).allowed, 'regel: man svarar bara för sig själv, för en jakt som finns, utan extra fält');

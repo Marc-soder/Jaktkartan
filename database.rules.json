@@ -328,6 +328,11 @@
                 }
               }
             },
+            "show": {
+              "$pid": {
+                ".validate": "($pid.matches(/^[A-Za-z0-9_-]+$/) && $pid.length <= 64) && newData.val() === true"
+              }
+            },
             "drives": {
               "$did": {
                 ".validate": "($did.matches(/^[A-Za-z0-9_-]+$/) && $did.length <= 64) && newData.hasChildren(['name','ring'])",

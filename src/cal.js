@@ -105,8 +105,8 @@ function calRow(x, inModal){
     `<a class="btn sm ghost" data-gcal href="${esc(calGcalUrl(x))}" target="_blank" rel="noopener">Google Kalender</a>`);
   const [, mo, d] = x.day.split('-').map(Number);
   return `<div class="cal-row st-${esc(x.st)} me-${esc(x.me)}">
-    <button class="cal-date" type="button" ${a}="cal-go" data-g="${esc(x.g.id)}" data-h="${esc(x.hid)}" aria-label="Visa ${esc(x.h.name)}"><b>${d}</b><span>${MON[mo - 1]}</span></button>
-    <div class="cal-info"><button class="cal-name" type="button" ${a}="cal-go" data-g="${esc(x.g.id)}" data-h="${esc(x.hid)}">${esc(x.h.name)}</button>
+    <button class="cal-date" type="button" ${a}="hunt-info" data-g="${esc(x.g.id)}" data-h="${esc(x.hid)}" aria-label="Visa ${esc(x.h.name)}"><b>${d}</b><span>${MON[mo - 1]}</span></button>
+    <div class="cal-info"><button class="cal-name" type="button" ${a}="hunt-info" data-g="${esc(x.g.id)}" data-h="${esc(x.hid)}">${esc(x.h.name)}</button>
       <div class="small muted">${esc(dayLabel(x.day))} · ${esc(calWhen(x))} · ${esc(gname(x.g))}</div>
       <div class="cal-tags"><span class="tag${x.st === 'live' ? ' on' : x.st === 'planned' ? ' plan' : ''}">${HUNT_TAG[x.st]}</span><span class="tag me ${esc(x.me)}">${ME_TAG[x.me]}</span></div>
       ${btns.length ? `<div class="btnrow cal-btns">${btns.join('')}</div>` : ''}</div></div>`;
@@ -229,6 +229,7 @@ function calClick(e){
   if(!g) return;
   if(c === 'ics1'){ const x = calHunts().find(y => y.g.id === g.id && y.hid === hid); if(x) calExport([x], `jakt-${x.day}.ics`); return; }
   if(c === 'go' || c === 'cal-go') calGo(g.id, hid);
+  else if(c === 'hunt-info') openHuntInfo(g, hid);
   else if(c === 'rsvp') rsvpSet(g, hid, true);
   else if(c === 'rsvp-no') rsvpSet(g, hid, false);
   else if(c === 'plan') openPlan(g, hid);
