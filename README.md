@@ -18,6 +18,41 @@ CI stoppar en PR där det har glömts.
 `database.rules.json` är reglerna för Firebase Realtime Database. När den ändras visar CI en varning i PR:en.
 Efter merge klistrar du in den nya filen i Firebase-konsolen under Realtime Database → Regler → Publicera.
 
+## Säkerhet: inställningar utanför koden
+
+Det här görs för hand i Firebase, Google och GitHub. Inget av det kräver en ny version av sidan, utom App Check-nyckeln.
+
+### App Check (stoppar anrop som inte kommer från sidan eller appen)
+
+Firebase-konfigurationen är publik, så vem som helst kan i princip anropa databasen med den. App Check gör att databasen bara
+tar emot anrop från sidan på marc-soder.github.io (och Android-appen, som visar samma sida).
+
+1. Skapa en reCAPTCHA v3-nyckel på https://www.google.com/recaptcha/admin med domänen `marc-soder.github.io`.
+   Du får en *webbplatsnyckel* (site key, publik) och en *hemlig nyckel* (secret key).
+2. Firebase-konsolen → App Check → Appar → webbappen → reCAPTCHA v3: klistra in den **hemliga** nyckeln och spara.
+3. Lägg in **webbplatsnyckeln** i `APPCHECK_KEY` i `src/cloud.js` (den är publik och får ligga i repot), bygg och merga.
+   Den hemliga nyckeln ska aldrig in i repot.
+4. Vänta några dagar och titta under App Check → API:er → Realtime Database: nästan alla anrop ska vara *verifierade*.
+5. Klicka **Kräv** (Enforce) för Realtime Database. Först då nekas anrop utan App Check.
+
+Gamla versioner av sidan i telefonernas cache saknar App Check. De uppdateras av sig själva när sidan öppnas med täckning,
+men vänta gärna en vecka mellan steg 3 och 5.
+
+### Gamla gästkonton
+
+Gäster loggar in anonymt. En gäst som lämnar sin sista jakt tar bort sitt konto själv, men Firebase kan neka det om
+inloggningen är gammal, och den som bara stänger appen blir kvar. Rensa automatiskt: Firebase-konsolen → Authentication →
+Inställningar → *Automatisk rensning av anonyma konton* (kräver uppgradering till Identity Platform, som har en gratisnivå;
+kontrollera villkoren). Konton som varit anonyma i 30 dagar tas då bort.
+
+### Skydda `main` på GitHub
+
+Sidan och Android-appen laddar koden från `main`. Den som kan pusha dit kan alltså köra kod i allas appar.
+GitHub → Settings → Branches → Add branch ruleset (eller *Branch protection rule*) för `main`:
+- *Require a pull request before merging* (godkännanden behövs inte om du är ensam)
+- *Require status checks to pass*: välj **Bygg och testa**
+- *Block force pushes* och *Restrict deletions*
+
 ## Filer
 
 | Fil / mapp | Innehåll |
@@ -40,6 +75,7 @@ Efter merge klistrar du in den nya filen i Firebase-konsolen under Realtime Data
 | `src/sw.js`, `src/manifest.webmanifest`, `src/icons/` | Offline och installation på hemskärmen. Byggs till roten (`sw.js` får en version från `index.html`). Ändra inte i roten. |
 | `src/cal.js` | Kalendern: planerade jakter och inbjudningar för varje användare. |
 | `src/docs.js` | Mina dokument: jaktkort, jägarexamensbevis och vapenlicenser (bild, JPG, PNG eller PDF), krypterade och sparade bara på enheten. |
+| `src/vendor/firebase/`, `firebase/<version>/` | Firebase JS SDK (compat, Apache-2.0). Byggs till `firebase/<version>/` och laddas från sidans egen domän, så att sidan bara kör egna skript (se Content-Security-Policy i `src/src.html`). |
 | `pdfjs/` | PDF-läsaren pdf.js (Mozilla, Apache-2.0) för Mina dokument. Byggs från `node_modules/pdfjs-dist` av `npm run build`. Ändra inte här. |
 | `src/intro.js` | Introduktionen: inställningar som behövs och hur appen används. Visas första gången appen startas, och finns i menyn. |
 | `src/sos.js` | Nödlarm till jaktlaget, med navigering till den som larmar. |

@@ -81,7 +81,8 @@ async function msgDecrypt(g, m){
 
 /* Publicera min nyckel i laget (och uppdatera namnet). Gäster märker nyckeln med sin jakt. */
 async function msgPublish(g){
-  if(!fb || !cloud.user || !g || !msgCryptoOk()) return;
+  // g.leaving: gästen håller på att lämna jakten, och nyckeln ska inte läggas tillbaka
+  if(!fb || !cloud.user || !g || g.leaving || !msgCryptoOk()) return;
   if(g.kind === 'member' ? !(g.members || {})[myUid()] : !(g.guest && g.guest.hid)) return;
   let me; try { me = await myMsgKey(); } catch(e){ return; }
   const cur = ((g.msgKeys || {})[myUid()] || {})[me.did], hid = g.kind === 'guest' ? g.guest.hid : null;
@@ -180,7 +181,7 @@ function msgReadMap(){
 function msgUnread(g){
   if(!g || !msgCryptoOk() || !cloud.user) return 0;
   const r = msgReadMap(), me = myUid(); let n = 0;
-  for(const hid of liveHunts(g)) for(const [mid, m] of msgMine(g, hid)) if(m.from !== me && !r[mid] && msgPlain[mid] && msgPlain[mid].text != null) n++;
+  for(const hid of myLiveHunts(g)) for(const [mid, m] of msgMine(g, hid)) if(m.from !== me && !r[mid] && msgPlain[mid] && msgPlain[mid].text != null) n++;
   return n;
 }
 const msgUnreadAll = () => Object.values(cloud.groups).reduce((n, g) => n + msgUnread(g), 0);
@@ -188,7 +189,7 @@ const chatOpen = g => nav.tab === 'jakt' && nav.team === g.id && nav.sub === 'ch
 function msgMarkRead(g){
   const r = msgReadMap(), me = myUid(); let ch = false;
   const mr = mrMarkRead();   // chatten visar även meddelandena via radion
-  for(const hid of liveHunts(g)) for(const [mid, m] of msgMine(g, hid)) if(m.from !== me && !r[mid] && msgPlain[mid] && msgPlain[mid].text != null){ r[mid] = Date.now(); ch = true; }
+  for(const hid of myLiveHunts(g)) for(const [mid, m] of msgMine(g, hid)) if(m.from !== me && !r[mid] && msgPlain[mid] && msgPlain[mid].text != null){ r[mid] = Date.now(); ch = true; }
   if(!ch){ if(mr){ msgBell(); meshRender(); } return mr; }
   const lim = Date.now() - 3 * 864e5; for(const k of Object.keys(r)) if(r[k] < lim) delete r[k];
   lsSet('jk.msgRead.' + me, JSON.stringify(r));
@@ -203,7 +204,7 @@ function msgBell(){
   const b = document.getElementById('btnBell'); if(!b || typeof cloud === 'undefined') return;
   const inv = cloud.user && cloud.status === 'in' && typeof calInvites === 'function' ? calInvites().length : 0;
   const upd = typeof NAT !== 'undefined' && NAT.upd ? 1 : 0;
-  const n = (cloud.user ? msgUnreadAll() : 0) + mrUnread(), live = !!cloud.user && msgCryptoOk() && Object.values(cloud.groups).some(g => liveHunts(g).length);
+  const n = (cloud.user ? msgUnreadAll() : 0) + mrUnread(), live = !!cloud.user && msgCryptoOk() && Object.values(cloud.groups).some(g => myLiveHunts(g).length);
   const all = n + inv + upd;
   b.hidden = !live && !inv && !upd && !n; b.classList.toggle('on', all > 0);
   b.querySelector('.bell-n').textContent = all ? (all > 9 ? '9+' : String(all)) : '';
@@ -212,7 +213,7 @@ function msgBell(){
   menuBadge('tab-konto', 'Mitt konto', upd, 'Ny version av appen');
 }
 function msgBellOpen(){
-  const gs = Object.values(cloud.groups).filter(g => liveHunts(g).length);
+  const gs = Object.values(cloud.groups).filter(g => myLiveHunts(g).length);
   const inv = typeof calInvites === 'function' ? calInvites() : [];
   const g = gs.find(x => msgUnread(x)) || (mrUnread() ? gs[0] : null) || (inv.length || (typeof NAT !== 'undefined' && NAT.upd) ? null : gs[0]);
   if(g){ openTeam(g.id, 'chat'); if(!isDesktop()) setSheet('full'); return; }

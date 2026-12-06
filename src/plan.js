@@ -264,7 +264,8 @@ const checkOf = (g, hid, u) => ((g.huntCheck || {})[hid] || {})[u || myUid()] ||
 function myStands(){
   const out = [];
   for(const {g, hid, hunt} of planHunts()){
-    if(!huntLive(hunt)) continue;
+    // Bara jaktens deltagare checkar in (de andra får varken läsa eller skriva incheckningarna)
+    if(!huntLive(hunt) || !inHunt(g, hid)) continue;
     for(const [pid, s] of Object.entries(planStands(planOf(g, hid)))){ const p = s && s.uid === myUid() ? pinById(pid) : null; if(p) out.push({g, hid, p}); }
   }
   return out;

@@ -153,7 +153,10 @@ async function natTokenNew(u, force){
 async function natRest(method, path, body, retried){
   const t = await natToken(retried);
   const base = String(cloud.cfg.databaseURL || '').replace(/\/+$/, '');
-  const r = await NAT.call('CapacitorHttp', 'request', {url:`${base}/${path}.json?auth=${encodeURIComponent(t)}`, method, headers:{'Content-Type':'application/json'}, data:body});
+  // PATCH skickas som POST med X-HTTP-Method-Override, som Firebase REST tar emot (Androids HTTP saknar PATCH)
+  const headers = {'Content-Type':'application/json'}; if(method === 'PATCH') headers['X-HTTP-Method-Override'] = 'PATCH';
+  const ac = await appCheckToken(); if(ac) headers['X-Firebase-AppCheck'] = ac;   // krävs när App Check är påslaget i Firebase
+  const r = await NAT.call('CapacitorHttp', 'request', {url:`${base}/${path}.json?auth=${encodeURIComponent(t)}`, method:method === 'PATCH' ? 'POST' : method, headers, data:body});
   if(r && r.status === 401 && !retried) return natRest(method, path, body, true);   // ogiltig token: hämta en ny och försök en gång till
   if(!r || r.status < 200 || r.status >= 300) throw new Error('HTTP ' + (r && r.status));
   return r.data;
@@ -172,7 +175,7 @@ function natPutPos(path, val){
     natQ.busy = false;
   })();
 }
-function natPushTrail(path, val){ natRest('POST', path, val).catch(() => {}); }
+function natPatchTrail(path, upd){ natRest('PATCH', path, upd).catch(() => {}); }
 
 /* ---------- Export ----------
    Webbvyn i appen sparar inte filer som laddas ned. Filen skrivs i stället i appens cache och öppnas i Androids

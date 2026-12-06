@@ -226,7 +226,11 @@ with sync_playwright() as p:
     check(pg.is_visible('#modeChip'), 'svampkarta-märke synligt')
     check(calls['density'] > 0, f'GBIF-översiktslager hämtades ({calls["density"]} rutor)')
     pg.evaluate('__fk.map.setView([58.715,14.61],12)'); pg.wait_for_timeout(300)
-    pg.click('#gbifLoad'); pg.wait_for_function('!__fk.gbif.busy && __fk.gbif.status.includes("fynd")', timeout=8000)
+    pg.click('#gbifLoad')
+    # wait_for_function kör eval i sidan, som sidans Content-Security-Policy stoppar: vänta med evaluate i stället
+    for _ in range(80):
+        if pg.evaluate('!__fk.gbif.busy && __fk.gbif.status.includes("fynd")'): break
+        pg.wait_for_timeout(100)
     status = pg.inner_text('#gbifStatus')
     check('2 700 fynd visas av 3 000' in status.replace(chr(160), ' '), f'GBIF status: {status}')
     occ = calls['occ']

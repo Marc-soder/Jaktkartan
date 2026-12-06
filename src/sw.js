@@ -82,8 +82,11 @@ self.addEventListener('fetch', e => {
   if(url.origin === self.location.origin){
     if(req.mode === 'navigate' || SHELL.some(s => url.pathname.endsWith(s.slice(1)) && s !== './')) e.respondWith(appFirst(req));
     else if(url.pathname.includes('/pdfjs/')) e.respondWith(netFirst(req));
+    // Firebase (firebase/<version>/): versionen står i sökvägen, så filen ändras aldrig och kan hämtas från cachen först
+    else if(/\/firebase\/[0-9.]+\/firebase-[a-z-]+\.js$/.test(url.pathname)) e.respondWith(libFirst(req));
     return;
   }
+  // Äldre versioner av appen hämtade Firebase från www.gstatic.com
   if(url.hostname === 'www.gstatic.com' && url.pathname.startsWith('/firebasejs/')){ e.respondWith(libFirst(req)); return; }
   if(TILE_HOSTS.test(url.hostname)){ e.respondWith(tile(req)); return; }
   // Allt annat (Firebase-databasen, vind, fynd) går direkt till nätet.

@@ -1,4 +1,5 @@
 """Gemensamt för Python-testerna: svarar på anrop till Firebase och typsnitt utan nätverk."""
+import re
 # Utloggad låtsas-Firebase. Molnfunktionerna testas på riktigt i test2.js.
 FIREBASE_STUB = """
 window.firebase = {apps: [], initializeApp(){ this.apps.push(1); },
@@ -10,7 +11,7 @@ window.firebase = {apps: [], initializeApp(){ this.apps.push(1); },
 def offline(r):
     """Hanterar Firebase och Google Fonts. Returnerar True om anropet är besvarat."""
     u = r.request.url
-    if 'gstatic.com/firebasejs' in u:
+    if 'gstatic.com/firebasejs' in u or re.search(r'/firebase/[0-9.]+/firebase-', u):   # Firebase ligger på sidans egen domän
         r.fulfill(status=200, content_type='text/javascript', body=FIREBASE_STUB if 'firebase-app-compat' in u else '')
         return True
     if 'api.open-meteo.com' in u:   # vinden är påslagen från början
