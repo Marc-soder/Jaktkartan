@@ -235,6 +235,8 @@ const rules = { rules: {
           ring: {'.validate': 'newData.isString() && newData.val().length <= 20000'},
           ord: {'.validate': 'newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000'},
           done: {'.validate': 'newData.isNumber() && newData.val() <= now + 60000'},
+          // Samlingsplatsen efter såten: alla kallas dit när såten bryts
+          meet: {'.validate': KEY('newData.val()')},
           pass: { '$pid': {
             '.validate': KEY('$pid'),
             who: {'.validate': 'newData.isString() && newData.val().length <= 60'},

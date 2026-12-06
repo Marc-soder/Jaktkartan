@@ -348,6 +348,9 @@
                 "done": {
                   ".validate": "newData.isNumber() && newData.val() <= now + 60000"
                 },
+                "meet": {
+                  ".validate": "(newData.val().matches(/^[A-Za-z0-9_-]+$/) && newData.val().length <= 64)"
+                },
                 "pass": {
                   "$pid": {
                     ".validate": "($pid.matches(/^[A-Za-z0-9_-]+$/) && $pid.length <= 64)",

@@ -661,6 +661,44 @@ async function inviteRevokeAll(){
     await B.evaluate(([g, h, p, s, d, c]) => Promise.all([firebase.database().ref(`groups/${g}/huntPlan/${h}/drives`).set(d || null), firebase.database().ref(`groups/${g}/huntPlan/${h}/cur`).set(c || null),
       firebase.database().ref(`groups/${g}/huntPlan/${h}/stands/${p}`).set(s)]), [gid, hid, pA, st0, pl0.drives, pl0.cur]);
     await C.evaluate(() => { localStorage.removeItem('jk.diag'); __fk.diagStart(); for(const k of Object.keys(__fk.checkState.fail)) delete __fk.checkState.fail[k]; }); await W(C, 600); }
+  // Knappen på kartan: Checka ut när man är incheckad (två tryck), Checka in när man är nära sitt pass, borta när man är långt bort
+  { await at(0.0002);
+    const chip = async () => ({vis:await C.isVisible('#checkChip'), txt:await C.evaluate(() => document.getElementById('checkChip').textContent)});
+    const c1 = await chip();
+    check(chk() && chk().in && c1.vis && c1.txt.includes('Checka ut'), `incheckad visar kartan knappen Checka ut (${JSON.stringify(c1)})`);
+    await C.click('#checkChip'); await W(C, 300);
+    const c2 = await chip();
+    check(chk().in && c2.txt.includes('Tryck igen'), `första trycket checkar inte ut, det ber om ett till (${c2.txt})`);
+    await C.click('#checkChip'); await W(C, 800);
+    const c3 = await chip();
+    check(chk().in === false && c3.vis && c3.txt.includes('Checka in på Pass 1'), `andra trycket checkar ut, och knappen blir Checka in på passet (${JSON.stringify(c3)})`);
+    await C.click('#checkChip'); await W(C, 800);
+    check(chk().in === true && (await chip()).txt.includes('Checka ut'), 'Checka in på kartan checkar in');
+    await at(0.01);
+    check(chk().in === false && !(await C.isVisible('#checkChip')), 'långt från passet checkas man ut och knappen försvinner'); 
+    await at(0.0002); }
+  // Samlingsplats efter såten: väljs i planen, och när såten bryts kallas alla dit och chatten säger var
+  { const pl0 = JSON.parse(JSON.stringify(data.groups[gid].huntPlan[hid])), ring = `${pa.lat - 0.002},${pa.lng - 0.002};${pa.lat + 0.002},${pa.lng - 0.002};${pa.lat},${pa.lng + 0.003}`;
+    await B.evaluate(([g, h, r, la, ln]) => Promise.all([
+      firebase.database().ref(`groups/${g}/huntPlan/${h}/drives/dm`).set({name:'Såt M', ring:r, ord:0}),
+      firebase.database().ref(`groups/${g}/huntPlan/${h}/meets/mb`).set({name:'Boden', lat:la, lng:ln}),
+      firebase.database().ref(`groups/${g}/huntPlan/${h}/cur`).set({did:'dm', on:true, t:Date.now()})]), [gid, hid, ring, pa.lat + 0.003, pa.lng]); await W(B, 600);
+    await B.evaluate(([g, h]) => __fk.openPlan(__fk.cloud.groups[g], h), [gid, hid]); await W(B, 400);
+    await B.selectOption('#planBody select[data-pl="dmeet"][data-d="dm"]', 'mb'); await W(B, 500);
+    check((data.groups[gid].huntPlan[hid].drives.dm || {}).meet === 'mb', 'jaktledaren väljer samlingsplats efter såten i planen');
+    await B.click('#plClose'); await W(B, 200);
+    await team(B, 'jakt'); await W(B, 300);
+    await B.click(`[data-j="drive-stop"][data-h="${hid}"]`); await W(B, 150); await B.click(`[data-j="drive-stop"][data-h="${hid}"]`); await W(B, 1200);
+    const call = data.groups[gid].huntPlan[hid].call || {};
+    await team(C, 'chat'); await W(C, 600);
+    const ct = await C.innerText('#paneJakt');
+    check(call.mid === 'mb' && call.name === 'Boden' && !data.groups[gid].huntPlan[hid].cur.on && ct.includes('Såten är bruten, patron ur. Samling vid Boden.'), `när såten bryts kallas alla till samlingsplatsen, och chatten säger det (${JSON.stringify(call)})`);
+    await team(C, 'jakt'); await W(C, 300);
+    { const jt = await C.innerText('#paneJakt'), nav = await C.evaluate(() => [...document.querySelectorAll('#paneJakt .drive-msg.call a')].map(a => a.textContent.trim() + ' ' + a.getAttribute('href').slice(0, 40)));
+      check(/Återsamling vid\s+Boden/.test(jt) && nav.some(t => t.startsWith('Navigera')), `jaktkortet visar återsamlingen med Navigera (${JSON.stringify(nav)})`); }
+    // Städa: planen som förut, och meddelandet tas bort (testerna av chatten nedan börjar med en tom chatt)
+    await B.evaluate(([g, h, p]) => Promise.all(['drives', 'cur', 'call', 'meets'].map(k => firebase.database().ref(`groups/${g}/huntPlan/${h}/${k}`).set(p[k] || null)).concat([firebase.database().ref(`groups/${g}/huntMsg/${h}`).remove()])), [gid, hid, pl0]); await W(C, 600);
+    for(const P of [A, B, C]) await P.evaluate(() => { const m = __fk.msgPlain(); for(const k of Object.keys(m)) delete m[k]; }); }
   await C.context().setGeolocation({latitude:58.72, longitude:14.61, accuracy:12});
   await C.evaluate(() => __fk.showMe(58.72, 14.61, 12)); await W(C, 600);
   // ---- Jag deltar: positionen delas automatiskt ----
@@ -1717,9 +1755,9 @@ async function inviteRevokeAll(){
   check(!D('e').write('/groups/g/huntPlan/h2', PL).allowed && !D('v').write('/groups/g/huntPlan/h/stands/p', {who:'V'}).allowed && !D('gu').write('/groups/g/huntPlan/h/stands/p', {who:'G'}).allowed && !D('x').write('/groups/g/huntPlan/h2', PL).allowed, 'regel: medlemmar, gäster och utomstående kan inte ändra planen');
   check(D('v').read('/groups/g/huntPlan').allowed && D('gu').read('/groups/g/huntPlan/h').allowed && !D('gu').read('/groups/g/huntPlan/h2').allowed && !D('gu').read('/groups/g/huntPlan').allowed && !D('x').read('/groups/g/huntPlan/h').allowed && !D('gu', t0 + 2000).read('/groups/g/huntPlan/h').allowed, 'regel: lagets medlemmar och jaktens gäster läser planen, ingen annan');
   check(!D('a2').write('/groups/g/huntPlan/nojakt', PL).allowed && D('a2').write('/groups/g/huntPlan/nojakt', null).allowed, 'regel: plan kan bara finnas för en jakt som finns');
-  const PL2 = {drives:{d1:{name:'Såt 1', ring:'1,1;1,2;2,2', ord:0, done:t0, pass:{p:{who:'E', uid:'e', ok:true}}}}, routes:{r1:{kind:'hund', pts:'1,1;1,2', drive:'d1'}}, meets:{m1:{name:'Boden', lat:1, lng:2}}, cur:{did:'d1', on:false, t:t0}, call:{mid:'m1', name:'Boden', lat:1, lng:2, t:t0}, stands:{p:{who:'E', uid:'e', ok:true}}};
+  const PL2 = {drives:{d1:{name:'Såt 1', ring:'1,1;1,2;2,2', ord:0, done:t0, meet:'m1', pass:{p:{who:'E', uid:'e', ok:true}}}}, routes:{r1:{kind:'hund', pts:'1,1;1,2', drive:'d1'}}, meets:{m1:{name:'Boden', lat:1, lng:2}}, cur:{did:'d1', on:false, t:t0}, call:{mid:'m1', name:'Boden', lat:1, lng:2, t:t0}, stands:{p:{who:'E', uid:'e', ok:true}}};
   check(D('a2').write('/groups/g/huntPlan/h2', PL2).allowed, 'regel: såtar med ordning och pass, samlingsplatser, pågående såt och återsamling');
-  const bad2 = [{cur:{did:'d1', on:'ja', t:t0}}, {cur:{did:'d 1', on:true, t:t0}}, {call:{name:'B', lat:200, lng:1, t:t0}}, {meets:{m1:{name:'B', lat:1}}}, {drives:{d1:{name:'S', ring:'1,1', pass:{p:{who:'E', x:1}}}}}, {routes:{r:{kind:'hund', pts:'1,1;1,2', drive:'<b>'}}}, {cur:{did:'d1', on:true, t:t0 + 3600000}}];
+  const bad2 = [{drives:{d1:{name:'S', ring:'1,1', meet:'m 1'}}}, {cur:{did:'d1', on:'ja', t:t0}}, {cur:{did:'d 1', on:true, t:t0}}, {call:{name:'B', lat:200, lng:1, t:t0}}, {meets:{m1:{name:'B', lat:1}}}, {drives:{d1:{name:'S', ring:'1,1', pass:{p:{who:'E', x:1}}}}}, {routes:{r:{kind:'hund', pts:'1,1;1,2', drive:'<b>'}}}, {cur:{did:'d1', on:true, t:t0 + 3600000}}];
   check(bad2.every(b => !D('a2').write('/groups/g/huntPlan/h2', b).allowed), 'regel: såtar, samlingsplatser och återsamling tar bara emot rätt fält och typer');
   check(D('a2').write('/groups/g/gear/e', {name:'E', gun:'both', easy:true}).allowed && !D('a2').write('/groups/g/gear/e', {name:'E', gun:'pil'}).allowed && !D('a2').write('/groups/g/gear/e', {name:'E', vikt:80}).allowed, 'regel: utrustning med hagel, kula eller båda och lättillgängligt pass');
   check(!D('e').write('/groups/g/gear/e', {name:'E', gun:'kula'}).allowed && !D('e').read('/groups/g/gear').allowed && !D('gu').read('/groups/g/gear').allowed && D('a2').read('/groups/g/gear').allowed, 'regel: bara jaktledare och admin läser och skriver utrustningen');
