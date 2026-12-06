@@ -1384,6 +1384,12 @@ async function inviteRevokeAll(){
     check(data.groups[gid].guests['anon-gast'] && data.groups[gid].guests['anon-gast'].hid === h3 && H3().starts > Date.now(), 'gästen går med i jakten med jaktkoden innan den har startat');
     check(sg.areas.some(a => a.id === aid && a.border) && sg.pins.filter(p => p.areaId === aid).length === areaPins, `före start ser gästen jaktmarkens gräns och alla ${areaPins} nålar i den`);
     check(txt.toLowerCase().includes('deltar från laget (1)') && txt.includes('Alice Test') && txt.includes(H3().name), `före start ser gästen jakten och vilka i laget som deltar (${txt.split('\n').find(l => /deltar från/i.test(l)) || ''})`);
+    // Information från jaktledaren före start når även gästen, som ser den i jaktkortet
+    await B.evaluate(([g, h]) => firebase.database().ref(`groups/${g}/hunts/${h}/news/g1`).set({t:Date.now(), by:'bob', name:'Bob Test', text:'Välkommen som gäst!'}), [gid, h3]); await W(G, 900);
+    { const gt = await G.innerText('#paneJakt'), ls = await G.evaluate(() => JSON.parse(localStorage.getItem('jk.huntNews.anon-gast') || '{}'));
+      check((await G.innerText('#toast')).includes('Välkommen som gäst') && gt.includes('Välkommen som gäst') && ls.n && Object.keys(ls.n).length === 1 && ls.r && Object.keys(ls.r).length === 1 && await G.locator('[data-j="news-new"], [data-j="news-del"]').count() === 0,
+        `gästen aviseras om informationen och läser den i jaktkortet, utan knappar för att skicka eller ta bort (${JSON.stringify(ls)})`); }
+    await B.evaluate(([g, h]) => firebase.database().ref(`groups/${g}/hunts/${h}/news`).remove(), [gid, h3]); await W(G, 400);
     const view0 = await G.evaluate(() => __fk.map.getBounds().toBBoxString());
     await G.click('[data-j="guest-zoom"]'); await W(G, 700);
     const inView = await G.evaluate(a => { const b = __fk.map.getBounds(), s = __fk.state(); return s.pins.filter(p => p.areaId === a).every(p => b.contains([p.lat, p.lng])) && b.toBBoxString(); }, aid);
@@ -1415,6 +1421,58 @@ async function inviteRevokeAll(){
   check(await B.isChecked('input[name=hfInv][value=some]') && await B.isChecked('#hfMembers [data-mem="alice"]') && !(await B.isChecked('#hfMembers [data-mem="bob"]')), 'Ändra jakt visar de inbjudna');
   await B.check('input[name=hfInv][value=all]', {force:true}); await B.click('#hfOk'); await W(B, 800);
   check(!H3().invited, 'Hela laget tar bort urvalet');
+  // Information inför jakten: jaktledaren skickar till de inbjudna innan jakten har startat
+  { await team(A, 'jakt'); await W(A, 300);
+    const bellN = P => P.evaluate(() => { const b = document.getElementById('btnBell'); return b.hidden ? 0 : +(b.querySelector('.bell-n').textContent.replace('+', '') || 0); });
+    const n0 = await bellN(A), info = 'Samling vid vindskyddet kl. 07.30.\nTa med orange väst.';
+    check(await B.locator(`#hc-${gid}-${h3} [data-j="news-new"]`).count() === 1, 'jaktledaren har knappen Skicka information till de inbjudna i jaktkortet');
+    await B.click(`#hc-${gid}-${h3} [data-j="news-new"]`); await W(B, 300);
+    const ft = await B.innerText('#newsForm');
+    check(/Aviseras till \d+ inbjud/.test(ft), `formuläret säger vilka som aviseras (${ft.split('\n').find(l => l.includes('Aviseras')) || ft})`);
+    await B.click('#newsForm button[type=submit]'); await W(B, 200);
+    check(await B.isVisible('#newsForm') && (await B.innerText('#toast')).includes('Skriv något'), 'tom information skickas inte');
+    await B.fill('#newsText', info); await B.click('#newsForm button[type=submit]'); await W(B, 900);
+    const ns = Object.values(H3().news || {});
+    check(ns.length === 1 && ns[0].text === info && ns[0].by === 'bob' && ns[0].name && ns[0].t > 0 && (await B.innerText('#toast')).includes('skickad'), 'informationen sparas i jakten med namn och tid');
+    check((await B.innerText(`#hc-${gid}-${h3}`)).includes('Samling vid vindskyddet') && !(await B.evaluate(() => __fk.newsUnread().length)), 'jaktledaren ser informationen i jaktkortet, och den är inte oläst för den som skrev den');
+    await W(A, 400);
+    const row = await A.innerText(`#paneJakt .hunt-row:has([data-h="${h3}"])`).catch(() => '');
+    check((await A.innerText('#toast')).includes('Samling vid vindskyddet') && (await A.innerText('#toast')).includes(H3().name), `Alice får en avisering i appen (${await A.innerText('#toast')})`);
+    check(await bellN(A) === n0 + 1 && await A.evaluate(() => __fk.newsUnread().length) === 1 && /ny information/i.test(row), `klockan och raden under Kommande jakter visar att informationen är oläst (${n0} → ${await bellN(A)}, ${row.replace(/\n/g, ' | ')})`);
+    await A.evaluate(() => __fk.huntNewsCheck()); await W(A, 100);
+    check(await A.evaluate(() => JSON.parse(localStorage.getItem('jk.huntNews.alice')).n) && await bellN(A) === n0 + 1, 'informationen aviseras bara en gång');
+    await A.click(`#paneJakt .hunt-row [data-j="hunt-info"][data-h="${h3}"] >> nth=0`); await W(A, 500);
+    const it = await A.innerText('#huntInfo');
+    check(it.includes('Samling vid vindskyddet') && it.includes('Ta med orange väst') && /Bob/.test(it) && /NY/.test(await A.innerText('#huntInfo .news-i')), `Alice läser informationen i jaktens vy, markerad som ny (${it.split('\n').slice(0, 6).join(' | ')})`);
+    check(await bellN(A) === n0 && !(await A.evaluate(() => __fk.newsUnread().length)), 'när informationen är läst är markeringen på klockan borta');
+    await A.click('#hiClose'); await W(A, 200);
+    check(!/ny information/i.test(await A.innerText('#paneJakt')), 'markeringen på raden är borta');
+    // Den som avböjt aviseras inte, och informationen räknas inte som oläst
+    await A.evaluate(([g, h]) => firebase.database().ref(`groups/${g}/huntRsvp/${h}/alice/no`).set(true), [gid, h3]); await W(A, 400);
+    await B.evaluate(([g, h]) => firebase.database().ref(`groups/${g}/hunts/${h}/news/n2`).set({t:Date.now(), by:'bob', name:'Bob Test', text:'Ändrad samlingstid.'}), [gid, h3]); await W(A, 600);
+    check(!(await A.innerText('#toast')).includes('Ändrad samlingstid') && !(await A.evaluate(() => __fk.newsUnread().length)), 'den som har avböjt aviseras inte');
+    await A.evaluate(([g, h]) => firebase.database().ref(`groups/${g}/huntRsvp/${h}/alice/no`).remove(), [gid, h3]); await W(A, 600);
+    check(await A.evaluate(() => __fk.newsUnread().length) === 1, 'ångrar man sig räknas informationen som oläst igen');
+    // Klockan öppnar jaktens vy med informationen (när inga olästa chattmeddelanden väntar)
+    // (först läser Alice chatten i lagen med pågående jakt, som annars öppnas före)
+    for(const g of await A.evaluate(() => Object.values(__fk.cloud.groups).filter(g => __fk.msgUnread(g)).map(g => g.id))){ await team(A, 'chat', g); await W(A, 300); }
+    await team(A, 'jakt'); await W(A, 200);
+    check(await A.evaluate(() => __fk.msgUnreadAll() === 0 && __fk.newsUnread().length === 1), 'inga olästa chattmeddelanden, en oläst information');
+    await A.click('#btnBell'); await W(A, 500);
+    check(await A.isVisible('#huntInfo') && (await A.innerText('#huntInfo')).includes('Ändrad samlingstid') && !(await A.evaluate(() => __fk.newsUnread().length)), 'klockan öppnar jaktens vy med informationen');
+    await A.click('#hiClose'); await W(A, 200);
+    // Jaktledaren tar bort informationen
+    await team(B, 'plan'); await W(B, 300);
+    await B.click(`#hc-${gid}-${h3} [data-j="news-del"][data-n="n2"]`); await W(B, 100); await B.click(`#hc-${gid}-${h3} [data-j="news-del"][data-n="n2"]`); await W(B, 700);
+    check(Object.keys(H3().news || {}).length === 1 && !(await B.innerText(`#hc-${gid}-${h3}`)).includes('Ändrad samlingstid'), 'jaktledaren tar bort information med två tryck');
+    // Databasen: bara jaktledare skriver, och bara giltig information
+    const wr = (P, k, v) => P.evaluate(([g, h, k, v]) => firebase.database().ref(`groups/${g}/hunts/${h}/news/${k}`).set(v).then(() => 'ok', () => 'denied'), [gid, h3, k, v]);
+    check(await wr(B, 'x2', {t:1, by:'bob', text:''}) === 'denied' && await wr(B, 'x3', {t:1, by:'bob', text:'x'.repeat(1001)}) === 'denied' && await wr(B, 'x4', {t:1, by:'bob', text:'hej', x:1}) === 'denied', 'databasen: texten måste vara 1–1000 tecken, utan extra fält');
+    // Ändrar jaktledaren jakten finns informationen kvar
+    await B.click(`[data-j="hunt-edit"][data-h="${h3}"]`); await W(B, 300); await B.click('#hfOk'); await W(B, 800);
+    check(Object.values(H3().news || {}).some(n => n.text === info), 'informationen finns kvar när jakten ändras');
+    check(!A.errs.length && !B.errs.length, `inga JS-fel med information inför jakten: ${A.errs.concat(B.errs).slice(0, 2)}`);
+    await team(A, 'plan'); await W(A, 300); }
   // Fliken Planera: den kommande jaktens såtar är tydliga och resten av kartan nedtonad; i fliken Jakt som vanligt
   await B.evaluate(([g, h, ring]) => firebase.database().ref(`groups/${g}/huntPlan/${h}/drives/dp1`).set({name:'Planerad såt', ring, ord:0}), [gid, h3, PLN().drives[dM].ring]); await W(B, 600);
   const focusB = () => B.evaluate(() => ({on:document.getElementById('map').classList.contains('drive-focus'), emph:document.querySelectorAll('.plan-drive.emph').length, lbl:(document.querySelector('.plan-lbl.drive.emph') || {}).innerText || ''}));
@@ -1574,6 +1632,15 @@ async function inviteRevokeAll(){
   check(DI('e').write('/groups/g/huntPos/hs/e', PI) && !DI('v').write('/groups/g/huntPos/hs/v', PI) && DI('gu').write('/groups/g/huntPos/hs/gu', PI) && DI('v').write('/groups/g/huntPos/h/v', PI), 'regel: inbjudna: bara inbjudna medlemmar och jaktens gäster delar position');
   check(DI('e').write('/groups/g/huntTrail/hs/e/k1', PI) && !DI('v').write('/groups/g/huntTrail/hs/v/k1', PI), 'regel: inbjudna: samma för spåret');
   check(DI('l').write('/groups/g/hunts/h2', {name:'N', expires:t0 + 1000, code:'HUNTCOD3', invited:{e:true}}) && !DI('l').write('/groups/g/hunts/h2', {name:'N', expires:t0 + 1000, code:'HUNTCOD3', invited:{e:'ja'}}), 'regel: inbjudna: listan sparas med jakten, bara som true');
+  { // Information inför jakten (hunts/<hid>/news)
+    const NI = (x) => Object.assign({t:1, by:'l', name:'L', text:'Samling kl. 7'}, x || {});
+    const RD = (uid, p) => targaryen.database(rules, baseI, t0).as(uid ? tok(uid) : null).read(p, t0).allowed;
+    check(DI('l').write('/groups/g/hunts/hs/news/n1', NI()) && DI('o').write('/groups/g/hunts/h/news/n1', NI({by:'o'})), 'regel: information: jaktledare och admin kan skicka information till de inbjudna');
+    check(!DI('e').write('/groups/g/hunts/hs/news/n1', NI({by:'e'})) && !DI('v').write('/groups/g/hunts/h/news/n1', NI({by:'v'})) && !DI('gu').write('/groups/g/hunts/hs/news/n1', NI({by:'gu'})), 'regel: information: medlemmar och gäster kan inte skicka');
+    check(!DI('l').write('/groups/g/hunts/hs/news/n1', NI({text:''})) && !DI('l').write('/groups/g/hunts/hs/news/n1', NI({text:'x'.repeat(1001)})) && DI('l').write('/groups/g/hunts/hs/news/n1', NI({text:'x'.repeat(1000)})) && !DI('l').write('/groups/g/hunts/hs/news/n1', NI({x:1})) && !DI('l').write('/groups/g/hunts/hs/news/n1', {t:1, text:'hej'}) && !DI('l').write('/groups/g/hunts/hs/news/a%b', NI()) && !DI('l').write('/groups/g/hunts/hs/news/n1', NI({name:'x'.repeat(61)})), 'regel: information: 1–1000 tecken, med tid och avsändare, inga extra fält');
+    check(DI('l').write('/groups/g/hunts/hs', {name:'S', expires:t0 + 1000, code:'HUNTCODS', invited:{e:true, l:true}, news:{n1:NI({by:'o'})}}), 'regel: information: en annan jaktledare kan ändra jakten med informationen kvar');
+    check(RD('gu', '/groups/g/hunts/hs') && RD('v', '/groups/g/hunts/hs') && !RD('gu', '/groups/g/hunts/h') && !RD('x', '/groups/g/hunts/hs'), 'regel: information: läses som resten av jakten, av lagets medlemmar och jaktens gäster');
+  }
   check(DP('e').write('/groups/g/huntPhone/h/e', PH()) && DP('gu').write('/groups/g/huntPhone/h/gu', PH('0701234567')), 'regel: telefon: deltagare och jaktens gäst kan dela sitt nummer');
   check(!DP('e').write('/groups/g/huntPhone/h/v', PH()) && !DP('x').write('/groups/g/huntPhone/h/x', PH()) && !DP('gu').write('/groups/g/huntPhone/h2/gu', PH()), 'regel: telefon: bara sitt eget, bara med åtkomst till jakten');
   check(!DP('e').write('/groups/g/huntPhone/h/e', PH('ring mig')) && !DP('e').write('/groups/g/huntPhone/h/e', PH('<script>')) && !DP('e').write('/groups/g/huntPhone/h/e', PH('12')) && !DP('e').write('/groups/g/huntPhone/h/e', PH(undefined, {x:1})), 'regel: telefon: bara giltiga nummer, inga extra fält');

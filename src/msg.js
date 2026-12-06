@@ -202,8 +202,8 @@ const menuBadge = (id, label, n, what) => { const el = document.getElementById(i
 function msgBell(){
   const b = document.getElementById('btnBell'); if(!b || typeof cloud === 'undefined') return;
   const inv = cloud.user && cloud.status === 'in' && typeof calInvites === 'function' ? calInvites().length : 0;
-  const upd = typeof NAT !== 'undefined' && NAT.upd ? 1 : 0;
-  const n = (cloud.user ? msgUnreadAll() : 0) + mrUnread(), live = !!cloud.user && msgCryptoOk() && Object.values(cloud.groups).some(g => liveHunts(g).length);
+  const upd = typeof NAT !== 'undefined' && NAT.upd ? 1 : 0, news = typeof newsUnread === 'function' ? newsUnread().length : 0;
+  const n = (cloud.user ? msgUnreadAll() : 0) + mrUnread() + news, live = !!cloud.user && msgCryptoOk() && Object.values(cloud.groups).some(g => liveHunts(g).length);
   const all = n + inv + upd;
   b.hidden = !live && !inv && !upd && !n; b.classList.toggle('on', all > 0);
   b.querySelector('.bell-n').textContent = all ? (all > 9 ? '9+' : String(all)) : '';
@@ -213,10 +213,11 @@ function msgBell(){
 }
 function msgBellOpen(){
   const gs = Object.values(cloud.groups).filter(g => liveHunts(g).length);
-  const inv = typeof calInvites === 'function' ? calInvites() : [];
-  const g = gs.find(x => msgUnread(x)) || (mrUnread() ? gs[0] : null) || (inv.length || (typeof NAT !== 'undefined' && NAT.upd) ? null : gs[0]);
+  const inv = typeof calInvites === 'function' ? calInvites() : [], nw = typeof newsUnread === 'function' ? newsUnread() : [];
+  const g = gs.find(x => msgUnread(x)) || (mrUnread() ? gs[0] : null) || (inv.length || nw.length || (typeof NAT !== 'undefined' && NAT.upd) ? null : gs[0]);
   if(g){ openTeam(g.id, 'chat'); if(!isDesktop()) setSheet('full'); return; }
   if(mrUnread()){ openMeshBox(); return; }   // meddelanden via radion utan pågående jakt
+  if(nw.length){ const x = nw[nw.length - 1]; openHuntInfo(x.g, x.hid); return; }   // information inför en jakt
   if(inv.length){ openCal(inv[0].day); return; }
   if(typeof NAT !== 'undefined' && NAT.upd) natUpdAsk();
 }

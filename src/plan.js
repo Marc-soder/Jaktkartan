@@ -816,6 +816,8 @@ function huntInfoRender(){
   const areas = Object.keys(hunt.areas || {}).map(a => (g.areas[a] || {}).name).filter(Boolean);
   let h = `<h2>${esc(hunt.name)}</h2><div class="hi-head"><span class="tag${st === 'live' ? ' on' : st === 'planned' ? ' plan' : ''}">${HUNT_TAG[st]}</span><span class="small muted">${esc(fmtDay(huntDay(hunt)))} · ${esc(when)} · ${esc(gname(g))}</span></div>`;
   if(areas.length) h += `<div class="small">Områden: ${areas.map(esc).join(', ')}</div>`;
+  h += newsHtml(g, hid, hunt, 'hi');
+  if(!document.hidden) setTimeout(() => newsMarkRead(g, hid), 0);   // vyn syns: informationen är läst
   h += `<div class="lbl">Jaktbart vilt</div>${huntChips(hunt)}`;
   if(st === 'planned' || st === 'upcoming') h += fcBoxHtml(g, hid, hunt, 'card');
   h += `<h3 class="sec">Pass${ds.length ? ' och såtar' : ''}</h3>`;
@@ -855,6 +857,8 @@ function huntInfoClick(e){
   }
   else if(k === 'plan'){ openPlan(g, huntUi.hid); return; }
   else if(k === 'team'){ calGo(g.id, huntUi.hid); return; }
+  else if(k === 'news-new'){ const hid = huntUi.hid; openNewsForm(g, hid, () => openHuntInfo(g, hid)); return; }
+  else if(k === 'news-del'){ confirmClick(b, 'Bekräfta', () => newsDel(g, huntUi.hid, b.dataset.n)); return; }
   huntInfoRender();
   const t = document.querySelector('#huntInfo .hi-tab.on'); if(t && t.scrollIntoView) t.scrollIntoView({block:'nearest', inline:'nearest'});
 }

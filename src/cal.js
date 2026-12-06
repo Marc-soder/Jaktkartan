@@ -236,3 +236,108 @@ function calClick(e){
   else if(c === 'start'){ const h = (g.hunts || {})[hid]; if(h && huntDay(h) !== todayISO()) confirmClick(b, 'Starta i dag?', () => startHunt(g, hid)); else startHunt(g, hid); }
   else if(c === 'new') openHuntForm(g, null, calUi.sel);
 }
+/* ---------- Information inför jakten ----------
+   Jaktledaren skickar information till de inbjudna innan jakten startar (och medan den pågår): samlingsplats, tider,
+   vad man ska ta med. Den sparas i jakten (hunts/<hid>/news) och tas bort med jakten. Alla som ser jakten kan läsa den:
+   lagets medlemmar och jaktens gäster. De inbjudna som inte har avböjt, och jaktens gäster, får en avisering en gång
+   per enhet (inte den som skrev). Klockan räknar den som oläst tills man har sett den i jaktens kort eller vy. */
+const NEWS_KEY = () => 'jk.huntNews.' + myUid(), NEWS_MAX = 1000;
+const newsList = h => Object.entries((h && h.news) || {}).filter(([, n]) => n && typeof n.text === 'string').sort((a, b) => (a[1].t || 0) - (b[1].t || 0));
+function newsStore(){
+  let s = {}; try { s = JSON.parse(lsGet(NEWS_KEY()) || '{}') || {}; } catch(e){}
+  if(!s.n || typeof s.n !== 'object') s.n = {};   // aviserad
+  if(!s.r || typeof s.r !== 'object') s.r = {};   // läst
+  return s;
+}
+function newsSave(s){
+  const lim = Date.now() - 864e5;   // värdet är jaktens sluttid: glöms ett dygn efter att jakten slutat
+  for(const m of [s.n, s.r]) for(const k of Object.keys(m)) if(!(m[k] > lim)) delete m[k];
+  lsSet(NEWS_KEY(), JSON.stringify(s));
+}
+/* Ska jag få jaktens information? Inbjuden och inte avböjt, eller jaktens gäst. Inte efter jaktens slut. */
+function newsForMe(g, hid, h){
+  if(!h) return false;
+  const st = huntState(h); if(st === 'ended' || st === 'gone') return false;
+  return g.kind === 'member' ? invitedTo(g, hid) && !declined(g, hid) : !!(g.guest && g.guest.hid === hid);
+}
+/* Informationen till mig från andra: [{k, g, hid, h, nid, n}], äldst först */
+function newsMine(){
+  const out = [];
+  if(typeof cloud === 'undefined' || cloud.status !== 'in' || !cloud.user) return out;
+  const me = myUid();
+  for(const g of Object.values(cloud.groups)){
+    if(!g.meta || !g.huntsLoaded || (g.kind === 'member' && !g.rsvpLoaded)) continue;
+    for(const [hid, h] of Object.entries(g.hunts || {})){
+      if(!newsForMe(g, hid, h)) continue;
+      for(const [nid, n] of newsList(h)) if(n.by !== me) out.push({k:g.id + '/' + hid + '/' + nid, g, hid, h, nid, n});
+    }
+  }
+  return out;
+}
+function newsUnread(g, hid){ const r = newsStore().r; return newsMine().filter(x => !r[x.k] && (!g || (x.g === g && x.hid === hid))); }
+/* Ny information aviseras en gång: en rad i appen, och i telefonen (i appen alltid, på webben när sidan inte syns). */
+function huntNewsCheck(){
+  const xs = newsMine(); if(!xs.length){ if(typeof msgBell === 'function') msgBell(); return; }
+  const s = newsStore(), add = xs.filter(x => !s.n[x.k]);
+  if(add.length){
+    for(const x of add) s.n[x.k] = x.h.expires;
+    newsSave(s);
+    const one = add[add.length - 1], name = one.h.name || 'Jakt', short = t => t.length > 140 ? t.slice(0, 139) + '…' : t;
+    const hs = new Set(add.map(x => x.g.id + '/' + x.hid));
+    if(!document.hidden) toast(add.length === 1 ? `Information om ${name} från ${one.n.name || 'jaktledaren'}: ${short(one.n.text)}` : hs.size === 1 ? `${add.length} nya meddelanden om ${name}. Tryck på klockan för att läsa.` : `${add.length} nya meddelanden om jakter. Tryck på klockan för att läsa.`, 8000);
+    huntInviteSys('news/' + one.k, hs.size === 1 ? 'Information: ' + name : 'Information om jakter', add.length === 1 ? `${one.n.name || 'Jaktledaren'}: ${short(one.n.text)}` : `${add.length} nya meddelanden. Öppna Jaktkartan för att läsa.`);
+  }
+  if(typeof msgBell === 'function') msgBell();
+}
+/* Markerar jaktens information som läst (när den syns i jaktens kort eller vy). Den nyss lästa visas som Ny en minut till,
+   så att markeringen inte försvinner medan man läser. */
+const newsJust = {};
+function newsMarkRead(g, hid){
+  const xs = newsUnread(g, hid); if(!xs.length) return false;
+  const s = newsStore(), now = Date.now(); for(const x of xs){ s.r[x.k] = x.h.expires; s.n[x.k] = x.h.expires; newsJust[x.k] = now; }
+  newsSave(s);
+  scheduleRender();
+  if(typeof msgBell === 'function') msgBell();
+  return true;
+}
+/* Informationen i jaktens kort och vy. where: 'j' (Jakt-fliken, data-j) eller 'hi' (jaktens vy, data-hi). */
+function newsHtml(g, hid, h, where){
+  const items = newsList(h), lead = g.kind === 'member' && canLeadGroup(g), st = huntState(h), open = st !== 'ended' && st !== 'gone';
+  if(!items.length && !(lead && open)) return '';
+  const pre = g.id + '/' + hid + '/', unread = new Set(newsUnread(g, hid).map(x => x.nid).concat(items.map(([nid]) => nid).filter(nid => newsJust[pre + nid] > Date.now() - 60000))), a = where === 'hi' ? 'data-hi' : 'data-j', at = `data-g="${esc(g.id)}" data-h="${esc(hid)}"`;
+  let html = `<div class="lbl">Information till de inbjudna</div>`;
+  if(items.length) html += `<div class="news">${items.slice().reverse().map(([nid, n]) => `<div class="news-i${unread.has(nid) ? ' new' : ''}" data-nid="${esc(nid)}">
+    <div class="news-t">${esc(n.text)}</div><div class="small muted news-m">${unread.has(nid) ? '<span class="tag on">Ny</span> ' : ''}${esc(n.name || 'Jaktledaren')} · ${esc(fmtTime(n.t || 0))}${lead ? ` <button class="linkbtn news-del" type="button" ${a}="news-del" ${at} data-n="${esc(nid)}">Ta bort</button>` : ''}</div></div>`).join('')}</div>`;
+  else html += `<p class="note" style="margin-top:0">Ingen information är skickad ännu.</p>`;
+  if(lead && open) html += `<div class="btnrow"><button class="btn sm" type="button" ${a}="news-new" ${at}>Skicka information till de inbjudna</button></div>`;
+  return html;
+}
+/* Vilka som får informationen: de inbjudna medlemmarna som inte har avböjt (utom jag), och jaktens gäster. */
+function newsTo(g, hid){
+  const me = myUid(), rs = (g.huntRsvp || {})[hid] || {};
+  const mem = Object.entries(g.members || {}).filter(([mu, v]) => v && mu !== me && invitedTo(g, hid, mu) && !(rs[mu] && rs[mu].no));
+  const gst = Object.entries(g.guests || {}).filter(([gu, v]) => v && v.hid === hid && gu !== me);
+  return {mem:mem.length, gst:gst.length};
+}
+/* Formuläret för jaktledaren. after: körs när formuläret stängs (t.ex. för att öppna jaktens vy igen). */
+function openNewsForm(g, hid, after){
+  const h = (g.hunts || {})[hid]; if(!h){ toast('Jakten finns inte längre.'); return; }
+  const to = newsTo(g, hid), who = [to.mem ? `${to.mem} ${to.mem === 1 ? 'inbjuden' : 'inbjudna'}` : '', to.gst ? `${to.gst} ${to.gst === 1 ? 'gäst' : 'gäster'}` : ''].filter(Boolean).join(' och ');
+  const back = () => { closeModal(); if(after) after(); };
+  openModal(`<h2>Information om ${esc(h.name || 'jakten')}</h2><form id="newsForm">
+    <label class="field"><span>Till de inbjudna</span><textarea class="input" id="newsText" maxlength="${NEWS_MAX}" rows="5" placeholder="Till exempel samlingsplats, tider och vad man ska ta med"></textarea></label>
+    <p class="note" style="margin-top:0">${who ? `Aviseras till ${esc(who)}. ` : 'Ingen annan är inbjuden ännu. '}Den som avböjt aviseras inte. Informationen syns i jakten tills den tas bort, och raderas med jakten.</p>
+    <div class="actions"><button class="btn primary grow" type="submit">Skicka</button><button class="btn ghost" type="button" id="newsCancel">Avbryt</button></div></form>`, m => {
+    m.querySelector('#newsCancel').addEventListener('click', back);
+    m.querySelector('#newsForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const text = m.querySelector('#newsText').value.trim().slice(0, NEWS_MAX); if(!text){ toast('Skriv något först.'); return; }
+      if(!(g.hunts || {})[hid]){ toast('Jakten finns inte längre.'); closeModal(); return; }
+      const nid = uid(), n = {t:Date.now(), by:myUid(), name:myName(), text};
+      back();
+      fb.db.ref(`groups/${g.id}/hunts/${hid}/news/${nid}`).set(n).then(() => toast(who ? 'Informationen är skickad till ' + who + '.' : 'Informationen är sparad i jakten.', 4500)).catch(fail());
+    });
+    setTimeout(() => { const t = m.querySelector('#newsText'); if(t) t.focus(); }, 50);
+  });
+}
+const newsDel = (g, hid, nid) => fb.db.ref(`groups/${g.id}/hunts/${hid}/news/${nid}`).remove().then(() => toast('Informationen är borttagen.')).catch(fail());
