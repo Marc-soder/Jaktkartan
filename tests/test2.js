@@ -591,9 +591,30 @@ async function inviteRevokeAll(){
   check((await C.innerText('#paneJakt')).includes('✓ Incheckad') && await C.locator(`[data-j="check-out"][data-h="${hid}"]`).count() === 1, 'Carl ser att han är incheckad, och kan säga att han lämnar passet');
   // Sparläge på passet: incheckad och ingen beröring på en stund ger glesare GPS och sändning
   await head(90);   // kompassen pekar åt ett tillåtet håll (mot en förbjuden riktning ska det vara full fart)
-  await C.evaluate(() => { __fk.power.touch = 0; __fk.powerUpdate(); }); await W(C, 300);
+  await C.evaluate(() => { __fk.power.touch = 0; __fk.compass.badT = 0; __fk.powerUpdate(); }); await W(C, 300);
   const pw1 = await C.evaluate(() => ({on:__fk.power.on, reason:__fk.power.reason, gps:__fk.gpsMode(), chip:!document.getElementById('powerChip').hidden}));
   check(pw1.on && pw1.reason === 'pass' && pw1.gps.timer && !pw1.gps.watch && pw1.chip, `incheckad på passet går appen i sparläge: GPS var 30:e sekund (${JSON.stringify(pw1)})`);
+  // Kompassen darrar kring gränsen till en förbjuden riktning: varningen och sparläget slår inte av och på (det flimrade)
+  { const noA = (plan().stands[pA] || {}).no;
+    await B.evaluate(([g, h, p]) => firebase.database().ref(`groups/${g}/huntPlan/${h}/stands/${p}/no`).set(32), [gid, hid, pA]); await W(C, 800);   // ÖSO förbjudet (101,25–123,75°)
+    await C.evaluate(() => { __fk.power.touch = 0; __fk.compass.badT = 0; __fk.powerUpdate();
+      window.__fl = {chip:0, nofire:0, gps:0}; const chip = document.getElementById('powerChip'), btn = document.getElementById('compassBtn');
+      let ch = chip.hidden, nf = btn.classList.contains('nofire');
+      new MutationObserver(() => { if(chip.hidden !== ch){ ch = chip.hidden; window.__fl.chip++; } }).observe(chip, {attributes:true});
+      new MutationObserver(() => { const v = btn.classList.contains('nofire'); if(v !== nf){ nf = v; window.__fl.nofire++; } }).observe(btn, {attributes:true});
+      const g = navigator.geolocation, gp = g.getCurrentPosition.bind(g), wp = g.watchPosition.bind(g);
+      window.__geo = {gp, wp}; g.getCurrentPosition = (...a) => { window.__fl.gps++; return gp(...a); }; g.watchPosition = (...a) => { window.__fl.gps++; return wp(...a); }; });
+    check(await C.evaluate(() => __fk.power.on), 'sparläge på passet när telefonen pekar åt ett tillåtet håll');
+    for(let i = 0; i < 30; i++) await C.evaluate(v => { const e = new Event('deviceorientation'); Object.defineProperty(e, 'webkitCompassHeading', {value: v}); window.dispatchEvent(e); }, i % 2 ? 98 : 104).then(() => C.waitForTimeout(120));
+    const fl = await C.evaluate(() => Object.assign({power:__fk.power.on, nofireNow:document.getElementById('compassBtn').classList.contains('nofire')}, window.__fl));
+    check(fl.chip <= 1 && fl.nofire === 1 && fl.gps <= 1 && !fl.power && fl.nofireNow, `kompassen darrar kring en förbjuden riktning: varningen blinkar inte, och sparläget och GPS:en startas inte om hela tiden (${JSON.stringify(fl)})`);
+    await head(90); await C.evaluate(() => __fk.powerUpdate());
+    check(!(await C.evaluate(() => document.getElementById('compassBtn').classList.contains('nofire'))) && !(await C.evaluate(() => __fk.power.on)), 'tydligt utanför den förbjudna riktningen släpper varningen, men det är full fart en stund till');
+    await C.evaluate(() => { __fk.compass.badT = Date.now() - 16000; __fk.powerUpdate(); });
+    check(await C.evaluate(() => __fk.power.on), 'efter en stund åt ett tillåtet håll blir det sparläge igen');
+    await C.evaluate(() => { navigator.geolocation.getCurrentPosition = window.__geo.gp; navigator.geolocation.watchPosition = window.__geo.wp; });
+    await B.evaluate(([g, h, p, v]) => firebase.database().ref(`groups/${g}/huntPlan/${h}/stands/${p}/no`).set(v == null ? null : v), [gid, hid, pA, noA]); await W(C, 600);
+    await C.evaluate(() => { __fk.power.touch = 0; __fk.compass.badT = 0; __fk.powerUpdate(); }); }
   await C.mouse.click(700, 450); await W(C, 300);
   const pw2 = await C.evaluate(() => ({on:__fk.power.on, gps:__fk.gpsMode()}));
   check(!pw2.on && pw2.gps.watch && !pw2.gps.timer, 'ett tryck på skärmen ger full fart direkt');
@@ -1449,7 +1470,8 @@ async function inviteRevokeAll(){
     const fu = fcUrls.filter(u => u.includes(`start_date=${tomISO}&end_date=${tomISO}`)), q = fu.length ? new URL(fu[0]).searchParams : null;
     check(H3().day === tomISO && fu.length >= 1 && Math.abs(+q.get('latitude') - 58.72) < 0.05 && Math.abs(+q.get('longitude') - 14.6) < 0.05 && q.get('wind_speed_unit') === 'ms' && ['wind_direction_10m', 'wind_gusts_10m', 'weather_code', 'temperature_2m', 'precipitation'].every(v => q.get('hourly').split(',').includes(v)),
       `prognosen för jaktdagen hämtas för jaktens område (${fu.length} anrop, ${q && q.get('latitude')}, ${q && q.get('longitude')})`);
-    const ct = await card();
+    // Prognosen ritas när svaret har kommit: vänta på den (högst 6 s) i stället för en fast tid, som är för kort på en långsam CI
+    let ct = await card(); for(let i = 0; i < 30 && !ct.includes('Väder kl.'); i++){ await W(B, 200); ct = await card(); }
     check(ct.includes('Väder kl. 08–16') && ct.includes('Lätt regn, 1–5 °C, 1,2 mm') && ct.includes('vind från VSV') && ct.includes('byar upp till'), `kortet under Planera sammanfattar vädret under jakttiden (${ct.split('\n').find(l => l.includes('Väder')) || ''})`);
     await B.click(`#hc-${gid}-${h3} details.fc-box summary`); await W(B, 200);
     check(await B.locator(`#hc-${gid}-${h3} .fc-row:not(.fc-head)`).count() === 9 && (await B.innerText(`#hc-${gid}-${h3} .fc-tab`)).includes('1,2 mm'), 'timme för timme från 08 till 16, med nederbörd');

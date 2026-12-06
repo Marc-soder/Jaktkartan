@@ -5969,13 +5969,16 @@ const compass = {on:false, heading:null, raf:0, rot:0, timer:null, mask:0, bad:f
    i sekunden. Ett tryck på skärmen, att lämna passet eller att peka mot en förbjuden riktning ger full fart direkt. */
 const power = {on:false, touch:Date.now(), battery:null, reason:''};
 const POWER_IDLE_MS = 30000, POWER_FRAME_MS = 100;
+// Har telefonen pekat mot en förbjuden skjutriktning är det full fart en stund till (annars slog sparläget av och på,
+// med etiketten och GPS:en, varje gång kompassen darrade kring gränsen)
+const POWER_NOFIRE_HOLD_MS = 15000, NOFIRE_HYST = 5;
 // Utan sparläge: vindpilarna ritas om 30 gånger i sekunden och kompassen högst 20 (rörelsen är långsam, så det syns inte,
 // men det halverar arbetet för processorn och grafiken jämfört med skärmens 60).
 const WIND_FRAME_MS = 33, COMPASS_FRAME_MS = 50;
 const powerAllowed = () => state.settings.powerSave !== false;
 const powerOn = () => power.on;
 function powerReason(){
-  if(!powerAllowed() || compass.bad || Date.now() - power.touch < POWER_IDLE_MS) return '';
+  if(!powerAllowed() || compass.bad || Date.now() - (compass.badT || 0) < POWER_NOFIRE_HOLD_MS || Date.now() - power.touch < POWER_IDLE_MS) return '';
   const b = power.battery;
   if(b && !b.charging && b.level < 0.2) return 'battery';
   if(typeof checkOf === 'function' && typeof myStands === 'function' && myStands().some(({g, hid, p}) => { const c = checkOf(g, hid); return c && c.in && c.pid === p.id; })) return 'pass';
@@ -5985,7 +5988,8 @@ function powerUpdate(){
   const r = powerReason(), on = !!r;
   power.reason = r;
   if(on !== power.on){ power.on = on; if(typeof gpsSync === 'function') gpsSync(); }
-  const chip = $('#powerChip'); if(chip){ chip.hidden = !on; chip.textContent = r === 'battery' ? 'Sparläge · lågt batteri' : 'Sparläge'; }
+  const chip = $('#powerChip'), txt = r === 'battery' ? 'Sparläge · lågt batteri' : 'Sparläge';
+  if(chip){ if(chip.hidden !== !on) chip.hidden = !on; if(chip.textContent !== txt) chip.textContent = txt; }
 }
 ['pointerdown', 'keydown', 'wheel'].forEach(ev => window.addEventListener(ev, () => { power.touch = Date.now(); if(power.on) powerUpdate(); }, {passive:true, capture:true}));
 setInterval(powerUpdate, 5000);
@@ -6028,9 +6032,12 @@ function renderCompass(){
     $('#cmpNo').innerHTML = maskRuns(mask).map(([i, n]) => { const a0 = i * 22.5 - 11.25, a1 = a0 + n * 22.5, big = n * 22.5 > 180 ? 1 : 0;
       return n >= 16 ? '<path d="M0,-47A47,47 0 1 1 0,47A47,47 0 1 1 0,-47Z"/>' : `<path d="M0,0L${pt(47, a0)}A47,47 0 ${big} 1 ${pt(47, a1)}Z"/>`; }).join('');
   }
-  const bad = !!(mask & (1 << (Math.round(h / 22.5) % 16)));
+  // Glapp vid gränsen: en varning släpper först när telefonen pekar NOFIRE_HYST grader utanför den förbjudna riktningen,
+  // så att den inte blinkar när kompassen darrar kring gränsen
+  const no = a => !!(mask & (1 << (Math.round((((a % 360) + 360) % 360) / 22.5) % 16)));
+  const bad = no(h) || (!!compass.bad && (no(h - NOFIRE_HYST) || no(h + NOFIRE_HYST)));
   btn.classList.toggle('nofire', bad);
-  compass.bad = bad;
+  compass.bad = bad; if(bad) compass.badT = Date.now();
   const t = `${dirName(h)} ${Math.round(h) % 360}°`;
   $('#compassTxt').textContent = bad ? `Förbjuden riktning · ${t}` : t;
   btn.setAttribute('aria-label', bad ? `Förbjuden skjutriktning: telefonen pekar mot ${t}` : 'Telefonen pekar mot ' + t);
