@@ -714,7 +714,8 @@ async function inviteRevokeAll(){
     await C.click('#checkChip'); await W(C, 800);
     check(chk().in === true && (await chip()).txt.includes('Checka ut'), 'Checka in på kartan checkar in');
     await at(0.01);
-    check(chk().in === false && !(await C.isVisible('#checkChip')), 'långt från passet checkas man ut och knappen försvinner'); 
+    for(let i = 0; i < 25 && !(chk().in === false && !(await C.isVisible('#checkChip'))); i++) await W(C, 200);   // utcheckningen skrivs över nätet
+    check(chk().in === false && !(await C.isVisible('#checkChip')), `långt från passet checkas man ut och knappen försvinner (${JSON.stringify(chk())})`);
     await at(0.0002); }
   // Samlingsplats efter såten: väljs i planen, och när såten bryts kallas alla dit och chatten säger var
   { const pl0 = JSON.parse(JSON.stringify(data.groups[gid].huntPlan[hid])), ring = `${pa.lat - 0.002},${pa.lng - 0.002};${pa.lat + 0.002},${pa.lng - 0.002};${pa.lat},${pa.lng + 0.003}`;
