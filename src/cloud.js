@@ -347,18 +347,34 @@ function activePositions(){
   }
   return out;
 }
+/* Rutan för en person på kartan. Byggs när den öppnas, med personens senaste position. */
+function posPopup(m){
+  const p = m._p, lost = posLost(p);
+  const el = h(`<div class="pp"><h4>${esc(p.name || 'Jägare')}</h4>${lost ? `<div class="pnote pos-lost-note">Inte hörd av på ${lostMin(p)} min (senast ${esc(fmtClock(p.t))}). Telefonen kan vara låst, appen stängd eller sakna täckning.</div>` : ''}<div class="pnote">Position ${ago(p.t)}${p.acc ? ` · ±${Math.round(p.acc)} m` : ''}${myPos ? `<br>${fmtDist(distM(myPos, p))} bort` : ''}</div><div class="pbtns"><a class="navbtn" href="${navUrl(p.lat, p.lng)}" target="_blank" rel="noopener">${ICON_NAV}Navigera</a>${phoneOf(p.uid) ? `<a class="btn sm" data-tel href="${esc(telHref(phoneOf(p.uid)))}">Ring</a>` : ''}<button class="btn sm" type="button" data-follow>${follow.uid === p.uid ? 'Sluta följa' : 'Följ'}</button></div></div>`);
+  el.querySelector('[data-follow]').addEventListener('click', () => { if(follow.uid === p.uid) followStop(); else followStart(p.uid); });
+  return el;
+}
 function renderPositions(){
   if(noDraw()){ renderDirty = true; return; }
-  posLayer.clearLayers(); posMarkers = {};
-  const act = activePositions();
+  // Markörerna flyttas och uppdateras där de står, i stället för att ritas om. Annars skulle en öppen ruta
+  // för en person stängas varje gång någon i jakten skickar en ny position.
+  const act = activePositions(), seen = new Set();
   for(const p of act){
-    const lost = posLost(p);
-    const m = L.marker([p.lat, p.lng], {icon:L.divIcon({className:'pos-icon' + (lost ? ' lost' : ''), html:`<span class="pos-dot" style="background:${personColor(p.uid)}">${esc(initials(p.name))}</span><span class="pos-name">${esc(p.name || 'Jägare')}${lost ? ` · ${lostMin(p)} min` : ''}</span>`, iconSize:[32,32], iconAnchor:[16,16], popupAnchor:[0,-14]}), zIndexOffset:lost ? 400 : 500});
-    m.bindPopup(() => { const el = h(`<div class="pp"><h4>${esc(p.name || 'Jägare')}</h4>${lost ? `<div class="pnote pos-lost-note">Inte hörd av på ${lostMin(p)} min (senast ${esc(fmtClock(p.t))}). Telefonen kan vara låst, appen stängd eller sakna täckning.</div>` : ''}<div class="pnote">Position ${ago(p.t)}${p.acc ? ` · ±${Math.round(p.acc)} m` : ''}${myPos ? `<br>${fmtDist(distM(myPos, p))} bort` : ''}</div><div class="pbtns"><a class="navbtn" href="${navUrl(p.lat, p.lng)}" target="_blank" rel="noopener">${ICON_NAV}Navigera</a>${phoneOf(p.uid) ? `<a class="btn sm" data-tel href="${esc(telHref(phoneOf(p.uid)))}">Ring</a>` : ''}<button class="btn sm" type="button" data-follow>${follow.uid === p.uid ? 'Sluta följa' : 'Följ'}</button></div></div>`);
-      el.querySelector('[data-follow]').addEventListener('click', () => { if(follow.uid === p.uid) followStop(); else followStart(p.uid); });
-      return el; }, {maxWidth:260});
-    m.addTo(posLayer); posMarkers[p.uid] = m;
+    const lost = posLost(p), cls = 'pos-icon' + (lost ? ' lost' : ''), z = lost ? 400 : 500;
+    const html = `<span class="pos-dot" style="background:${personColor(p.uid)}">${esc(initials(p.name))}</span><span class="pos-name">${esc(p.name || 'Jägare')}${lost ? ` · ${lostMin(p)} min` : ''}</span>`;
+    const icon = () => L.divIcon({className:cls, html, iconSize:[32,32], iconAnchor:[16,16], popupAnchor:[0,-14]});
+    let m = posMarkers[p.uid];
+    if(!m){
+      m = L.marker([p.lat, p.lng], {icon:icon(), zIndexOffset:z});
+      m.bindPopup(posPopup, {maxWidth:260});
+      m.addTo(posLayer); posMarkers[p.uid] = m;
+    } else {
+      m.setLatLng([p.lat, p.lng]); m.setZIndexOffset(z);
+      if(m._sig !== cls + html) m.setIcon(icon());
+    }
+    m._sig = cls + html; m._p = p; seen.add(p.uid);
   }
+  for(const [u, m] of Object.entries(posMarkers)) if(!seen.has(u)){ posLayer.removeLayer(m); delete posMarkers[u]; }
   // Följer man någon flyttas kartan med hen. Slutar personen dela slutar man följa.
   if(follow.uid){ const p = act.find(x => x.uid === follow.uid); if(p) map.panTo([p.lat, p.lng], {animate:true}); else { followStop(); toast('Personen delar inte längre sin position.'); } }
   const pc = $('#posChips'); if(pc) pc.innerHTML = posChipsHtml();
@@ -1366,6 +1382,8 @@ function jaktClick(e){
 $('#paneJakt').addEventListener('click', jaktClick);
 $('#paneKonto').addEventListener('click', jaktClick);
 $('#paneJakt').addEventListener('change', e => {
+  const n = e.target.closest('select[data-j=drive-next]'), ng = n && cloud.groups[n.dataset.g];
+  if(n){ if(ng && n.value) driveSetNext(ng, n.dataset.h, n.value); return; }
   const b = e.target.closest('select[data-j=role]'); if(!b) return;
   fb.db.ref(`groups/${b.dataset.g}/members/${b.dataset.u}/role`).set(b.value).then(() => toast('Rättigheten är ändrad')).catch(fail());
 });
