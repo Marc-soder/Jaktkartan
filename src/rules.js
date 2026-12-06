@@ -360,7 +360,8 @@ const rules = { rules: {
       }
     },
     // Incheckning på passet: huntCheck/<jakt>/<uid> = {pid, in, t, name}. Som positionerna: bara jaktens deltagare,
-    // bara medan jakten pågår. Man checkar bara in sig själv, och bara på det pass man är tilldelad i jaktplanen.
+    // bara medan jakten pågår. Man checkar bara in sig själv, och bara på det pass man är tilldelad i jaktplanen:
+    // för hela jakten (stands), eller i en såt när jakten har pass per såt (did = såten, drives/<did>/pass).
     huntCheck: {
       '$hid': {
         '.read': `(${isMember} || (${isGuest} && ${guest}.child('hid').val() === $hid)) && ${huntLive}`,
@@ -368,7 +369,8 @@ const rules = { rules: {
         '$uid': {
           '.write': `${signed} && $uid === auth.uid && ${huntLive} && (${me}.exists() || (${isGuest} && ${guest}.child('hid').val() === $hid))`,
           '.validate': `newData.hasChildren(['pid','in','t','name'])`,
-          pid: {'.validate': `newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]+$/) && newData.val().length <= 64 && root.child(${G}+'/huntPlan/'+$hid+'/stands/'+newData.val()+'/uid').val() === auth.uid`},
+          pid: {'.validate': `newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]+$/) && newData.val().length <= 64 && (root.child(${G}+'/huntPlan/'+$hid+'/stands/'+newData.val()+'/uid').val() === auth.uid || (newData.parent().child('did').isString() && root.child(${G}+'/huntPlan/'+$hid+'/drives/'+newData.parent().child('did').val()+'/pass/'+newData.val()+'/uid').val() === auth.uid))`},
+          did: {'.validate': `newData.isString() && ${KEY('newData.val()')}`},
           in: {'.validate': 'newData.isBoolean()'},
           t: {'.validate': 'newData.isNumber() && newData.val() <= now + 60000'},
           name: {'.validate': 'newData.isString() && newData.val().length <= 60'},

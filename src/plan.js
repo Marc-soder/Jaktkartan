@@ -186,7 +186,11 @@ function myNoFireMask(){
    längre bort än CHECK_OUT (glappet gör att det inte slår av och på när GPS:en hoppar). Det går också för hand.
    Har man själv sagt att man lämnar passet checkas man inte in automatiskt igen förrän man har varit borta från det. */
 const CHECK_IN = 40, CHECK_OUT = 100;
-const checkState = {busy:{}, manualOut:{}};
+const checkState = {busy:{}, manualOut:{}, fail:{}};
+// Nekas en automatisk incheckning görs inget nytt försök på en minut. Förut försökte appen igen vid varje position:
+// skrivningen syntes först på telefonen och togs sedan tillbaka, GPS-intervallet byttes, telefonen gav en ny position,
+// och allt ritades om ungefär tio gånger i sekunden (skärmen blinkade och knapparna gick inte att trycka på).
+const CHECK_RETRY_MS = 60000;
 const checkOf = (g, hid, u) => ((g.huntCheck || {})[hid] || {})[u || myUid()] || null;
 /* Mina pass i pågående jakter: [{g, hid, p}] */
 function myStands(){
@@ -205,9 +209,12 @@ function checkSet(g, hid, pid, inside, manual){
   const p = pinById(pid), key = g.id + '/' + hid;
   if(manual) checkState.manualOut[key] = !inside;
   checkState.busy[key] = Date.now();
-  return fb.db.ref(`groups/${g.id}/huntCheck/${hid}/${myUid()}`).set({pid, in:!!inside, t:Date.now(), name:myName()})
-    .then(() => toast(inside ? `Du är incheckad på ${p ? p.name || 'passet' : 'passet'}.` : `Du har checkat ut från ${p ? p.name || 'passet' : 'passet'}.`, 4000))
-    .catch(() => { if(manual) toast('Kunde inte checka in. Pågår jakten, och är du tilldelad passet?', 5000); })
+  // Har jakten pass per såt står man på passet i såten som gäller: reglerna kontrollerar det mot drives/<did>/pass
+  const plan = planOf(g, hid), f = perDrive(plan) ? planFocus(plan) : null, val = {pid, in:!!inside, t:Date.now(), name:myName()};
+  if(f && f.did) val.did = f.did;
+  return fb.db.ref(`groups/${g.id}/huntCheck/${hid}/${myUid()}`).set(val)
+    .then(() => { delete checkState.fail[key]; toast(inside ? `Du är incheckad på ${p ? p.name || 'passet' : 'passet'}.` : `Du har checkat ut från ${p ? p.name || 'passet' : 'passet'}.`, 4000); })
+    .catch(() => { checkState.fail[key] = Date.now(); diagHit('incheckning nekas'); if(manual) toast('Kunde inte checka in. Pågår jakten, och är du tilldelad passet?', 5000); })
     .finally(() => { checkState.busy[key] = 0; });
 }
 /* Körs vid varje ny position, och när jakter och planer ändras. */
@@ -216,6 +223,7 @@ function checkPass(){
   for(const {g, hid, p} of myStands()){
     const key = g.id + '/' + hid, cur = checkOf(g, hid), d = distM(myPos, p);
     if(checkState.busy[key] && Date.now() - checkState.busy[key] < 10000) continue;
+    if(checkState.fail[key] && Date.now() - checkState.fail[key] < CHECK_RETRY_MS) continue;
     if(d > CHECK_OUT) checkState.manualOut[key] = false;   // borta från passet: automatiken gäller igen
     const isIn = !!(cur && cur.in && cur.pid === p.id);
     if(!isIn && d <= CHECK_IN && !checkState.manualOut[key]) checkSet(g, hid, p.id, true, false);
