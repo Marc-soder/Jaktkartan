@@ -42,6 +42,17 @@ def outputs():
     out['manifest.webmanifest'] = open(os.path.join(SRC, 'manifest.webmanifest'), 'rb').read()
     for name in sorted(os.listdir(os.path.join(SRC, 'icons'))):
         out['icons/' + name] = open(os.path.join(SRC, 'icons', name), 'rb').read()
+    # Firebase (Apache-2.0) från src/vendor/firebase: laddas från sidans egen domän, inte från www.gstatic.com.
+    # Versionen i sökvägen gör att service workerns cache byts när FB_VER i src/cloud.js ändras.
+    import re
+    fbver = re.search(r"const FB_VER = '([0-9.]+)'", read(os.path.join(SRC, 'cloud.js'))).group(1)
+    fbdir = os.path.join(SRC, 'vendor', 'firebase')
+    assert ('"' + fbver + '"') in read(os.path.join(fbdir, 'firebase-app-compat.js')), 'FB_VER stämmer inte med src/vendor/firebase'
+    for m in ('app', 'auth', 'database', 'app-check'):
+        js = read(os.path.join(fbdir, f'firebase-{m}-compat.js'))
+        js = re.sub(r'\n//# sourceMappingURL=\S+\s*$', '\n', js)
+        out[f'firebase/{fbver}/firebase-{m}-compat.js'] = js.encode('utf-8')
+    out[f'firebase/{fbver}/README.md'] = open(os.path.join(fbdir, 'README.md'), 'rb').read()
     # PDF-läsaren (pdf.js från Mozilla, Apache-2.0) för Mina dokument. Laddas bara när man väljer en PDF.
     # Filerna heter .js (inte .mjs) så att alla webbservrar skickar dem som JavaScript.
     pdf = os.path.join(ROOT, 'node_modules', 'pdfjs-dist')

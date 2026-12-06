@@ -19,6 +19,16 @@ const hunt = `root.child(${G}+'/hunts/'+$hid)`;
 // Inbjuden till jakten: jakten har ingen lista (hela laget är inbjudet) eller så står man på listan (invited/<uid>).
 const invitedOk = `(!root.child(${G}+'/hunts/'+$hid+'/invited').exists() || root.child(${G}+'/hunts/'+$hid+'/invited/'+auth.uid).val() === true)`;
 const huntLive = `(${hunt}.child('expires').val() > now && (!${hunt}.child('starts').exists() || ${hunt}.child('starts').val() <= now))`;
+// Jakten är över sedan en timme (eller borttagen): då får alla lagets medlemmar ta bort jaktens delade data, så att den inte
+// ligger kvar tills en jaktledare öppnar appen.
+const huntOver = `(!${hunt}.exists() || ${hunt}.child('expires').val() + 3600000 < now)`;
+const cleanHunt = `(${canLead} || (${isMember} && ${huntOver})) && !newData.exists()`;
+// Jaktens gäst (gick med via jaktkoden till just den här jakten).
+const huntGuest = `(${isGuest} && ${guest}.child('hid').val() === $hid)`;
+// Jaktens deltagare: jaktledare och admin, medlemmar som är inbjudna och har svarat Jag deltar, och jaktens gäster.
+// Bara de läser jaktens positioner, spår, incheckningar, meddelanden och telefonnummer.
+const rsvpMe = `root.child(${G}+'/huntRsvp/'+$hid+'/'+auth.uid)`;
+const huntPart = `(${canLead} || (${isMember} && ${invitedOk} && ${rsvpMe}.exists() && ${rsvpMe}.child('no').val() !== true) || ${huntGuest})`;
 // Nycklar som deltagare själva väljer: bara bokstäver, siffror, - och _. Då kan en nyckel aldrig bära med sig kod in i sidan.
 const KEY = v => `(${v}.matches(/^[A-Za-z0-9_-]+$/) && ${v}.length <= 64)`;
 const hcode = `root.child('huntCodes/'+newData.child('code').val())`;
@@ -61,7 +71,7 @@ const rules = { rules: {
     '.read': signed,
     // Jaktledaren skapar och tar bort koden, och kan ändra sluttiden när jakten ändras (men inte flytta koden till en annan jakt).
     '.write': `${signed} && ((!data.exists() && ${leadOf("newData.child('gid').val()")}) || (data.exists() && !newData.exists() && ${leadOf("data.child('gid').val()")}) || (data.exists() && newData.exists() && ${leadOf("data.child('gid').val()")} && newData.child('gid').val() === data.child('gid').val() && newData.child('hid').val() === data.child('hid').val()))`,
-    '.validate': `$code.length >= 6 && newData.hasChildren(['gid','hid','expires']) && newData.child('expires').isNumber()`
+    '.validate': `$code.length >= 8 && newData.hasChildren(['gid','hid','expires']) && newData.child('expires').isNumber()`
   } },
   groups: { '$gid': {
     '.write': `${signed} && data.child('meta/owner').val() === auth.uid && !newData.exists()`,
@@ -112,15 +122,37 @@ const rules = { rules: {
     },
     areas: {
       '.read': isMember,
-      '$aid': { '.read': guestArea, '.write': canEdit, '.validate': `${KEY('$aid')} && newData.child('name').isString() && newData.child('name').val().length <= 80` }
+      '$aid': { '.read': guestArea, '.write': canEdit, '.validate': `${KEY('$aid')} && newData.child('name').isString() && newData.child('name').val().length <= 80`,
+        name: {'.validate': true},
+        updated: {'.validate': 'newData.isNumber()'},
+        // Gränsen som text (ringar "lat,lng;lat,lng|..."), och vägar, stigar och bäckar: {k, p, n}
+        border: {'.validate': 'newData.isString() && newData.val().length <= 1000000'},
+        lines: {'$lid': {
+          '.validate': `${KEY('$lid')} && newData.hasChildren(['k','p'])`,
+          k: {'.validate': "newData.val() === 'road' || newData.val() === 'path' || newData.val() === 'stream'"},
+          p: {'.validate': 'newData.isString() && newData.val().length <= 500000'},
+          n: {'.validate': 'newData.isString() && newData.val().length <= 80'},
+          '$other': {'.validate': false}
+        }},
+        '$other': {'.validate': false} }
     },
     pins: {
       '.read': isMember,
       '$aid': { '.read': guestArea, '.write': canEdit, '.validate': KEY('$aid'),
-        '$pid': { '.validate': `${KEY('$pid')} && newData.child('lat').isNumber() && newData.child('lng').isNumber() && newData.child('typeId').isString()`,
+        '$pid': { '.validate': `${KEY('$pid')} && newData.hasChildren(['lat','lng','typeId'])`,
+          lat: {'.validate': 'newData.isNumber() && newData.val() >= -90 && newData.val() <= 90'},
+          lng: {'.validate': 'newData.isNumber() && newData.val() >= -180 && newData.val() <= 180'},
+          typeId: {'.validate': `newData.isString() && ${KEY('newData.val()')}`},
+          name: {'.validate': 'newData.isString() && newData.val().length <= 200'},
+          note: {'.validate': 'newData.isString() && newData.val().length <= 5000'},
+          created: {'.validate': 'newData.isNumber()'}, updated: {'.validate': 'newData.isNumber()'},
+          by: {'.validate': 'newData.isString() && newData.val().length <= 128'},
+          easy: {'.validate': 'newData.isBoolean()'},
+          ammo: {'.validate': "newData.val() === 'hagel' || newData.val() === 'kula'"},
           // Passets förbjudna skjutriktningar (bitmask, 16 riktningar) och när nålens bild sparades
           no: {'.validate': 'newData.isNumber() && newData.val() >= 1 && newData.val() <= 65535 && newData.val() % 1 === 0'},
-          ph: {'.validate': 'newData.isNumber() && newData.val() > 0'} } }
+          ph: {'.validate': 'newData.isNumber() && newData.val() > 0'},
+          '$other': {'.validate': false} } }
     },
     // En bild per nål, som JPEG i en data-URL (appen krymper bilden innan den sparas). Läses och skrivs som nålarna.
     photos: {
@@ -134,7 +166,14 @@ const rules = { rules: {
           '$other': {'.validate': false}
         } }
     },
-    types: { '.read': `${isMember} || ${isGuest}`, '$tid': { '.write': canEdit, '.validate': `${KEY('$tid')} && newData.child('name').isString() && newData.child('color').isString()` } },
+    types: { '.read': `${isMember} || ${isGuest}`, '$tid': { '.write': canEdit, '.validate': `${KEY('$tid')} && newData.hasChildren(['name','color'])`,
+      name: {'.validate': 'newData.isString() && newData.val().length <= 80'},
+      color: {'.validate': 'newData.isString() && newData.val().length <= 32'},
+      icon: {'.validate': 'newData.isString() && newData.val().length <= 32'},
+      text: {'.validate': 'newData.isString() && newData.val().length <= 8'},
+      svamp: {'.validate': 'newData.isBoolean()'},
+      updated: {'.validate': 'newData.isNumber()'},
+      '$other': {'.validate': false} } },
     hunts: {
       '.read': isMember,
       '$hid': {
@@ -153,14 +192,20 @@ const rules = { rules: {
         '.validate': `newData.hasChildren(['hid','code','name','expires']) && newData.child('name').isString() && newData.child('name').val().length <= 60`
       }
     },
-    // Positioner finns bara per jakt och kan bara läsas och skrivas medan jakten pågår.
+    // Positioner finns bara per jakt och kan bara läsas och skrivas medan jakten pågår. Bara jaktens deltagare (huntPart) läser.
     huntPos: {
       '$hid': {
-        '.read': `(${isMember} || (${isGuest} && ${guest}.child('hid').val() === $hid)) && ${huntLive}`,
-        '.write': `${canLead} && !newData.exists()`,
+        '.read': `${huntPart} && ${huntLive}`,
+        '.write': cleanHunt,
         '$uid': {
           '.write': `${signed} && $uid === auth.uid && ${huntLive} && ((${me}.exists() && ${invitedOk}) || (${isGuest} && ${guest}.child('hid').val() === $hid))`,
-          '.validate': `newData.child('lat').isNumber() && newData.child('lng').isNumber() && newData.child('t').isNumber()`
+          '.validate': `newData.hasChildren(['lat','lng','t'])`,
+          lat: {'.validate': 'newData.isNumber() && newData.val() >= -90 && newData.val() <= 90'},
+          lng: {'.validate': 'newData.isNumber() && newData.val() >= -180 && newData.val() <= 180'},
+          t: {'.validate': 'newData.isNumber() && newData.val() <= now + 60000'},
+          acc: {'.validate': 'newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000'},
+          name: {'.validate': 'newData.isString() && newData.val().length <= 60'},
+          '$other': {'.validate': false}
         }
       }
     },
@@ -292,8 +337,8 @@ const rules = { rules: {
     // (medlemmar som svarat Jag deltar, och jaktens gäster) och jaktledare ser numren, och bara medan jakten pågår.
     huntPhone: {
       '$hid': {
-        '.read': `${huntLive} && ((${isMember} && (${canLead} || (root.child(${G}+'/huntRsvp/'+$hid+'/'+auth.uid).exists() && root.child(${G}+'/huntRsvp/'+$hid+'/'+auth.uid+'/no').val() !== true))) || (${isGuest} && ${guest}.child('hid').val() === $hid))`,
-        '.write': `${canLead} && !newData.exists()`,
+        '.read': `${huntLive} && ${huntPart}`,
+        '.write': cleanHunt,
         '$uid': {
           '.write': `${signed} && $uid === auth.uid && (!newData.exists() || (${hunt}.child('expires').val() > now && (${me}.exists() || (${isGuest} && ${guest}.child('hid').val() === $hid))))`,
           '.validate': `newData.hasChildren(['name','phone','t'])`,
@@ -343,10 +388,10 @@ const rules = { rules: {
     // Ett meddelande kan inte ändras. Avsändaren tar bort sina egna, jaktledare och admin alla. Raderas när jakten avslutas.
     huntMsg: {
       '$hid': {
-        '.read': `(${isMember} || (${isGuest} && ${guest}.child('hid').val() === $hid)) && ${huntLive}`,
-        '.write': `${canLead} && !newData.exists()`,
+        '.read': `${huntPart} && ${huntLive}`,
+        '.write': cleanHunt,
         '$mid': {
-          '.write': `${signed} && ${huntLive} && (${me}.exists() || (${isGuest} && ${guest}.child('hid').val() === $hid)) && (newData.exists() ? (!data.exists() && newData.child('from').val() === auth.uid) : (data.child('from').val() === auth.uid || ${canLead}))`,
+          '.write': `${signed} && ${huntLive} && (newData.exists() ? (${huntPart} && !data.exists() && newData.child('from').val() === auth.uid) : (data.child('from').val() === auth.uid || ${canLead}))`,
           '.validate': `${KEY('$mid')} && newData.hasChildren(['from','name','t','iv','ct','spk','keys']) && (newData.child('all').val() === true || newData.hasChild('to'))`,
           from: {'.validate': 'newData.isString()'},
           name: {'.validate': 'newData.isString() && newData.val().length <= 60'},
@@ -368,10 +413,10 @@ const rules = { rules: {
     // för hela jakten (stands), eller i en såt när jakten har pass per såt (did = såten, drives/<did>/pass).
     huntCheck: {
       '$hid': {
-        '.read': `(${isMember} || (${isGuest} && ${guest}.child('hid').val() === $hid)) && ${huntLive}`,
-        '.write': `${canLead} && !newData.exists()`,
+        '.read': `${huntPart} && ${huntLive}`,
+        '.write': cleanHunt,
         '$uid': {
-          '.write': `${signed} && $uid === auth.uid && ${huntLive} && (${me}.exists() || (${isGuest} && ${guest}.child('hid').val() === $hid))`,
+          '.write': `${signed} && $uid === auth.uid && ${huntLive} && ${huntPart}`,
           '.validate': `newData.hasChildren(['pid','in','t','name'])`,
           pid: {'.validate': `newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]+$/) && newData.val().length <= 64 && (root.child(${G}+'/huntPlan/'+$hid+'/stands/'+newData.val()+'/uid').val() === auth.uid || (newData.parent().child('did').isString() && root.child(${G}+'/huntPlan/'+$hid+'/drives/'+newData.parent().child('did').val()+'/pass/'+newData.val()+'/uid').val() === auth.uid))`},
           did: {'.validate': `newData.isString() && ${KEY('newData.val()')}`},
@@ -397,14 +442,29 @@ const rules = { rules: {
         '$other': {'.validate': false}
       }
     },
-    // Spår (tidigare positioner) per jakt, med samma åtkomst som positionerna.
+    // Spår (tidigare positioner) per jakt, med samma åtkomst som positionerna. Varje punkt skrivs tillsammans med last = {k, t}
+    // (nyckeln och tiden för den senaste punkten): en ny punkt måste vara den som last pekar på och komma minst 4 sekunder
+    // efter den förra, och tiden får vara högst en timme gammal. Då blir det högst en punkt per skrivning och 4 sekunder,
+    // så ingen kan fylla databasen.
     huntTrail: {
       '$hid': {
-        '.read': `(${isMember} || (${isGuest} && ${guest}.child('hid').val() === $hid)) && ${huntLive}`,
-        '.write': `${canLead} && !newData.exists()`,
+        '.read': `${huntPart} && ${huntLive}`,
+        '.write': cleanHunt,
         '$uid': {
           '.write': `${signed} && $uid === auth.uid && ${huntLive} && ((${me}.exists() && ${invitedOk}) || (${isGuest} && ${guest}.child('hid').val() === $hid))`,
-          '$pt': { '.validate': `${KEY('$pt')} && newData.child('lat').isNumber() && newData.child('lng').isNumber() && newData.child('t').isNumber() && newData.child('t').val() <= now + 60000` }
+          last: {
+            '.validate': `newData.hasChildren(['k','t']) && newData.child('k').val() !== 'last' && newData.parent().child(newData.child('k').val()).child('t').val() === newData.child('t').val()`,
+            k: {'.validate': `newData.isString() && ${KEY('newData.val()')}`},
+            t: {'.validate': 'newData.isNumber()'},
+            '$other': {'.validate': false}
+          },
+          '$pt': {
+            '.validate': `${KEY('$pt')} && newData.hasChildren(['lat','lng','t']) && newData.parent().child('last/k').val() === $pt && newData.parent().child('last/t').val() === newData.child('t').val() && (!data.parent().child('last/t').exists() || newData.child('t').val() >= data.parent().child('last/t').val() + 4000)`,
+            lat: {'.validate': 'newData.isNumber() && newData.val() >= -90 && newData.val() <= 90'},
+            lng: {'.validate': 'newData.isNumber() && newData.val() >= -180 && newData.val() <= 180'},
+            t: {'.validate': 'newData.isNumber() && newData.val() <= now + 60000 && newData.val() >= now - 3600000'},
+            '$other': {'.validate': false}
+          }
         }
       }
     }

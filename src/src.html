@@ -3,6 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!-- Content-Security-Policy: sidan kör bara skript från sin egen domän (allt är inbyggt i index.html eller ligger i firebase/ och
+     pdfjs/), och pratar bara med de tjänster appen använder: Firebase, Google-inloggning, vind (Open-Meteo), kartor,
+     Lantmäteriet, GBIF, OpenStreetMap (Overpass) och GitHub (ny version av appen). Nya tjänster måste läggas till här. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://apis.google.com https://*.firebasedatabase.app https://*.firebaseio.com https://www.google.com https://www.gstatic.com; connect-src 'self' https://*.firebasedatabase.app wss://*.firebasedatabase.app https://*.firebaseio.com wss://*.firebaseio.com https://*.googleapis.com https://www.google.com https://api.open-meteo.com https://overpass-api.de https://api.gbif.org https://api.github.com https://maps.lantmateriet.se https://tile.openstreetmap.org https://*.tile.opentopomap.org https://server.arcgisonline.com; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.opentopomap.org https://server.arcgisonline.com https://api.gbif.org https://maps.lantmateriet.se; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; frame-src https://*.firebaseapp.com https://accounts.google.com https://www.google.com https://recaptcha.google.com; worker-src 'self' blob:; manifest-src 'self'; media-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="theme-color" content="#1f3a2e">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">

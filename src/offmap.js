@@ -135,7 +135,7 @@ function openOffline(){
     : `<label class="field"><span>Användarnamn hos Lantmäteriet</span><input class="input" id="lmU" autocomplete="username" autocapitalize="off" spellcheck="false"></label>
       <label class="field"><span>Lösenord</span><input class="input" id="lmP" type="password" autocomplete="current-password"></label>
       <div class="btnrow"><button class="btn sm primary" type="button" id="lmSave">Spara och prova</button><a class="btn sm ghost" href="https://geotorget.lantmateriet.se/" target="_blank" rel="noopener">Skapa konto</a></div>
-      <p class="note" style="margin-top:2px">Sparas bara i den här telefonen och skickas bara till Lantmäteriet.</p>`}
+      <p class="note" style="margin-top:2px">Sparas bara i den här telefonen (okrypterat, så att kartan kan hämtas utan att du loggar in varje gång) och skickas bara till Lantmäteriet. Använd ett lösenord som du inte använder någon annanstans.</p>`}
     ${c ? `<h3 class="sec">Ladda ned</h3>
       <label class="field" style="margin-top:0"><span>Område</span><select class="input" id="lmSrc">${srcs.map((s, i) => `<option value="${esc(s.id)}"${(LM.pick ? s.id === 'pick' : i === Math.min(1, srcs.length - 1)) ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}<option value="__pick">Välj på kartan …</option></select></label>
       <label class="field"><span>Namn</span><input class="input" id="lmName" maxlength="40"></label>
