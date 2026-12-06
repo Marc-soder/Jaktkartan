@@ -1006,6 +1006,8 @@ details.fc-box .fc-tab{background:var(--surface)}
 .powerchip{position:fixed;z-index:950;left:calc(96px + var(--sal));top:calc(14px + var(--sat));padding:5px 10px;border-radius:999px;border:1px solid #15803d;background:var(--surface);color:#15803d;font:600 12px/1 var(--font-body);box-shadow:0 1px 4px rgba(0,0,0,.2)}
 .powerchip::before{content:'🔋 '}
 .powerchip[hidden]{display:none}
+.diagbox{position:fixed;z-index:4000;left:calc(8px + var(--sal));top:calc(150px + var(--sat));max-width:min(70vw,320px);padding:6px 8px;border-radius:8px;background:rgba(0,0,0,.78);color:#fff;font:11px/1.35 ui-monospace,monospace;white-space:pre-wrap;pointer-events:none}
+.diagbox[hidden]{display:none}
 @media (min-width:900px){.powerchip{left:calc(var(--panel-w) + 96px)}}
 .ctrl.sos{background:#b91c1c;color:#fff;font:800 calc(var(--cs,44px) * .3)/1 var(--font-body);letter-spacing:.04em;border-color:#7f1d1d}
 .ctrl.sos.on{animation:sospulse 1s infinite}
@@ -1420,6 +1422,7 @@ input[type=color].color-opt::-webkit-color-swatch{border:0;border-radius:50%}
   <label class="base-opt"><input type="checkbox" id="popWind"><span><strong>Vindriktning</strong><small id="windNote">Blå pilar som visar vart vinden blåser</small></span></label>
   <label class="base-opt" id="planRow" hidden><input type="checkbox" id="popPlan"><span><strong>Jaktplan</strong><small>Såtar, vägar, vem som står var och förbjudna skjutriktningar. Under jakten döljs lediga pass.</small></span></label>
   <label class="base-opt"><input type="checkbox" id="popPower"><span><strong>Sparläge på passet</strong><small>GPS, sändning och animationer går långsammare när du är incheckad och inte rör skärmen, och när batteriet är lågt</small></span></label>
+  <label class="base-opt"><input type="checkbox" id="popDiag"><span><strong>Felsökning</strong><small>En ruta som räknar vad appen gör, för att hitta vad som får skärmen att flimra</small></span></label>
   <label class="base-opt"><input type="checkbox" id="popCompass"><span><strong>Kompass</strong><small>Visar åt vilket håll telefonen pekar</small></span></label>
   <label class="base-opt"><input type="checkbox" id="popMeRings"><span><strong>Avståndsringar runt mig</strong><small>Upp till 500 m, tätare när du zoomar in</small></span></label>
   <label class="base-opt"><input type="checkbox" id="popLabels"><span><strong>Namn på nålar</strong><small>Visas när du zoomat in</small></span></label>
@@ -1453,6 +1456,7 @@ input[type=color].color-opt::-webkit-color-swatch{border:0;border-radius:50%}
 <button class="wind-chip" id="windChip" type="button" hidden></button>
 <div class="obs-menu" id="obsMenu" role="menu" hidden><button type="button" role="menuitem" data-obs-kind="obs"><span class="obs-dot sm">👁</span>Viltobservation</button><button type="button" role="menuitem" data-obs-kind="kill"><span class="obs-dot sm kill">✕</span>Fällt vilt</button></div>
 <button class="powerchip" id="powerChip" type="button" hidden>Sparläge</button>
+<div class="diagbox" id="diagBox" hidden aria-hidden="true"></div>
 <div class="sosbar" id="sosBar" role="status" hidden><b>Nödlarm skickat.</b> Jaktlaget ser din position. <a href="tel:112">Ring 112</a> <button type="button" data-sos="ok">Jag är OK</button></div>
 <div class="drivebar" id="driveBar" role="status" aria-live="assertive" hidden></div>
 <div class="netbar updbar" id="updBar" role="status" hidden>En ny version av Jaktkartan finns. <button type="button" data-upd>Uppdatera</button></div>
@@ -1859,6 +1863,7 @@ let meMarker = null, meCircle = null, myPos = null;
    varje gång något annat ändras i molnet (en observation, ett meddelande, ett svar). */
 const pinMarkers = new Map();   // id -> {m, sig}
 function renderMarkers(){
+  diagHit('nålarna ritas');
   syncPinLabels(); pinLookCss();
   const seen = new Set(), look = pinLook(), g = pinGeom(look), lk = look.style + look.size;
   const huntHide = window.__planReady ? huntHiddenPasses() : null;   // lediga pass under en pågående jakt (plan.js)
@@ -2461,6 +2466,7 @@ function renderLayerPop(){
   renderTrailControls(); renderShotList(); renderWindNote(); heatSync();
 }
 function renderAll(){
+  diagHit('renderAll');
   renderMarkers(); renderExternal(); renderList(); renderFilter(); renderSvampPane(); renderData(); renderStatus(); renderLayerPop(); renderJakt(); renderVilt(); renderBorders(); renderPlan(); planBodyRender(); renderSos(); renderAreaView(); if(typeof renderKalender === 'function' && nav.tab === 'kalender') renderKalender(); renderNav();
 }
 
@@ -3392,7 +3398,7 @@ function natGpsWant(){
 function natGpsMode(){
   if(!NAT.gps || NAT.watch == null) return;
   const ms = natGpsWant(); if(ms === NAT.gpsMs) return;
-  NAT.gpsMs = ms; NAT.call('JaktGps', 'setInterval', {interval:ms}).catch(() => {});
+  NAT.gpsMs = ms; diagHit('GPS-intervall byts'); NAT.call('JaktGps', 'setInterval', {interval:ms}).catch(() => {});
 }
 function natGpsStart(){
   natGpsStop();
@@ -3693,10 +3699,18 @@ const pocket = {on:false, t:null};
 const noDraw = () => document.hidden || pocket.on;
 function redrawIfDirty(){ if(noDraw() || !renderDirty) return; renderDirty = false; if(myPos) showMe(myPos.lat, myPos.lng, myPos.acc); renderPositions(); scheduleRender(); }
 document.addEventListener('visibilitychange', redrawIfDirty);
+/* Ligger ett finger på skärmen ritas panelen inte om förrän det lyfts: annars byts knappen ut under fingret och trycket
+   försvinner (det gick inte att trycka på knappar när något ritades om ofta). Högst 3 s, ifall pointerup aldrig kommer. */
+const touchHold = {down:0, up:0};
+window.addEventListener('pointerdown', () => { touchHold.down = Date.now(); touchHold.up = 0; diagHit('tryck'); }, {capture:true, passive:true});
+['pointerup', 'pointercancel'].forEach(ev => window.addEventListener(ev, () => { touchHold.up = Date.now(); }, {capture:true, passive:true}));
+const touching = () => touchHold.down && !touchHold.up && Date.now() - touchHold.down < 3000;
 function scheduleRender(){
   if(noDraw()){ renderDirty = true; return; }
+  diagHit('scheduleRender');
   clearTimeout(renderTimer);
   renderTimer = setTimeout(() => {
+    if(touching()){ diagHit('väntar på fingret'); scheduleRender(); return; }
     const ae = document.activeElement, keep = ae && ae.id && $('#panel').contains(ae) && 'value' in ae ? {id:ae.id, v:ae.value} : null;
     renderAll();
     // Fick fältet ett nytt element läggs texten tillbaka. Är det samma element (chatten) lämnas det orört.
@@ -3723,7 +3737,7 @@ function onAuth(user){
       scheduleRender();
     }, () => {});
     cloud.profRef = fb.db.ref('profiles/' + user.uid);
-    cloud.profRef.on('value', s => { cloud.profile = s.val() || {}; phoneSync(); scheduleRender(); }, () => { cloud.profile = {}; });
+    cloud.profRef.on('value', s => { diagHit('moln: profil'); cloud.profile = s.val() || {}; phoneSync(); scheduleRender(); }, () => { cloud.profile = {}; });
     // Den första som loggar in med Google blir ägare. Bara ägaren (och de ägaren godkänt) kan skapa jaktlag.
     cloud.ownRef = fb.db.ref('owner');
     cloud.ownRef.on('value', s => {
@@ -3749,7 +3763,7 @@ function dropGroup(gid){
 function forgetGroup(gid){ if(fb && cloud.user) fb.db.ref('userGroups/' + myUid() + '/' + gid).remove().catch(() => {}); dropGroup(gid); }
 function subGroup(gid, kind){
   const g = cloud.groups[gid] = {id:gid, kind, meta:null, members:{}, areas:{}, pins:{}, types:{}, hunts:{}, guests:{}, guest:null, refs:[], areaRefs:{}, huntRef:null, posRefs:{}, huntPos:{}, trailRefs:{}, huntTrail:{}, obsRefs:{}, huntObs:{}, huntPlan:{}, phoneRefs:{}, huntPhone:{}, huntRsvp:{}, msgRefs:{}, huntMsg:{}, msgKeys:{}, checkRefs:{}, huntCheck:{}, sos:{}, disc:{}};
-  const on = (path, fn) => { const r = fb.db.ref('groups/' + gid + '/' + path); r.on('value', s => { if(cloud.groups[gid] === g) fn(s.val()); }, () => { if(cloud.groups[gid] === g) fn(null, true); }); g.refs.push(r); return r; };
+  const on = (path, fn) => { const r = fb.db.ref('groups/' + gid + '/' + path); r.on('value', s => { diagHit('moln: ' + path); if(cloud.groups[gid] === g) fn(s.val()); }, () => { if(cloud.groups[gid] === g) fn(null, true); }); g.refs.push(r); return r; };
   on('meta', v => { g.meta = v; if(!v){ forgetGroup(gid); toast('Du har inte längre åtkomst till ett jaktlag eller en jakt.'); return; } scheduleRender(); });
   on('types', v => { g.types = v || {}; applyRemote(gid); });
   on('msgKeys', v => { g.msgKeys = v || {}; msgPublish(g); scheduleRender(); });
@@ -3925,32 +3939,32 @@ function syncHuntPos(){
       // Telefonnummer: bara deltagare och jaktledare får läsa. Nekas det (man deltar inte) försöker vi igen när svaret ändras.
       if(!g.phoneRefs[hid]){
         const pr = fb.db.ref(`groups/${g.id}/huntPhone/${hid}`);
-        pr.on('value', s => { if(g.phoneRefs[hid] === pr){ g.huntPhone[hid] = s.val() || {}; renderPositions(); scheduleRender(); } }, () => { if(g.phoneRefs[hid] === pr){ delete g.phoneRefs[hid]; delete g.huntPhone[hid]; } });
+        pr.on('value', s => { diagHit('moln: huntPhone'); if(g.phoneRefs[hid] === pr){ g.huntPhone[hid] = s.val() || {}; renderPositions(); scheduleRender(); } }, () => { if(g.phoneRefs[hid] === pr){ delete g.phoneRefs[hid]; delete g.huntPhone[hid]; } });
         g.phoneRefs[hid] = pr;
       }
       if(!g.checkRefs[hid]){
         const cr = fb.db.ref(`groups/${g.id}/huntCheck/${hid}`);
-        cr.on('value', s => { if(g.checkRefs[hid] === cr){ const prev = g.huntCheck[hid]; g.huntCheck[hid] = s.val() || {}; checkNotify(g, hid, prev); natGpsMode(); scheduleRender(); } }, () => { if(g.checkRefs[hid] === cr){ delete g.checkRefs[hid]; delete g.huntCheck[hid]; } });
+        cr.on('value', s => { diagHit('moln: huntCheck'); if(g.checkRefs[hid] === cr){ const prev = g.huntCheck[hid]; g.huntCheck[hid] = s.val() || {}; checkNotify(g, hid, prev); natGpsMode(); scheduleRender(); } }, () => { if(g.checkRefs[hid] === cr){ delete g.checkRefs[hid]; delete g.huntCheck[hid]; } });
         g.checkRefs[hid] = cr;
       }
       if(!g.msgRefs[hid] && msgCryptoOk()){
         const mr = fb.db.ref(`groups/${g.id}/huntMsg/${hid}`);
-        mr.on('value', s => { if(g.msgRefs[hid] === mr){ g.huntMsg[hid] = s.val() || {}; msgOnData(g, hid); scheduleRender(); } }, () => { if(g.msgRefs[hid] === mr){ delete g.msgRefs[hid]; delete g.huntMsg[hid]; } });
+        mr.on('value', s => { diagHit('moln: huntMsg'); if(g.msgRefs[hid] === mr){ g.huntMsg[hid] = s.val() || {}; msgOnData(g, hid); scheduleRender(); } }, () => { if(g.msgRefs[hid] === mr){ delete g.msgRefs[hid]; delete g.huntMsg[hid]; } });
         g.msgRefs[hid] = mr;
       }
       if(!g.obsRefs[hid]){
         const or = fb.db.ref(`groups/${g.id}/huntObs/${hid}`);
-        or.on('value', s => { if(g.obsRefs[hid] === or){ g.huntObs[hid] = s.val() || {}; renderObs(); scheduleRender(); } }, () => { if(g.obsRefs[hid] === or){ delete g.obsRefs[hid]; delete g.huntObs[hid]; renderObs(); } });
+        or.on('value', s => { diagHit('moln: huntObs'); if(g.obsRefs[hid] === or){ g.huntObs[hid] = s.val() || {}; renderObs(); scheduleRender(); } }, () => { if(g.obsRefs[hid] === or){ delete g.obsRefs[hid]; delete g.huntObs[hid]; renderObs(); } });
         g.obsRefs[hid] = or;
       }
       if(!g.trailRefs[hid]){
         const tr = fb.db.ref(`groups/${g.id}/huntTrail/${hid}`);
-        tr.on('value', s => { if(g.trailRefs[hid] === tr){ g.huntTrail[hid] = s.val() || {}; renderTrails(); } }, () => { if(g.trailRefs[hid] === tr){ delete g.trailRefs[hid]; delete g.huntTrail[hid]; renderTrails(); } });
+        tr.on('value', s => { diagHit('moln: huntTrail'); if(g.trailRefs[hid] === tr){ g.huntTrail[hid] = s.val() || {}; renderTrails(); } }, () => { if(g.trailRefs[hid] === tr){ delete g.trailRefs[hid]; delete g.huntTrail[hid]; renderTrails(); } });
         g.trailRefs[hid] = tr;
       }
       if(g.posRefs[hid]) continue;
       const r = fb.db.ref(`groups/${g.id}/huntPos/${hid}`);
-      r.on('value', s => { if(g.posRefs[hid] === r){ g.huntPos[hid] = s.val() || {}; renderPositions(); } }, () => { if(g.posRefs[hid] === r){ delete g.posRefs[hid]; delete g.huntPos[hid]; renderPositions(); } });
+      r.on('value', s => { diagHit('moln: huntPos'); if(g.posRefs[hid] === r){ g.huntPos[hid] = s.val() || {}; renderPositions(); } }, () => { if(g.posRefs[hid] === r){ delete g.posRefs[hid]; delete g.huntPos[hid]; renderPositions(); } });
       g.posRefs[hid] = r;
     }
     // Jakter som passerat sluttiden städas bort efter en stund av en jaktledare eller admin, så att inget ligger kvar i databasen
@@ -4247,6 +4261,7 @@ const GPS_SAVE_MS = 30000, SEND_MS = 8000, SEND_SAVE_MS = 60000, SEND_MOVE_M = 4
 /* Äldre appar (BackgroundGeolocation, en mätning i sekunden): med släckt skärm skickas positionen var 20:e sekund,
    eller direkt när man rört sig 40 m (men högst var 8:e sekund). */
 function gpsPos(pos){
+  diagHit('GPS-position');
   const la = pos.coords.latitude, lo = pos.coords.longitude, ac = pos.coords.accuracy || 0;
   // Med släckt skärm i appen: bara det som behövs (spår, incheckning på passet, nödlarmets position), inte kartan
   if(!pocket.on && (!document.hidden || !NAT.on)) showMe(la, lo, ac);
@@ -4677,8 +4692,12 @@ function renderJakt(){
   if(chatNow) chatStick = chatStick === 'send' || !pane.querySelector('.chat') || !body || body.scrollHeight - body.scrollTop - body.clientHeight <= 80;
   // Skriver man i chatten byts bara meddelandena: skrivfältet lämnas orört. Byts det ut tappar telefonens tangentbord
   // det man håller på att skriva (bokstäver försvinner och markören hoppar), även om texten läggs tillbaka.
+  // Är innehållet detsamma som förra gången lämnas panelen orörd (inget blinkar, och knapparna ligger kvar under fingret).
   const ae = document.activeElement;
-  if(!(chatNow && ae && ae.tagName === 'TEXTAREA' && pane.contains(ae) && chatPatch(pane, html, ae))) pane.innerHTML = html;
+  if(pane._html !== html || !pane.firstChild){
+    if(!(chatNow && ae && ae.tagName === 'TEXTAREA' && pane.contains(ae) && chatPatch(pane, html, ae))) pane.innerHTML = html;
+    pane._html = html; diagHit('panelen byggs om');
+  }
   if(chatNow) pane.querySelectorAll('.chat-bar textarea').forEach(t => { if(t.value) chatGrow(t); });
   if(chatNow && chatStick && body) body.scrollTop = body.scrollHeight;
   if(st === 'in' && nav.team && cloud.groups[nav.team] && chatOpen(cloud.groups[nav.team])) msgMarkRead(cloud.groups[nav.team]);
@@ -6008,6 +6027,34 @@ map.whenReady(() => setTimeout(() => { pan.ready = true; if(windOn()) setWind(tr
    (på iPhone krävs ett tryck för att få tillåtelse att läsa kompassen). */
 const compass = {on:false, heading:null, raf:0, rot:0, timer:null, mask:0, bad:false, last:0};
 
+/* ---------- Felsökning ----------
+   Under Kartlager: en ruta som räknar vad appen gör (omritningar, ändringar från molnet, GPS, kompass, sparläge,
+   Meshtastic, långa uppgifter som låser skärmen). Visar senaste hela tiosekundersperioden och den som pågår.
+   För att hitta vad som får skärmen att flimra på en riktig telefon. Inget skickas någonstans. */
+function diagHit(k){ const d = window.__diag; if(d) d.c[k] = (d.c[k] || 0) + 1; }
+function diagOn(){ return lsGet('jk.diag') === '1'; }
+function diagStart(){
+  const old = window.__diag; if(old){ clearInterval(old.t); if(old.po) try { old.po.disconnect(); } catch(e){} }
+  const box = $('#diagBox'), on = diagOn();
+  window.__diag = null; if(box) box.hidden = !on;
+  const cb = $('#popDiag'); if(cb) cb.checked = on;
+  if(!on) return;
+  const d = window.__diag = {c:{}, prev:null, t0:Date.now(), t:0, po:null};
+  try { d.po = new PerformanceObserver(l => { for(const e of l.getEntries()){ diagHit('lång uppgift'); d.c['lång uppgift, ms'] = (d.c['lång uppgift, ms'] || 0) + Math.round(e.duration); } }); d.po.observe({type:'longtask', buffered:false}); } catch(e){ d.po = null; }
+  const paint = () => {
+    if(Date.now() - d.t0 >= 10000){ d.prev = d.c; d.c = {}; d.t0 = Date.now(); }
+    const keys = [...new Set([...Object.keys(d.prev || {}), ...Object.keys(d.c)])].sort();
+    const row = k => `${k}: ${(d.prev || {})[k] || 0} | ${d.c[k] || 0}`;
+    box.textContent = `Felsökning (senaste 10 s | nu ${Math.round((Date.now() - d.t0) / 1000)} s)\nsparläge ${power.on ? 'PÅ (' + power.reason + ')' : 'av'}\n` + (keys.length ? keys.map(row).join('\n') : 'inget ännu');
+  };
+  paint(); d.t = setInterval(paint, 1000);
+}
+function diagSet(on){ lsSet('jk.diag', on ? '1' : ''); diagStart(); }
+window.addEventListener('resize', () => diagHit('fönstret ändrar storlek'));
+document.addEventListener('visibilitychange', () => diagHit(document.hidden ? 'appen dold' : 'appen synlig'));
+$('#popDiag').addEventListener('change', e => diagSet(e.target.checked));
+setTimeout(diagStart, 0);
+
 /* ---------- Sparläge ----------
    Slås på när man är incheckad på sitt pass under en pågående jakt och inte har rört skärmen på 30 sekunder,
    och (där webbläsaren berättar det, t.ex. Android) när batteriet är under 20 % och telefonen inte laddas.
@@ -6033,7 +6080,7 @@ function powerReason(){
 function powerUpdate(){
   const r = powerReason(), on = !!r;
   power.reason = r;
-  if(on !== power.on){ power.on = on; if(typeof gpsSync === 'function') gpsSync(); }
+  if(on !== power.on){ power.on = on; diagHit(on ? 'sparläge på' : 'sparläge av'); if(typeof gpsSync === 'function') gpsSync(); }
   const chip = $('#powerChip'), txt = r === 'battery' ? 'Sparläge · lågt batteri' : 'Sparläge';
   if(chip){ if(chip.hidden !== !on) chip.hidden = !on; if(chip.textContent !== txt) chip.textContent = txt; }
 }
@@ -6050,6 +6097,7 @@ function onOrient(e){
   if(typeof e.webkitCompassHeading === 'number' && e.webkitCompassHeading >= 0) hd = e.webkitCompassHeading;   // iPhone: medsols från norr
   else if(e.absolute && typeof e.alpha === 'number') hd = 360 - e.alpha;                                            // Android: moturs från norr
   if(hd == null) return;
+  diagHit('kompass');
   compass.heading = ((hd + screenAngle()) % 360 + 360) % 360;
   if(compass.raf || (typeof pocket !== 'undefined' && pocket.on)) return;
   // Kompassen ritas om högst 20 gånger i sekunden, i sparläget högst tio
@@ -6618,6 +6666,7 @@ function myStands(){
 /* Incheckad på ett pass i en pågående jakt: positionen mäts och skickas då glesare (natGpsWant, gpsPos). */
 const checkedIn = () => planHunts().some(({g, hid, hunt}) => huntLive(hunt) && !!(checkOf(g, hid) || {}).in);
 function checkSet(g, hid, pid, inside, manual){
+  diagHit(inside ? 'checkar in (skrivs)' : 'checkar ut (skrivs)');
   setTimeout(() => { if(typeof powerUpdate === 'function') powerUpdate(); }, 1500);
   const p = pinById(pid), key = g.id + '/' + hid;
   if(manual) checkState.manualOut[key] = !inside;
@@ -6667,6 +6716,7 @@ function checkText(g, hid, p, s){
 
 /* ---------- Planen på kartan ---------- */
 function renderPlan(){
+  diagHit('planen på kartan');
   if(!planLayer) planLayer = L.layerGroup().addTo(map);
   planLayer.clearLayers();
   planMine = findMyNoFire();
@@ -8377,6 +8427,7 @@ async function mrDrain(){
 
 /* ---------- Det radion skickar (FromRadio) ---------- */
 function mrFrom(u8){
+  diagHit('Meshtastic-paket');
   const f = pbDec(u8);
   if(f[3]){ const mi = pbDec(f[3][0]); MR.me = pb1(mi, 1, 0) >>> 0; }
   if(f[4]) mrNodeInfo(pbDec(f[4][0]));
@@ -8503,6 +8554,7 @@ function mrIncoming(m){
 
 /* Ritar om det som visar radion: Mitt konto, chatten, rutan Meshtastic och knappen på kartan. */
 function mrPaint(){
+  diagHit('Meshtastic ritar om');
   scheduleRender();   // ritar om panelen och behåller det man skriver i chatten
   mrMapRender();
   meshBoxRender();
@@ -9592,7 +9644,7 @@ document.addEventListener('focusout', () => setTimeout(unscroll, 50));
 window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { setSheet(sheet, true); map.invalidateSize(); }, 120); });
 
 /* Testkrok */
-window.__fk = {MR, mrMsgs, mrMapNodes, mrSend, mrUnread, mrTo, pbEnc, pbDec, msgHtml, chatBarHtml, huntHiddenPasses, gotoPin, openHuntInfo, huntUi, driveSets, lblLook, setLblLook, fc, fcGet, fcSum, fcHours, fcMapWind, wmoText, windCur, LM, lmPick, lmPickBounds, lmCred, lmKeys, lmCount, lmGet, lmTile, lmSources, openOffline, openMeshBox, MESH, meshUrl, meshFit, meshSosText, meshMeText, meshOn, meshVia, utf8Len, stopSharing, loc, locFix, locStop, locate, photoShrink, photoSet, photoGet, photoMem, pinNoNow, pinNo:p => pinNo(p), noOf:(s, p) => noOf(s, p), openDirs, ppMini, fromSweref99, parseBorderFile, simplifyRing, pinLook, pinGeom, setPinLook, pinSvg, areaAt, setLastArea:v => { lastAreaId = v; }, driveFocus, passMatrixHtml, planMap, planMapStart, planMapStop, pocket, pocketOn, pocketOff, posLost, gpsPos, webHide, posMarkers:() => posMarkers, calIcs, icsFold, calGcalUrl, natQ, natUpdAsk, NAT, natTok, natId, natGpsStart, checkedIn, huntInvitesCheck, calInvites, joinByCode, renderPositions, follow, posFocus, pinVisible, renderAreaView, nav, setTab, openTeam, navBack, drawerOpen, docsPdf, docs, openDocs, docsLock, docsRemind, planStands, planFocus, driveList, lottery, passIssues, renderDriveBar, driveBarHide:() => driveBar.hide, swUpd, openCal, calHunts, startHunt, isoWeek, huntState, passNeighbors, pinById, roseSvg, neighborList, sosOthers, renderSos, power, powerUpdate, gpsMode:() => ({watch:cloud.watchId != null, timer:!!cloud.gpsTimer}), checkPass, sunTimes, msgPlain:() => msgPlain, msgPeopleFor:(gid, hid) => msgPeople(cloud.groups[gid], hid), compassState:() => ({heading:compass.heading, rot:compass.rot}), planHunts, maskRuns, maskDirs, openPlan, planLayer:() => planLayer, meRings:() => meRings.radii.slice(), meRingRadii, setMeRings, forgetMe, fmtDist, panLine:() => pan.line, renumberPlan, renumberNext, passRest, passNum, passName, openRenumber, undoRenumber, heat, heatPoints, zoomToArea, startCompass, compass, renderObs, wind, pan, measure:() => measure, distM, bearingDeg, crossLatLng, crossPoint, panToCross, setSheet, sheet:() => sheet, renderAll, drawingPts:() => drawing && drawing.pts, shots:() => shots, shotImgToLatLng, loupe, trail, showMe, personColor, areaHa, parseBorder, parseRing, startDrawing, openAreaForm, roads, cloud, VILT, viltLawful, viltRows, parseCfg, state:() => state, toSweref99TM, parseKML, parseGPX, parseCSV, parseGeoJSON, map, gbif, setSvampMode, loadGbifInView, fitAll, startPlacing, openPinForm};
+window.__fk = {scheduleRender, diagStart, MR, mrMsgs, mrMapNodes, mrSend, mrUnread, mrTo, pbEnc, pbDec, msgHtml, chatBarHtml, huntHiddenPasses, gotoPin, openHuntInfo, huntUi, driveSets, lblLook, setLblLook, fc, fcGet, fcSum, fcHours, fcMapWind, wmoText, windCur, LM, lmPick, lmPickBounds, lmCred, lmKeys, lmCount, lmGet, lmTile, lmSources, openOffline, openMeshBox, MESH, meshUrl, meshFit, meshSosText, meshMeText, meshOn, meshVia, utf8Len, stopSharing, loc, locFix, locStop, locate, photoShrink, photoSet, photoGet, photoMem, pinNoNow, pinNo:p => pinNo(p), noOf:(s, p) => noOf(s, p), openDirs, ppMini, fromSweref99, parseBorderFile, simplifyRing, pinLook, pinGeom, setPinLook, pinSvg, areaAt, setLastArea:v => { lastAreaId = v; }, driveFocus, passMatrixHtml, planMap, planMapStart, planMapStop, pocket, pocketOn, pocketOff, posLost, gpsPos, webHide, posMarkers:() => posMarkers, calIcs, icsFold, calGcalUrl, natQ, natUpdAsk, NAT, natTok, natId, natGpsStart, checkedIn, huntInvitesCheck, calInvites, joinByCode, renderPositions, follow, posFocus, pinVisible, renderAreaView, nav, setTab, openTeam, navBack, drawerOpen, docsPdf, docs, openDocs, docsLock, docsRemind, planStands, planFocus, driveList, lottery, passIssues, renderDriveBar, driveBarHide:() => driveBar.hide, swUpd, openCal, calHunts, startHunt, isoWeek, huntState, passNeighbors, pinById, roseSvg, neighborList, sosOthers, renderSos, power, powerUpdate, gpsMode:() => ({watch:cloud.watchId != null, timer:!!cloud.gpsTimer}), checkPass, sunTimes, msgPlain:() => msgPlain, msgPeopleFor:(gid, hid) => msgPeople(cloud.groups[gid], hid), compassState:() => ({heading:compass.heading, rot:compass.rot}), planHunts, maskRuns, maskDirs, openPlan, planLayer:() => planLayer, meRings:() => meRings.radii.slice(), meRingRadii, setMeRings, forgetMe, fmtDist, panLine:() => pan.line, renumberPlan, renumberNext, passRest, passNum, passName, openRenumber, undoRenumber, heat, heatPoints, zoomToArea, startCompass, compass, renderObs, wind, pan, measure:() => measure, distM, bearingDeg, crossLatLng, crossPoint, panToCross, setSheet, sheet:() => sheet, renderAll, drawingPts:() => drawing && drawing.pts, shots:() => shots, shotImgToLatLng, loupe, trail, showMe, personColor, areaHa, parseBorder, parseRing, startDrawing, openAreaForm, roads, cloud, VILT, viltLawful, viltRows, parseCfg, state:() => state, toSweref99TM, parseKML, parseGPX, parseCSV, parseGeoJSON, map, gbif, setSvampMode, loadGbifInView, fitAll, startPlacing, openPinForm};
 })();
 </script>
 </body>

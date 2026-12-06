@@ -53,10 +53,18 @@ const pocket = {on:false, t:null};
 const noDraw = () => document.hidden || pocket.on;
 function redrawIfDirty(){ if(noDraw() || !renderDirty) return; renderDirty = false; if(myPos) showMe(myPos.lat, myPos.lng, myPos.acc); renderPositions(); scheduleRender(); }
 document.addEventListener('visibilitychange', redrawIfDirty);
+/* Ligger ett finger på skärmen ritas panelen inte om förrän det lyfts: annars byts knappen ut under fingret och trycket
+   försvinner (det gick inte att trycka på knappar när något ritades om ofta). Högst 3 s, ifall pointerup aldrig kommer. */
+const touchHold = {down:0, up:0};
+window.addEventListener('pointerdown', () => { touchHold.down = Date.now(); touchHold.up = 0; diagHit('tryck'); }, {capture:true, passive:true});
+['pointerup', 'pointercancel'].forEach(ev => window.addEventListener(ev, () => { touchHold.up = Date.now(); }, {capture:true, passive:true}));
+const touching = () => touchHold.down && !touchHold.up && Date.now() - touchHold.down < 3000;
 function scheduleRender(){
   if(noDraw()){ renderDirty = true; return; }
+  diagHit('scheduleRender');
   clearTimeout(renderTimer);
   renderTimer = setTimeout(() => {
+    if(touching()){ diagHit('väntar på fingret'); scheduleRender(); return; }
     const ae = document.activeElement, keep = ae && ae.id && $('#panel').contains(ae) && 'value' in ae ? {id:ae.id, v:ae.value} : null;
     renderAll();
     // Fick fältet ett nytt element läggs texten tillbaka. Är det samma element (chatten) lämnas det orört.
@@ -83,7 +91,7 @@ function onAuth(user){
       scheduleRender();
     }, () => {});
     cloud.profRef = fb.db.ref('profiles/' + user.uid);
-    cloud.profRef.on('value', s => { cloud.profile = s.val() || {}; phoneSync(); scheduleRender(); }, () => { cloud.profile = {}; });
+    cloud.profRef.on('value', s => { diagHit('moln: profil'); cloud.profile = s.val() || {}; phoneSync(); scheduleRender(); }, () => { cloud.profile = {}; });
     // Den första som loggar in med Google blir ägare. Bara ägaren (och de ägaren godkänt) kan skapa jaktlag.
     cloud.ownRef = fb.db.ref('owner');
     cloud.ownRef.on('value', s => {
@@ -109,7 +117,7 @@ function dropGroup(gid){
 function forgetGroup(gid){ if(fb && cloud.user) fb.db.ref('userGroups/' + myUid() + '/' + gid).remove().catch(() => {}); dropGroup(gid); }
 function subGroup(gid, kind){
   const g = cloud.groups[gid] = {id:gid, kind, meta:null, members:{}, areas:{}, pins:{}, types:{}, hunts:{}, guests:{}, guest:null, refs:[], areaRefs:{}, huntRef:null, posRefs:{}, huntPos:{}, trailRefs:{}, huntTrail:{}, obsRefs:{}, huntObs:{}, huntPlan:{}, phoneRefs:{}, huntPhone:{}, huntRsvp:{}, msgRefs:{}, huntMsg:{}, msgKeys:{}, checkRefs:{}, huntCheck:{}, sos:{}, disc:{}};
-  const on = (path, fn) => { const r = fb.db.ref('groups/' + gid + '/' + path); r.on('value', s => { if(cloud.groups[gid] === g) fn(s.val()); }, () => { if(cloud.groups[gid] === g) fn(null, true); }); g.refs.push(r); return r; };
+  const on = (path, fn) => { const r = fb.db.ref('groups/' + gid + '/' + path); r.on('value', s => { diagHit('moln: ' + path); if(cloud.groups[gid] === g) fn(s.val()); }, () => { if(cloud.groups[gid] === g) fn(null, true); }); g.refs.push(r); return r; };
   on('meta', v => { g.meta = v; if(!v){ forgetGroup(gid); toast('Du har inte längre åtkomst till ett jaktlag eller en jakt.'); return; } scheduleRender(); });
   on('types', v => { g.types = v || {}; applyRemote(gid); });
   on('msgKeys', v => { g.msgKeys = v || {}; msgPublish(g); scheduleRender(); });
@@ -285,32 +293,32 @@ function syncHuntPos(){
       // Telefonnummer: bara deltagare och jaktledare får läsa. Nekas det (man deltar inte) försöker vi igen när svaret ändras.
       if(!g.phoneRefs[hid]){
         const pr = fb.db.ref(`groups/${g.id}/huntPhone/${hid}`);
-        pr.on('value', s => { if(g.phoneRefs[hid] === pr){ g.huntPhone[hid] = s.val() || {}; renderPositions(); scheduleRender(); } }, () => { if(g.phoneRefs[hid] === pr){ delete g.phoneRefs[hid]; delete g.huntPhone[hid]; } });
+        pr.on('value', s => { diagHit('moln: huntPhone'); if(g.phoneRefs[hid] === pr){ g.huntPhone[hid] = s.val() || {}; renderPositions(); scheduleRender(); } }, () => { if(g.phoneRefs[hid] === pr){ delete g.phoneRefs[hid]; delete g.huntPhone[hid]; } });
         g.phoneRefs[hid] = pr;
       }
       if(!g.checkRefs[hid]){
         const cr = fb.db.ref(`groups/${g.id}/huntCheck/${hid}`);
-        cr.on('value', s => { if(g.checkRefs[hid] === cr){ const prev = g.huntCheck[hid]; g.huntCheck[hid] = s.val() || {}; checkNotify(g, hid, prev); natGpsMode(); scheduleRender(); } }, () => { if(g.checkRefs[hid] === cr){ delete g.checkRefs[hid]; delete g.huntCheck[hid]; } });
+        cr.on('value', s => { diagHit('moln: huntCheck'); if(g.checkRefs[hid] === cr){ const prev = g.huntCheck[hid]; g.huntCheck[hid] = s.val() || {}; checkNotify(g, hid, prev); natGpsMode(); scheduleRender(); } }, () => { if(g.checkRefs[hid] === cr){ delete g.checkRefs[hid]; delete g.huntCheck[hid]; } });
         g.checkRefs[hid] = cr;
       }
       if(!g.msgRefs[hid] && msgCryptoOk()){
         const mr = fb.db.ref(`groups/${g.id}/huntMsg/${hid}`);
-        mr.on('value', s => { if(g.msgRefs[hid] === mr){ g.huntMsg[hid] = s.val() || {}; msgOnData(g, hid); scheduleRender(); } }, () => { if(g.msgRefs[hid] === mr){ delete g.msgRefs[hid]; delete g.huntMsg[hid]; } });
+        mr.on('value', s => { diagHit('moln: huntMsg'); if(g.msgRefs[hid] === mr){ g.huntMsg[hid] = s.val() || {}; msgOnData(g, hid); scheduleRender(); } }, () => { if(g.msgRefs[hid] === mr){ delete g.msgRefs[hid]; delete g.huntMsg[hid]; } });
         g.msgRefs[hid] = mr;
       }
       if(!g.obsRefs[hid]){
         const or = fb.db.ref(`groups/${g.id}/huntObs/${hid}`);
-        or.on('value', s => { if(g.obsRefs[hid] === or){ g.huntObs[hid] = s.val() || {}; renderObs(); scheduleRender(); } }, () => { if(g.obsRefs[hid] === or){ delete g.obsRefs[hid]; delete g.huntObs[hid]; renderObs(); } });
+        or.on('value', s => { diagHit('moln: huntObs'); if(g.obsRefs[hid] === or){ g.huntObs[hid] = s.val() || {}; renderObs(); scheduleRender(); } }, () => { if(g.obsRefs[hid] === or){ delete g.obsRefs[hid]; delete g.huntObs[hid]; renderObs(); } });
         g.obsRefs[hid] = or;
       }
       if(!g.trailRefs[hid]){
         const tr = fb.db.ref(`groups/${g.id}/huntTrail/${hid}`);
-        tr.on('value', s => { if(g.trailRefs[hid] === tr){ g.huntTrail[hid] = s.val() || {}; renderTrails(); } }, () => { if(g.trailRefs[hid] === tr){ delete g.trailRefs[hid]; delete g.huntTrail[hid]; renderTrails(); } });
+        tr.on('value', s => { diagHit('moln: huntTrail'); if(g.trailRefs[hid] === tr){ g.huntTrail[hid] = s.val() || {}; renderTrails(); } }, () => { if(g.trailRefs[hid] === tr){ delete g.trailRefs[hid]; delete g.huntTrail[hid]; renderTrails(); } });
         g.trailRefs[hid] = tr;
       }
       if(g.posRefs[hid]) continue;
       const r = fb.db.ref(`groups/${g.id}/huntPos/${hid}`);
-      r.on('value', s => { if(g.posRefs[hid] === r){ g.huntPos[hid] = s.val() || {}; renderPositions(); } }, () => { if(g.posRefs[hid] === r){ delete g.posRefs[hid]; delete g.huntPos[hid]; renderPositions(); } });
+      r.on('value', s => { diagHit('moln: huntPos'); if(g.posRefs[hid] === r){ g.huntPos[hid] = s.val() || {}; renderPositions(); } }, () => { if(g.posRefs[hid] === r){ delete g.posRefs[hid]; delete g.huntPos[hid]; renderPositions(); } });
       g.posRefs[hid] = r;
     }
     // Jakter som passerat sluttiden städas bort efter en stund av en jaktledare eller admin, så att inget ligger kvar i databasen
@@ -607,6 +615,7 @@ const GPS_SAVE_MS = 30000, SEND_MS = 8000, SEND_SAVE_MS = 60000, SEND_MOVE_M = 4
 /* Äldre appar (BackgroundGeolocation, en mätning i sekunden): med släckt skärm skickas positionen var 20:e sekund,
    eller direkt när man rört sig 40 m (men högst var 8:e sekund). */
 function gpsPos(pos){
+  diagHit('GPS-position');
   const la = pos.coords.latitude, lo = pos.coords.longitude, ac = pos.coords.accuracy || 0;
   // Med släckt skärm i appen: bara det som behövs (spår, incheckning på passet, nödlarmets position), inte kartan
   if(!pocket.on && (!document.hidden || !NAT.on)) showMe(la, lo, ac);
@@ -1037,8 +1046,12 @@ function renderJakt(){
   if(chatNow) chatStick = chatStick === 'send' || !pane.querySelector('.chat') || !body || body.scrollHeight - body.scrollTop - body.clientHeight <= 80;
   // Skriver man i chatten byts bara meddelandena: skrivfältet lämnas orört. Byts det ut tappar telefonens tangentbord
   // det man håller på att skriva (bokstäver försvinner och markören hoppar), även om texten läggs tillbaka.
+  // Är innehållet detsamma som förra gången lämnas panelen orörd (inget blinkar, och knapparna ligger kvar under fingret).
   const ae = document.activeElement;
-  if(!(chatNow && ae && ae.tagName === 'TEXTAREA' && pane.contains(ae) && chatPatch(pane, html, ae))) pane.innerHTML = html;
+  if(pane._html !== html || !pane.firstChild){
+    if(!(chatNow && ae && ae.tagName === 'TEXTAREA' && pane.contains(ae) && chatPatch(pane, html, ae))) pane.innerHTML = html;
+    pane._html = html; diagHit('panelen byggs om');
+  }
   if(chatNow) pane.querySelectorAll('.chat-bar textarea').forEach(t => { if(t.value) chatGrow(t); });
   if(chatNow && chatStick && body) body.scrollTop = body.scrollHeight;
   if(st === 'in' && nav.team && cloud.groups[nav.team] && chatOpen(cloud.groups[nav.team])) msgMarkRead(cloud.groups[nav.team]);

@@ -806,6 +806,17 @@ async function inviteRevokeAll(){
     await C.keyboard.type('X');
     check((await C.inputValue(ta)) === 'HXej', 'man kan fortsätta skriva där markören stod');
     await C.fill(ta, ''); await C.evaluate(() => document.activeElement.blur()); }
+  // Panelen ritas inte om i onödan, och inte medan ett finger ligger på skärmen (då byttes knappen ut under fingret)
+  await team(C, 'jakt'); await W(C, 300);
+  { const same = await C.evaluate(() => { const b = document.querySelector('#paneJakt button'); __fk.renderAll(); __fk.renderAll(); return !!b && b.isConnected; });
+    check(same, 'är innehållet oförändrat byts panelens knappar inte ut när allt ritas om');
+    await C.evaluate(([g, h]) => { window.__btn = document.querySelector('#paneJakt button'); window.dispatchEvent(new PointerEvent('pointerdown'));
+      const x = __fk.cloud.groups[g].hunts[h]; window.__oldName = x.name; x.name = x.name + ' (ändrad)'; __fk.scheduleRender(); }, [gid, hid]); await W(C, 500);
+    const held = await C.evaluate(() => window.__btn.isConnected && !document.getElementById('paneJakt').innerText.includes('(ändrad)'));
+    await C.evaluate(() => window.dispatchEvent(new PointerEvent('pointerup'))); await W(C, 400);
+    const after = await C.evaluate(([g, h]) => { const r = !window.__btn.isConnected && document.getElementById('paneJakt').innerText.includes('(ändrad)'); __fk.cloud.groups[g].hunts[h].name = window.__oldName; __fk.renderAll(); return r; }, [gid, hid]);
+    check(held && after, `medan fingret ligger på skärmen väntar omritningen, och när det lyfts ritas panelen om (${held}, ${after})`); }
+  await team(C, 'chat'); await W(C, 300);
   // ---- Meshtastic: meddelanden, position och nödlarm via Meshtastic-appen ----
   await C.evaluate(() => { window.__mesh = []; document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('a'); if(a && a.href.startsWith('meshtastic:')){ e.preventDefault(); window.__mesh.push(a.href); } }, true);
     window.__toasts = []; const t = document.getElementById('toast'); new MutationObserver(() => window.__toasts.push(t.textContent)).observe(t, {childList:true, characterData:true, subtree:true}); });

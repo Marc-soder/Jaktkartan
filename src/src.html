@@ -345,6 +345,8 @@ details.fc-box .fc-tab{background:var(--surface)}
 .powerchip{position:fixed;z-index:950;left:calc(96px + var(--sal));top:calc(14px + var(--sat));padding:5px 10px;border-radius:999px;border:1px solid #15803d;background:var(--surface);color:#15803d;font:600 12px/1 var(--font-body);box-shadow:0 1px 4px rgba(0,0,0,.2)}
 .powerchip::before{content:'🔋 '}
 .powerchip[hidden]{display:none}
+.diagbox{position:fixed;z-index:4000;left:calc(8px + var(--sal));top:calc(150px + var(--sat));max-width:min(70vw,320px);padding:6px 8px;border-radius:8px;background:rgba(0,0,0,.78);color:#fff;font:11px/1.35 ui-monospace,monospace;white-space:pre-wrap;pointer-events:none}
+.diagbox[hidden]{display:none}
 @media (min-width:900px){.powerchip{left:calc(var(--panel-w) + 96px)}}
 .ctrl.sos{background:#b91c1c;color:#fff;font:800 calc(var(--cs,44px) * .3)/1 var(--font-body);letter-spacing:.04em;border-color:#7f1d1d}
 .ctrl.sos.on{animation:sospulse 1s infinite}
@@ -759,6 +761,7 @@ input[type=color].color-opt::-webkit-color-swatch{border:0;border-radius:50%}
   <label class="base-opt"><input type="checkbox" id="popWind"><span><strong>Vindriktning</strong><small id="windNote">Blå pilar som visar vart vinden blåser</small></span></label>
   <label class="base-opt" id="planRow" hidden><input type="checkbox" id="popPlan"><span><strong>Jaktplan</strong><small>Såtar, vägar, vem som står var och förbjudna skjutriktningar. Under jakten döljs lediga pass.</small></span></label>
   <label class="base-opt"><input type="checkbox" id="popPower"><span><strong>Sparläge på passet</strong><small>GPS, sändning och animationer går långsammare när du är incheckad och inte rör skärmen, och när batteriet är lågt</small></span></label>
+  <label class="base-opt"><input type="checkbox" id="popDiag"><span><strong>Felsökning</strong><small>En ruta som räknar vad appen gör, för att hitta vad som får skärmen att flimra</small></span></label>
   <label class="base-opt"><input type="checkbox" id="popCompass"><span><strong>Kompass</strong><small>Visar åt vilket håll telefonen pekar</small></span></label>
   <label class="base-opt"><input type="checkbox" id="popMeRings"><span><strong>Avståndsringar runt mig</strong><small>Upp till 500 m, tätare när du zoomar in</small></span></label>
   <label class="base-opt"><input type="checkbox" id="popLabels"><span><strong>Namn på nålar</strong><small>Visas när du zoomat in</small></span></label>
@@ -792,6 +795,7 @@ input[type=color].color-opt::-webkit-color-swatch{border:0;border-radius:50%}
 <button class="wind-chip" id="windChip" type="button" hidden></button>
 <div class="obs-menu" id="obsMenu" role="menu" hidden><button type="button" role="menuitem" data-obs-kind="obs"><span class="obs-dot sm">👁</span>Viltobservation</button><button type="button" role="menuitem" data-obs-kind="kill"><span class="obs-dot sm kill">✕</span>Fällt vilt</button></div>
 <button class="powerchip" id="powerChip" type="button" hidden>Sparläge</button>
+<div class="diagbox" id="diagBox" hidden aria-hidden="true"></div>
 <div class="sosbar" id="sosBar" role="status" hidden><b>Nödlarm skickat.</b> Jaktlaget ser din position. <a href="tel:112">Ring 112</a> <button type="button" data-sos="ok">Jag är OK</button></div>
 <div class="drivebar" id="driveBar" role="status" aria-live="assertive" hidden></div>
 <div class="netbar updbar" id="updBar" role="status" hidden>En ny version av Jaktkartan finns. <button type="button" data-upd>Uppdatera</button></div>
@@ -1193,6 +1197,7 @@ let meMarker = null, meCircle = null, myPos = null;
    varje gång något annat ändras i molnet (en observation, ett meddelande, ett svar). */
 const pinMarkers = new Map();   // id -> {m, sig}
 function renderMarkers(){
+  diagHit('nålarna ritas');
   syncPinLabels(); pinLookCss();
   const seen = new Set(), look = pinLook(), g = pinGeom(look), lk = look.style + look.size;
   const huntHide = window.__planReady ? huntHiddenPasses() : null;   // lediga pass under en pågående jakt (plan.js)
@@ -1795,6 +1800,7 @@ function renderLayerPop(){
   renderTrailControls(); renderShotList(); renderWindNote(); heatSync();
 }
 function renderAll(){
+  diagHit('renderAll');
   renderMarkers(); renderExternal(); renderList(); renderFilter(); renderSvampPane(); renderData(); renderStatus(); renderLayerPop(); renderJakt(); renderVilt(); renderBorders(); renderPlan(); planBodyRender(); renderSos(); renderAreaView(); if(typeof renderKalender === 'function' && nav.tab === 'kalender') renderKalender(); renderNav();
 }
 
@@ -2549,7 +2555,7 @@ document.addEventListener('focusout', () => setTimeout(unscroll, 50));
 window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { setSheet(sheet, true); map.invalidateSize(); }, 120); });
 
 /* Testkrok */
-window.__fk = {MR, mrMsgs, mrMapNodes, mrSend, mrUnread, mrTo, pbEnc, pbDec, msgHtml, chatBarHtml, huntHiddenPasses, gotoPin, openHuntInfo, huntUi, driveSets, lblLook, setLblLook, fc, fcGet, fcSum, fcHours, fcMapWind, wmoText, windCur, LM, lmPick, lmPickBounds, lmCred, lmKeys, lmCount, lmGet, lmTile, lmSources, openOffline, openMeshBox, MESH, meshUrl, meshFit, meshSosText, meshMeText, meshOn, meshVia, utf8Len, stopSharing, loc, locFix, locStop, locate, photoShrink, photoSet, photoGet, photoMem, pinNoNow, pinNo:p => pinNo(p), noOf:(s, p) => noOf(s, p), openDirs, ppMini, fromSweref99, parseBorderFile, simplifyRing, pinLook, pinGeom, setPinLook, pinSvg, areaAt, setLastArea:v => { lastAreaId = v; }, driveFocus, passMatrixHtml, planMap, planMapStart, planMapStop, pocket, pocketOn, pocketOff, posLost, gpsPos, webHide, posMarkers:() => posMarkers, calIcs, icsFold, calGcalUrl, natQ, natUpdAsk, NAT, natTok, natId, natGpsStart, checkedIn, huntInvitesCheck, calInvites, joinByCode, renderPositions, follow, posFocus, pinVisible, renderAreaView, nav, setTab, openTeam, navBack, drawerOpen, docsPdf, docs, openDocs, docsLock, docsRemind, planStands, planFocus, driveList, lottery, passIssues, renderDriveBar, driveBarHide:() => driveBar.hide, swUpd, openCal, calHunts, startHunt, isoWeek, huntState, passNeighbors, pinById, roseSvg, neighborList, sosOthers, renderSos, power, powerUpdate, gpsMode:() => ({watch:cloud.watchId != null, timer:!!cloud.gpsTimer}), checkPass, sunTimes, msgPlain:() => msgPlain, msgPeopleFor:(gid, hid) => msgPeople(cloud.groups[gid], hid), compassState:() => ({heading:compass.heading, rot:compass.rot}), planHunts, maskRuns, maskDirs, openPlan, planLayer:() => planLayer, meRings:() => meRings.radii.slice(), meRingRadii, setMeRings, forgetMe, fmtDist, panLine:() => pan.line, renumberPlan, renumberNext, passRest, passNum, passName, openRenumber, undoRenumber, heat, heatPoints, zoomToArea, startCompass, compass, renderObs, wind, pan, measure:() => measure, distM, bearingDeg, crossLatLng, crossPoint, panToCross, setSheet, sheet:() => sheet, renderAll, drawingPts:() => drawing && drawing.pts, shots:() => shots, shotImgToLatLng, loupe, trail, showMe, personColor, areaHa, parseBorder, parseRing, startDrawing, openAreaForm, roads, cloud, VILT, viltLawful, viltRows, parseCfg, state:() => state, toSweref99TM, parseKML, parseGPX, parseCSV, parseGeoJSON, map, gbif, setSvampMode, loadGbifInView, fitAll, startPlacing, openPinForm};
+window.__fk = {scheduleRender, diagStart, MR, mrMsgs, mrMapNodes, mrSend, mrUnread, mrTo, pbEnc, pbDec, msgHtml, chatBarHtml, huntHiddenPasses, gotoPin, openHuntInfo, huntUi, driveSets, lblLook, setLblLook, fc, fcGet, fcSum, fcHours, fcMapWind, wmoText, windCur, LM, lmPick, lmPickBounds, lmCred, lmKeys, lmCount, lmGet, lmTile, lmSources, openOffline, openMeshBox, MESH, meshUrl, meshFit, meshSosText, meshMeText, meshOn, meshVia, utf8Len, stopSharing, loc, locFix, locStop, locate, photoShrink, photoSet, photoGet, photoMem, pinNoNow, pinNo:p => pinNo(p), noOf:(s, p) => noOf(s, p), openDirs, ppMini, fromSweref99, parseBorderFile, simplifyRing, pinLook, pinGeom, setPinLook, pinSvg, areaAt, setLastArea:v => { lastAreaId = v; }, driveFocus, passMatrixHtml, planMap, planMapStart, planMapStop, pocket, pocketOn, pocketOff, posLost, gpsPos, webHide, posMarkers:() => posMarkers, calIcs, icsFold, calGcalUrl, natQ, natUpdAsk, NAT, natTok, natId, natGpsStart, checkedIn, huntInvitesCheck, calInvites, joinByCode, renderPositions, follow, posFocus, pinVisible, renderAreaView, nav, setTab, openTeam, navBack, drawerOpen, docsPdf, docs, openDocs, docsLock, docsRemind, planStands, planFocus, driveList, lottery, passIssues, renderDriveBar, driveBarHide:() => driveBar.hide, swUpd, openCal, calHunts, startHunt, isoWeek, huntState, passNeighbors, pinById, roseSvg, neighborList, sosOthers, renderSos, power, powerUpdate, gpsMode:() => ({watch:cloud.watchId != null, timer:!!cloud.gpsTimer}), checkPass, sunTimes, msgPlain:() => msgPlain, msgPeopleFor:(gid, hid) => msgPeople(cloud.groups[gid], hid), compassState:() => ({heading:compass.heading, rot:compass.rot}), planHunts, maskRuns, maskDirs, openPlan, planLayer:() => planLayer, meRings:() => meRings.radii.slice(), meRingRadii, setMeRings, forgetMe, fmtDist, panLine:() => pan.line, renumberPlan, renumberNext, passRest, passNum, passName, openRenumber, undoRenumber, heat, heatPoints, zoomToArea, startCompass, compass, renderObs, wind, pan, measure:() => measure, distM, bearingDeg, crossLatLng, crossPoint, panToCross, setSheet, sheet:() => sheet, renderAll, drawingPts:() => drawing && drawing.pts, shots:() => shots, shotImgToLatLng, loupe, trail, showMe, personColor, areaHa, parseBorder, parseRing, startDrawing, openAreaForm, roads, cloud, VILT, viltLawful, viltRows, parseCfg, state:() => state, toSweref99TM, parseKML, parseGPX, parseCSV, parseGeoJSON, map, gbif, setSvampMode, loadGbifInView, fitAll, startPlacing, openPinForm};
 })();
 </script>
 </body>

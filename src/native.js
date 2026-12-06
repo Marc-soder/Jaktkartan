@@ -72,7 +72,7 @@ function natGpsWant(){
 function natGpsMode(){
   if(!NAT.gps || NAT.watch == null) return;
   const ms = natGpsWant(); if(ms === NAT.gpsMs) return;
-  NAT.gpsMs = ms; NAT.call('JaktGps', 'setInterval', {interval:ms}).catch(() => {});
+  NAT.gpsMs = ms; diagHit('GPS-intervall byts'); NAT.call('JaktGps', 'setInterval', {interval:ms}).catch(() => {});
 }
 function natGpsStart(){
   natGpsStop();
