@@ -482,10 +482,13 @@ async function inviteRevokeAll(){
     check(await onMap(B, P3), 'i Placera skyttar på kartan syns alla pass, även lediga');
     await B.click('#pmDone'); await W(B, 400);
     check(!(await onMap(B, P3)), 'när man är klar döljs det lediga passet igen');
-    await B.check(`#planBody input[data-pl="show"][data-p="${P3}"]`); await W(B, 600);
-    check(plan().show && plan().show[P3] === true && await onMap(C, P3) && await onMap(B, P3), 'jaktledaren väljer att visa ett ledigt pass: det syns för alla i jakten');
-    await B.uncheck(`#planBody input[data-pl="show"][data-p="${P3}"]`); await W(B, 600);
-    check(!(plan().show || {})[P3] && !(await onMap(C, P3)), 'ur kryssat döljs passet igen');
+    // Vänta tills ändringen nått alla (högst 5 s), i stället för en fast väntan som kan bli för kort på en långsam dator
+    const showState = async () => ({db:(plan().show || {})[P3] === true, b:await B.isChecked(`#planBody input[data-pl="show"][data-p="${P3}"]`), mapB:await onMap(B, P3), mapC:await onMap(C, P3)});
+    const showWait = async want => { let s = await showState(); for(let i = 0; i < 25 && !(s.db === want && s.mapB === want && s.mapC === want); i++){ await W(B, 200); s = await showState(); } return s; };
+    await B.check(`#planBody input[data-pl="show"][data-p="${P3}"]`);
+    { const s = await showWait(true); check(s.db && s.b && s.mapB && s.mapC, `jaktledaren väljer att visa ett ledigt pass: det syns för alla i jakten (${JSON.stringify(s)})`); }
+    await B.uncheck(`#planBody input[data-pl="show"][data-p="${P3}"]`);
+    { const s = await showWait(false); check(!s.db && !s.b && !s.mapB && !s.mapC, `ur kryssat döljs passet igen (${JSON.stringify(s)})`); }
     await B.click('#plClose'); await W(B, 200);
     check(await C.evaluate(([g, h, k]) => firebase.database().ref(`groups/${g}/huntPlan/${h}/show/${k}`).set(true).then(() => 'ok', () => 'denied'), [gid, hid, P3]) === 'denied', 'gästen kan inte välja vilka pass som syns');
     // Jaktplan avstängd under Kartlager: alla pass syns
