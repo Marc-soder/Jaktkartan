@@ -64,13 +64,25 @@ const ordOf = d => typeof d.ord === 'number' ? d.ord : -1;   // såtar från fö
 const driveList = plan => Object.entries(plan.drives || {}).filter(([, d]) => d && d.ring)
   .sort((a, b) => (ordOf(a[1]) - ordOf(b[1])) || String(a[1].name || '').localeCompare(String(b[1].name || ''), 'sv', {numeric:true}));
 const perDrive = plan => driveList(plan).some(([, d]) => d.pass && Object.values(d.pass).some(s => s && (s.who || s.uid)));
-/* Såten som gäller nu: den som pågår, annars nästa som inte är bruten. {did, d, on, n} eller null. */
+/* Nästa såt: den som jaktledaren har valt (next, vilken såt som helst, även en bruten), annars den första som inte
+   är bruten. Aldrig den som pågår. {did, d, on:false, n} eller null. */
+function planNext(plan){
+  const ds = driveList(plan), c = plan.cur, on = c && c.on ? c.did : null;
+  let j = plan.next && plan.next !== on ? ds.findIndex(([k]) => k === plan.next) : -1;
+  if(j < 0) j = ds.findIndex(([k, d]) => !d.done && k !== on);
+  return j < 0 ? null : {did:ds[j][0], d:ds[j][1], on:false, n:j + 1};
+}
+/* Såten som gäller nu: den som pågår, annars nästa. {did, d, on, n} eller null. */
 function planFocus(plan){
   const ds = driveList(plan); if(!ds.length) return null;
   const c = plan.cur, i = c && c.on ? ds.findIndex(([k]) => k === c.did) : -1;
   if(i >= 0) return {did:ds[i][0], d:ds[i][1], on:true, n:i + 1};
-  const j = ds.findIndex(([, d]) => !d.done);
-  return j < 0 ? null : {did:ds[j][0], d:ds[j][1], on:false, n:j + 1};
+  return planNext(plan);
+}
+/* Jaktledaren väljer vilken såt som är nästa. Den gäller tills den startar. */
+function driveSetNext(g, hid, did){
+  const d = (planOf(g, hid).drives || {})[did]; if(!d) return;
+  planRef(g, hid, 'next').set(did).then(() => toast(`Nästa såt: ${driveName(d)}.`)).catch(fail());
 }
 /* Vem som står var just nu: i såten som gäller om jakten har pass per såt, annars för hela jakten.
    Jaktens egna förbjudna riktningar kommer alltid från stands (no finns bara om jakten har ändrat dem, se noOf).
@@ -420,9 +432,9 @@ window.__planReady = true;
 /* Passöversikt för jaktledaren: vilket pass varje deltagare har i varje såt som inte är bruten. En rad per person
    (deltagare som har svarat Jag deltar men saknar pass finns också med), en kolumn per såt och en rad med lediga pass. */
 function passMatrixHtml(g, hid, plan){
-  const all = driveList(plan), ds = all.filter(([, d]) => !d.done), hunt = (g.hunts || {})[hid];
+  const all = driveList(plan), f = planFocus(plan), ds = all.filter(([k, d]) => !d.done || (f && f.did === k)), hunt = (g.hunts || {})[hid];
   if(!ds.length || !perDrive(plan) || !hunt) return '';
-  const passes = planPasses(g, hunt), ids = new Set(passes.map(p => p.id)), f = planFocus(plan), rows = new Map();
+  const passes = planPasses(g, hunt), ids = new Set(passes.map(p => p.id)), rows = new Map();
   const row = (key, name) => { if(!rows.has(key)) rows.set(key, {name, cells:{}}); return rows.get(key); };
   for(const [did, d] of ds) for(const p of passes){
     const s = (d.pass || {})[p.id]; if(!s || !(s.who || s.uid)) continue;
@@ -497,9 +509,10 @@ function planOnData(g, prev){
 
 /* ---------- Planen i jaktkortet ---------- */
 function driveCardHtml(g, hid, plan, ds, f, live, lead){
+  const nx = planNext(plan);
   let h = `<div class="drive-list">${ds.map(([did, d], i) => {
-    const on = f && f.did === did && f.on, next = f && f.did === did && !f.on;
-    return `<div class="drive-li${on ? ' on' : next ? ' next' : d.done ? ' done' : ''}"><span class="dn"${dcAttr(i)}>${i + 1}</span><span>${esc(driveName(d))}</span><span class="small muted">${on ? 'pågår sedan ' + esc(fmtClock(plan.cur.t)) : d.done ? 'bruten ' + esc(fmtClock(d.done)) : next ? 'nästa' : ''}</span></div>`;
+    const on = f && f.did === did && f.on, next = !on && nx && nx.did === did;
+    return `<div class="drive-li${on ? ' on' : next ? ' next' : d.done ? ' done' : ''}"><span class="dn"${dcAttr(i)}>${i + 1}</span><span>${esc(driveName(d))}</span><span class="small muted">${on ? 'pågår sedan ' + esc(fmtClock(plan.cur.t)) : next ? 'nästa' : d.done ? 'bruten ' + esc(fmtClock(d.done)) : ''}</span></div>`;
   }).join('')}</div>`;
   const c = plan.cur, call = activeCall(plan);
   if(live && call) h += `<div class="drive-msg call">Återsamling vid <b>${esc(call.name)}</b> <span class="muted">${esc(fmtClock(call.t))}</span> <a class="btn sm" href="${esc(navUrl(call.lat, call.lng))}" target="_blank" rel="noopener">${ICON_NAV}Navigera</a></div>`;
@@ -509,6 +522,8 @@ function driveCardHtml(g, hid, plan, ds, f, live, lead){
     h += `<div class="btnrow" style="margin-top:6px">${f && f.on ? `<button class="btn sm danger" type="button" data-j="drive-stop" data-g="${esc(g.id)}" data-h="${esc(hid)}">Bryt såten</button>`
       : f ? `<button class="btn sm primary" type="button" data-j="drive-start" data-g="${esc(g.id)}" data-h="${esc(hid)}" data-d="${esc(f.did)}">Starta ${esc(driveName(f.d))}</button>` : ''}
       ${!(f && f.on) ? meets.map(([mid, m]) => `<button class="btn sm" type="button" data-j="drive-call" data-g="${esc(g.id)}" data-h="${esc(hid)}" data-m="${esc(mid)}">Återsamling vid ${esc(m.name)}</button>`).join('') : ''}</div>`;
+    // Nästa såt kan vara vilken såt som helst, även en som redan är bruten
+    if(ds.length > 1) h += `<label class="drive-next"><span class="small">Nästa såt</span><select class="input" data-j="drive-next" data-g="${esc(g.id)}" data-h="${esc(hid)}" aria-label="Välj nästa såt">${nx ? '' : '<option value="" selected>Välj såt</option>'}${ds.filter(([did]) => !(f && f.on && f.did === did)).map(([did, d]) => `<option value="${esc(did)}"${nx && nx.did === did ? ' selected' : ''}>${ds.findIndex(([k]) => k === did) + 1}. ${esc(driveName(d))}${d.done ? ' (bruten)' : ''}</option>`).join('')}</select></label>`;
   }
   return h;
 }
@@ -563,7 +578,7 @@ function planBodyRender(force){
   if(!force && body.contains(document.activeElement) && document.activeElement.tagName === 'INPUT' && document.activeElement.type !== 'checkbox') return;
   const c = planCtx();
   if(!c){ body.innerHTML = '<div class="empty">Jakten finns inte längre.</div>'; return; }
-  const {g, hid, hunt, plan} = c, passes = planPasses(g, hunt), people = planPeople(g, hid), ds = driveList(plan), f = planFocus(plan), live = huntLive(hunt);
+  const {g, hid, hunt, plan} = c, passes = planPasses(g, hunt), people = planPeople(g, hid), ds = driveList(plan), f = planFocus(plan), nx = planNext(plan), live = huntLive(hunt);
   const opts = (who, u) => {
     let found = false;
     const o = people.map(p => { const sel = !!u && p.uid === u; if(sel) found = true; return `<option value="u:${esc(p.uid)}"${sel ? ' selected' : ''}>${esc(p.label)}</option>`; }).join('');
@@ -575,7 +590,7 @@ function planBodyRender(force){
   h += `<h3 class="sec">Väder och vind</h3>${fcBoxHtml(g, hid, hunt, 'plan')}`;
   // Pass: egenskaper, förbjudna riktningar, och vem som står var när jakten inte är uppdelad i såtar
   h += `<h3 class="sec">Pass och jakttorn</h3><p class="note" style="margin-top:0">${ds.length ? 'Vem som står var väljs för varje såt längre ned.' : 'Vem som står var gäller hela jakten. Rita såtar längre ned för att dela upp jakten.'} Lättillgängligt, hagel eller kula och skjutriktningarna sparas på passet och gäller i alla jakter. Skjutriktningarna kan ändras för bara den här jakten.</p>
-    <p class="note" style="margin-top:0">Under planeringen syns alla pass på kartan. När jakten startar syns bara pass där någon står, och de du kryssar för med Visa under jakten. Det gäller alla i jakten.</p>`;
+    <p class="note" style="margin-top:0">Under planeringen syns alla pass på kartan. När jakten startar syns bara pass där någon står, och de du kryssar för med Visa under jakten. Det gäller alla i jakten. Själv ser du alla pass så länge planen är öppen.</p>`;
   if(!passes.length) h += `<p class="note" style="margin-top:0">Det finns inga pass eller jakttorn i jaktens områden. Lägg ut nålar av typen Pass eller Jakttorn i ett område som delas med laget.</p>`;
   else h += `<div class="btnrow"><button class="btn sm primary" type="button" data-pl="pmap">Placera skyttar på kartan</button></div>`;
   for(const p of passes){
@@ -604,7 +619,7 @@ function planBodyRender(force){
   const pmx = passMatrixHtml(g, hid, plan);
   if(pmx) h += `<div class="lbl">Passöversikt</div>${pmx}`;
   ds.forEach(([did, d], i) => {
-    const st = f && f.did === did ? (f.on ? 'on' : 'next') : d.done ? 'done' : '', pass = d.pass || {};
+    const st = f && f.on && f.did === did ? 'on' : nx && nx.did === did ? 'next' : d.done ? 'done' : '', pass = d.pass || {};
     const set = passes.filter(p => pass[p.id] && (pass[p.id].who || pass[p.id].uid)).length;
     const open = did in planUi.open ? planUi.open[did] : (st === 'on' || st === 'next');
     const routes = Object.entries(plan.routes || {}).filter(([, r]) => r && ROUTE_KIND[r.kind] && r.drive === did);
@@ -612,6 +627,7 @@ function planBodyRender(force){
       <div class="drive-name-row"><input class="input" data-pl="dname" data-d="${esc(did)}" maxlength="60" value="${esc(d.name || '')}" aria-label="Namn på såten">
         <button class="iconbtn" type="button" data-pl="up" data-d="${esc(did)}" aria-label="Flytta upp"${i === 0 ? ' disabled' : ''}>↑</button><button class="iconbtn" type="button" data-pl="down" data-d="${esc(did)}" aria-label="Flytta ned"${i === ds.length - 1 ? ' disabled' : ''}>↓</button></div>
       <div class="btnrow">${live ? (st === 'on' ? `<button class="btn sm danger" type="button" data-pl="drive-stop">Bryt såten</button>` : `<button class="btn sm primary" type="button" data-pl="drive-start" data-d="${esc(did)}">Starta såten</button>`) : ''}
+        ${st !== 'on' && st !== 'next' && ds.length > 1 ? `<button class="btn sm" type="button" data-pl="drive-next" data-d="${esc(did)}">Gör till nästa såt</button>` : ''}
         <button class="btn sm" type="button" data-pl="drive-draw" data-d="${esc(did)}">Ändra ytan</button><span class="small muted">${fmtHa(areaHa(parseBorder(d.ring)))}</span>
         <button class="iconbtn" type="button" data-pl="drive-del" data-d="${esc(did)}" aria-label="Ta bort ${esc(driveName(d))}">${ICON_TRASH}</button></div>
       ${(() => { const ms = Object.entries(plan.meets || {}).filter(([, m]) => m), cur = d.meet && (plan.meets || {})[d.meet] ? d.meet : '';
@@ -708,11 +724,13 @@ function planClick(e){
     const up = {['drives/' + b.dataset.d]: null};
     for(const [rid, r] of Object.entries(c.plan.routes || {})) if(r && r.drive === b.dataset.d) up['routes/' + rid] = null;
     if(c.plan.cur && c.plan.cur.did === b.dataset.d) up.cur = null;
+    if(c.plan.next === b.dataset.d) up.next = null;
     planRef(c.g, c.hid).update(up).catch(fail());
   });
   else if(k === 'route-del') confirmClick(b, 'Bekräfta', () => planRef(c.g, c.hid, 'routes/' + b.dataset.r).remove().catch(fail()));
   else if(k === 'up' || k === 'down') driveMove(c, b.dataset.d, k === 'up' ? -1 : 1);
   else if(k === 'drive-start') driveStart(c.g, c.hid, b.dataset.d);
+  else if(k === 'drive-next') driveSetNext(c.g, c.hid, b.dataset.d);
   else if(k === 'drive-stop') confirmClick(b, 'Bekräfta: bryt såten', () => driveStop(c.g, c.hid));
   else if(k === 'lot') openLottery(c.g, c.hid, b.dataset.d);
   else if(k === 'pmap') planMapStart(c.g, c.hid, b.dataset.d);
@@ -822,7 +840,8 @@ const huntUi = {gid:null, hid:null, did:null, free:false};
 const driveSets = (plan, did) => did && perDrive(plan) ? (((plan.drives || {})[did] || {}).pass || {}) : (plan.stands || {});
 const occupied = s => !!(s && (s.who || s.uid));
 function driveStatus(plan, f, did, d){
-  return f && f.did === did && f.on ? 'pågår sedan ' + fmtClock(plan.cur.t) : d.done ? 'bruten ' + fmtClock(d.done) : f && f.did === did ? 'nästa' : '';
+  const nx = planNext(plan);
+  return f && f.did === did && f.on ? 'pågår sedan ' + fmtClock(plan.cur.t) : nx && nx.did === did ? 'nästa' : d.done ? 'bruten ' + fmtClock(d.done) : '';
 }
 /* Pilar och namnet på såten, för att bläddra. attr: data-attributet som knapparna får (prev och next). */
 function driveNavHtml(plan, ds, did, attr){
@@ -1039,7 +1058,7 @@ function driveStart(g, hid, did){
   const hunt = (g.hunts || {})[hid], d = (planOf(g, hid).drives || {})[did]; if(!d) return;
   if(!huntLive(hunt)){ toast('Starta jakten först. Sedan startar du såtarna en i taget.'); return; }
   const t = Date.now();
-  planRef(g, hid).update({cur:{did, on:true, t}, call:null, [`drives/${did}/done`]:null})
+  planRef(g, hid).update({cur:{did, on:true, t}, call:null, next:null, [`drives/${did}/done`]:null})
     .then(() => { toast(`${driveName(d)} har startat.`); driveSay(g, hid, `${driveName(d)} har startat. Gå till era pass.`); }).catch(fail());
 }
 /* Bryts en såt som har en vald samlingsplats kallas alla dit direkt, och chatten säger var. */

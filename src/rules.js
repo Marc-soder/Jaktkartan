@@ -271,6 +271,8 @@ const rules = { rules: {
           t: {'.validate': 'newData.isNumber() && newData.val() <= now + 60000'},
           '$other': {'.validate': false}
         },
+        // Nästa såt, vald av jaktledaren (vilken såt som helst, även en bruten). Tas bort när en såt startar.
+        next: {'.validate': KEY('newData.val()')},
         // Återsamling: en kopia av samlingsplatsen, så att den finns kvar även om platsen ändras
         call: {
           '.validate': "newData.hasChildren(['name','lat','lng','t'])",

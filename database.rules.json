@@ -428,6 +428,9 @@
                 ".validate": false
               }
             },
+            "next": {
+              ".validate": "(newData.val().matches(/^[A-Za-z0-9_-]+$/) && newData.val().length <= 64)"
+            },
             "call": {
               ".validate": "newData.hasChildren(['name','lat','lng','t'])",
               "mid": {

@@ -705,6 +705,35 @@ async function inviteRevokeAll(){
     // Städa: planen som förut, och meddelandet tas bort (testerna av chatten nedan börjar med en tom chatt)
     await B.evaluate(([g, h, p]) => Promise.all(['drives', 'cur', 'call', 'meets'].map(k => firebase.database().ref(`groups/${g}/huntPlan/${h}/${k}`).set(p[k] || null)).concat([firebase.database().ref(`groups/${g}/huntMsg/${h}`).remove()])), [gid, hid, pl0]); await W(C, 600);
     for(const P of [A, B, C]) await P.evaluate(() => { const m = __fk.msgPlain(); for(const k of Object.keys(m)) delete m[k]; }); }
+  // Nästa såt: jaktledaren väljer vilken såt som helst, även en bruten, i jaktkortet eller i planen
+  { const pl0 = JSON.parse(JSON.stringify(data.groups[gid].huntPlan[hid])), ring = `${pa.lat - 0.002},${pa.lng - 0.002};${pa.lat + 0.002},${pa.lng - 0.002};${pa.lat},${pa.lng + 0.003}`, P = () => data.groups[gid].huntPlan[hid];
+    await B.evaluate(([g, h, r]) => Promise.all([
+      firebase.database().ref(`groups/${g}/huntPlan/${h}/drives`).set({n1:{name:'Såt Ett', ring:r, ord:0, done:Date.now() - 60000}, n2:{name:'Såt Två', ring:r, ord:1}, n3:{name:'Såt Tre', ring:r, ord:2}, n4:{name:'Såt Fyra', ring:r, ord:3}}),
+      firebase.database().ref(`groups/${g}/huntPlan/${h}/cur`).set(null)]), [gid, hid, ring]); await W(B, 600);
+    await team(B, 'jakt'); await W(B, 300);
+    const sel = `#paneJakt select[data-j="drive-next"][data-h="${hid}"]`, nextLbl = async P => P.evaluate(h => { const r = [...document.querySelectorAll('#paneJakt .drive-li')].find(e => e.textContent.includes('nästa')); return r ? r.textContent : ''; }, hid);
+    check(await B.locator(sel).count() === 1 && await B.inputValue(sel) === 'n2' && (await B.locator(`${sel} option`).allTextContents()).join('|') === '1. Såt Ett (bruten)|2. Såt Två|3. Såt Tre|4. Såt Fyra', 'utan val är nästa såt den första som inte är bruten, och alla såtar går att välja');
+    check(await C.locator(sel).count() === 0, 'gästen kan inte välja nästa såt');
+    await B.selectOption(sel, 'n4'); await W(B, 600);
+    check(P().next === 'n4' && (await B.innerText(`[data-j="drive-start"][data-h="${hid}"]`)).includes('Såt Fyra') && (await nextLbl(C)).includes('Såt Fyra'), 'jaktledaren väljer såt 4 som nästa: Starta gäller den och alla ser att den är nästa');
+    await B.locator(sel).scrollIntoViewIfNeeded(); await B.screenshot({path:shot('b_next_drive.png')});
+    await B.selectOption(sel, 'n1'); await W(B, 600);
+    check(P().next === 'n1' && (await B.innerText(`[data-j="drive-start"][data-h="${hid}"]`)).includes('Såt Ett'), 'en bruten såt kan bli nästa igen');
+    await B.click(`[data-j="drive-start"][data-h="${hid}"]`); await W(B, 800);
+    check(P().cur.on && P().cur.did === 'n1' && !P().next && !P().drives.n1.done && await B.inputValue(sel) === 'n2' && !(await B.locator(`${sel} option[value="n1"]`).count()), 'när såten startar tas valet bort, och nästa blir den första som inte är bruten');
+    await B.selectOption(sel, 'n3'); await W(B, 600);
+    check(P().next === 'n3' && P().cur.on && P().cur.did === 'n1', 'nästa såt kan väljas medan en såt pågår, utan att den som pågår ändras');
+    await B.click(`[data-j="drive-stop"][data-h="${hid}"]`); await W(B, 150); await B.click(`[data-j="drive-stop"][data-h="${hid}"]`); await W(B, 800);
+    check(!P().cur.on && (await B.innerText(`[data-j="drive-start"][data-h="${hid}"]`)).includes('Såt Tre'), 'när såten bryts är den valda såten nästa');
+    // I planen: Gör till nästa såt
+    await B.evaluate(([g, h]) => __fk.openPlan(__fk.cloud.groups[g], h), [gid, hid]); await W(B, 400);
+    check(await B.locator('#planBody details.drive-box.next[data-d="n3"]').count() === 1 && await B.locator('#planBody [data-pl="drive-next"][data-d="n3"]').count() === 0, 'planen visar den valda såten som nästa');
+    await B.evaluate(() => { const d = document.querySelector('#planBody details.drive-box[data-d="n2"]'); d.open = true; }); await W(B, 200);
+    await B.click('#planBody [data-pl="drive-next"][data-d="n2"]'); await W(B, 600);
+    check(P().next === 'n2' && await B.locator('#planBody details.drive-box.next[data-d="n2"]').count() === 1, 'Gör till nästa såt i planen');
+    await B.click('#plClose'); await W(B, 200);
+    await B.evaluate(([g, h, p]) => Promise.all(['drives', 'cur', 'call', 'next'].map(k => firebase.database().ref(`groups/${g}/huntPlan/${h}/${k}`).set(p[k] || null)).concat([firebase.database().ref(`groups/${g}/huntMsg/${h}`).remove()])), [gid, hid, pl0]); await W(C, 600);
+    for(const P of [A, B, C]) await P.evaluate(() => { const m = __fk.msgPlain(); for(const k of Object.keys(m)) delete m[k]; }); }
   await C.context().setGeolocation({latitude:58.72, longitude:14.61, accuracy:12});
   await C.evaluate(() => __fk.showMe(58.72, 14.61, 12)); await W(C, 600);
   // ---- Jag deltar: positionen delas automatiskt ----
@@ -1761,9 +1790,9 @@ async function inviteRevokeAll(){
   check(!D('e').write('/groups/g/huntPlan/h2', PL).allowed && !D('v').write('/groups/g/huntPlan/h/stands/p', {who:'V'}).allowed && !D('gu').write('/groups/g/huntPlan/h/stands/p', {who:'G'}).allowed && !D('x').write('/groups/g/huntPlan/h2', PL).allowed, 'regel: medlemmar, gäster och utomstående kan inte ändra planen');
   check(D('v').read('/groups/g/huntPlan').allowed && D('gu').read('/groups/g/huntPlan/h').allowed && !D('gu').read('/groups/g/huntPlan/h2').allowed && !D('gu').read('/groups/g/huntPlan').allowed && !D('x').read('/groups/g/huntPlan/h').allowed && !D('gu', t0 + 2000).read('/groups/g/huntPlan/h').allowed, 'regel: lagets medlemmar och jaktens gäster läser planen, ingen annan');
   check(!D('a2').write('/groups/g/huntPlan/nojakt', PL).allowed && D('a2').write('/groups/g/huntPlan/nojakt', null).allowed, 'regel: plan kan bara finnas för en jakt som finns');
-  const PL2 = {drives:{d1:{name:'Såt 1', ring:'1,1;1,2;2,2', ord:0, done:t0, meet:'m1', pass:{p:{who:'E', uid:'e', ok:true}}}}, routes:{r1:{kind:'hund', pts:'1,1;1,2', drive:'d1'}}, meets:{m1:{name:'Boden', lat:1, lng:2}}, cur:{did:'d1', on:false, t:t0}, call:{mid:'m1', name:'Boden', lat:1, lng:2, t:t0}, stands:{p:{who:'E', uid:'e', ok:true}}};
+  const PL2 = {next:'d1', drives:{d1:{name:'Såt 1', ring:'1,1;1,2;2,2', ord:0, done:t0, meet:'m1', pass:{p:{who:'E', uid:'e', ok:true}}}}, routes:{r1:{kind:'hund', pts:'1,1;1,2', drive:'d1'}}, meets:{m1:{name:'Boden', lat:1, lng:2}}, cur:{did:'d1', on:false, t:t0}, call:{mid:'m1', name:'Boden', lat:1, lng:2, t:t0}, stands:{p:{who:'E', uid:'e', ok:true}}};
   check(D('a2').write('/groups/g/huntPlan/h2', PL2).allowed, 'regel: såtar med ordning och pass, samlingsplatser, pågående såt och återsamling');
-  const bad2 = [{drives:{d1:{name:'S', ring:'1,1', meet:'m 1'}}}, {cur:{did:'d1', on:'ja', t:t0}}, {cur:{did:'d 1', on:true, t:t0}}, {call:{name:'B', lat:200, lng:1, t:t0}}, {meets:{m1:{name:'B', lat:1}}}, {drives:{d1:{name:'S', ring:'1,1', pass:{p:{who:'E', x:1}}}}}, {routes:{r:{kind:'hund', pts:'1,1;1,2', drive:'<b>'}}}, {cur:{did:'d1', on:true, t:t0 + 3600000}}];
+  const bad2 = [{drives:{d1:{name:'S', ring:'1,1', meet:'m 1'}}}, {next:'d 1'}, {next:5}, {cur:{did:'d1', on:'ja', t:t0}}, {cur:{did:'d 1', on:true, t:t0}}, {call:{name:'B', lat:200, lng:1, t:t0}}, {meets:{m1:{name:'B', lat:1}}}, {drives:{d1:{name:'S', ring:'1,1', pass:{p:{who:'E', x:1}}}}}, {routes:{r:{kind:'hund', pts:'1,1;1,2', drive:'<b>'}}}, {cur:{did:'d1', on:true, t:t0 + 3600000}}];
   check(bad2.every(b => !D('a2').write('/groups/g/huntPlan/h2', b).allowed), 'regel: såtar, samlingsplatser och återsamling tar bara emot rätt fält och typer');
   check(D('a2').write('/groups/g/gear/e', {name:'E', gun:'both', easy:true}).allowed && !D('a2').write('/groups/g/gear/e', {name:'E', gun:'pil'}).allowed && !D('a2').write('/groups/g/gear/e', {name:'E', vikt:80}).allowed, 'regel: utrustning med hagel, kula eller båda och lättillgängligt pass');
   check(!D('e').write('/groups/g/gear/e', {name:'E', gun:'kula'}).allowed && !D('e').read('/groups/g/gear').allowed && !D('gu').read('/groups/g/gear').allowed && D('a2').read('/groups/g/gear').allowed, 'regel: bara jaktledare och admin läser och skriver utrustningen');

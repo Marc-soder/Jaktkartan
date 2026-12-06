@@ -1366,6 +1366,8 @@ function jaktClick(e){
 $('#paneJakt').addEventListener('click', jaktClick);
 $('#paneKonto').addEventListener('click', jaktClick);
 $('#paneJakt').addEventListener('change', e => {
+  const n = e.target.closest('select[data-j=drive-next]'), ng = n && cloud.groups[n.dataset.g];
+  if(n){ if(ng && n.value) driveSetNext(ng, n.dataset.h, n.value); return; }
   const b = e.target.closest('select[data-j=role]'); if(!b) return;
   fb.db.ref(`groups/${b.dataset.g}/members/${b.dataset.u}/role`).set(b.value).then(() => toast('Rättigheten är ändrad')).catch(fail());
 });
