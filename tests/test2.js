@@ -1008,6 +1008,9 @@ async function inviteRevokeAll(){
   await B.click('#posChips .pos-chip[data-u="anon-carl"]'); await W(B, 900);
   { const c = await ctrB(), cp = hp()['anon-carl'];
     check(Math.abs(c[0] - cp.lat) < 1e-4 && Math.abs(c[1] - cp.lng) < 1e-4 && c[2] >= 16 && await B.isVisible('.leaflet-popup [data-follow]'), `knappen centrerar kartan på Carl och öppnar hans ruta (${c})`); }
+  // Rutan ska vara kvar när positioner kommer in (förut ritades alla markörer om, och rutan stängdes)
+  await B.evaluate(([g, h]) => { const P = __fk.cloud.groups[g].huntPos[h]; for(const u of ['alice', 'anon-carl']) if(P[u]) P[u] = Object.assign({}, P[u], {lat:P[u].lat + 0.00001, t:Date.now()}); __fk.renderPositions(); }, [gid, hid]); await W(B, 300);
+  check(await B.isVisible('.leaflet-popup [data-follow]') && await B.evaluate(() => __fk.posMarkers()['anon-carl'].isPopupOpen()), 'rutan för Carl är kvar när nya positioner kommer in');
   await B.click('.leaflet-popup [data-follow]'); await W(B, 400);
   check(await B.isVisible('#followChip') && (await B.innerText('#followChip')).includes('Följer Carl Gäst') && await B.locator('#posChips .pos-chip.on[data-u="anon-carl"]').count() === 1, 'Följ visar att kartan följer Carl');
   await B.evaluate(([g, h]) => { const G = __fk.cloud.groups[g]; G.huntPos[h]['anon-carl'] = Object.assign({}, G.huntPos[h]['anon-carl'], {lat:58.7305, lng:14.6205, t:Date.now()}); __fk.renderPositions(); }, [gid, hid]); await W(B, 700);
