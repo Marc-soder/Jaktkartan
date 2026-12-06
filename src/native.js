@@ -59,15 +59,17 @@ function natNotify(key, title, body, channelId){
 
 /* ---------- Position i bakgrunden ----------
    JaktGps mäter med ett intervall som sidan väljer (natGpsWant), och GPS:en vilar mellan mätningarna:
-   var 10:e sekund när man rör sig, varje minut när man är incheckad på passet, var 30:e sekund i sparläget.
-   Under ett eget nödlarm alltid var 10:e sekund. Intervallet byts med setInterval när läget ändras (natGpsMode).
+   var 10:e sekund när man rör sig, var 20:e när man står still (gpsStill i cloud.js), varje minut när man är incheckad
+   på passet, var 30:e sekund i sparläget. Under ett eget nödlarm alltid var 10:e sekund. Intervallet byts med
+   setInterval när läget ändras (natGpsMode), och tillbaka till 10 s vid första mätningen som visar att man rör sig.
    Äldre appar har bara BackgroundGeolocation: en position i sekunden, även när man står still (distanceFilter 0),
    och gpsPos glesar ut sändningen. */
-const NAT_GPS_MS = 10000, NAT_GPS_PASS_MS = 60000, NAT_GPS_SAVE_MS = 30000;
+const NAT_GPS_MS = 10000, NAT_GPS_STILL_MS = 20000, NAT_GPS_PASS_MS = 60000, NAT_GPS_SAVE_MS = 30000;
 function natGpsWant(){
   if(typeof mySos === 'function' && mySos()) return NAT_GPS_MS;
   if(typeof checkedIn === 'function' && checkedIn()) return NAT_GPS_PASS_MS;
-  return typeof powerOn === 'function' && powerOn() ? NAT_GPS_SAVE_MS : NAT_GPS_MS;
+  if(typeof powerOn === 'function' && powerOn()) return NAT_GPS_SAVE_MS;
+  return typeof gpsStill === 'function' && gpsStill() ? NAT_GPS_STILL_MS : NAT_GPS_MS;
 }
 function natGpsMode(){
   if(!NAT.gps || NAT.watch == null) return;
@@ -78,6 +80,7 @@ function natGpsStart(){
   natGpsStop();
   if(NAT.notif !== 'granted') natNotifPerm(true);
   NAT.gps = NAT.has('JaktGps'); NAT.gpsRetry = false;
+  if(typeof stillReset === 'function') stillReset();
   const plugin = NAT.gps ? 'JaktGps' : 'BackgroundGeolocation';
   const onLoc = (loc, err) => {
     if(err){
@@ -306,7 +309,8 @@ function natReminders(){
   }
   const have = natRemGet(), add = Object.keys(want).filter(k => !have[k]);
   // Ta bort påminnelser som har passerat, och sådana för lag som är laddade men där jakten ändrats, avböjts eller tagits bort
-  const del = Object.keys(have).filter(k => !want[k] && (have[k] <= now || (cloud.groups[k.split('/')[0]] || {}).meta));
+  // (ett lag som bara visas från den sparade kopian räknas inte som laddat: där saknas svaren på inbjudningarna)
+  const del = Object.keys(have).filter(k => !want[k] && (have[k] <= now || (g => g && g.meta && tcLive(g))(cloud.groups[k.split('/')[0]])));
   if(!add.length && !del.length) return;
   if(del.length) NAT.call('LocalNotifications', 'cancel', {notifications:del.map(k => ({id:natId('rem/' + k)}))}).catch(() => {});
   if(add.length) NAT.call('LocalNotifications', 'schedule', {notifications:add.map(k => ({id:natId('rem/' + k), title:'Jakten börjar: ' + want[k].name,
