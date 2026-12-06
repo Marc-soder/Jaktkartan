@@ -1507,7 +1507,8 @@ async function inviteRevokeAll(){
     const fu = fcUrls.filter(u => u.includes(`start_date=${tomISO}&end_date=${tomISO}`)), q = fu.length ? new URL(fu[0]).searchParams : null;
     check(H3().day === tomISO && fu.length >= 1 && Math.abs(+q.get('latitude') - 58.72) < 0.05 && Math.abs(+q.get('longitude') - 14.6) < 0.05 && q.get('wind_speed_unit') === 'ms' && ['wind_direction_10m', 'wind_gusts_10m', 'weather_code', 'temperature_2m', 'precipitation'].every(v => q.get('hourly').split(',').includes(v)),
       `prognosen för jaktdagen hämtas för jaktens område (${fu.length} anrop, ${q && q.get('latitude')}, ${q && q.get('longitude')})`);
-    const ct = await card();
+    // Prognosen ritas när svaret har kommit: vänta på den (högst 6 s) i stället för en fast tid, som är för kort på en långsam CI
+    let ct = await card(); for(let i = 0; i < 30 && !ct.includes('Väder kl.'); i++){ await W(B, 200); ct = await card(); }
     check(ct.includes('Väder kl. 08–16') && ct.includes('Lätt regn, 1–5 °C, 1,2 mm') && ct.includes('vind från VSV') && ct.includes('byar upp till'), `kortet under Planera sammanfattar vädret under jakttiden (${ct.split('\n').find(l => l.includes('Väder')) || ''})`);
     await B.click(`#hc-${gid}-${h3} details.fc-box summary`); await W(B, 200);
     check(await B.locator(`#hc-${gid}-${h3} .fc-row:not(.fc-head)`).count() === 9 && (await B.innerText(`#hc-${gid}-${h3} .fc-tab`)).includes('1,2 mm'), 'timme för timme från 08 till 16, med nederbörd');
