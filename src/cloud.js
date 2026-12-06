@@ -13,17 +13,17 @@ const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch(e){} };
 const b64e = s => btoa(unescape(encodeURIComponent(s))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const b64d = s => decodeURIComponent(escape(atob(s.replace(/-/g,'+').replace(/_/g,'/'))));
 
-/* Firebase App Check med reCAPTCHA v3: databasen tar bara emot anrop från den riktiga sidan och appen, inte från skript
-   som bara har den publika konfigurationen. Nyckeln är reCAPTCHA-nyckelns publika del (site key), som inte är hemlig.
+/* Firebase App Check med reCAPTCHA Enterprise (Google Cloud Fraud Defense): databasen tar bara emot anrop från den riktiga sidan och appen, inte från skript
+   som bara har den publika konfigurationen. Nyckeln är reCAPTCHA Enterprise-nyckelns ID (webbnyckel), som inte är hemlig.
    Tom nyckel = App Check används inte. Se README (App Check) för hur nyckeln skapas och hur kravet slås på i Firebase. */
-const APPCHECK_KEY = '6LdNDkEuAAAAAGXjzLzOBzS-e-vJQEZpJtQ-ZMlN';
+const APPCHECK_KEY = '6Lf3BEEuAAAAABbq-jgbYqB64JdJ0AhSavyl1azu';
 const appCheckKey = () => typeof window.JK_APPCHECK === 'string' ? window.JK_APPCHECK : APPCHECK_KEY;
 let appCheck = null;
 async function appCheckStart(){
   const key = appCheckKey(); if(!key || appCheck) return;
   try {
     await loadScript(`firebase/${FB_VER}/firebase-app-check-compat.js`);
-    const ac = firebase.appCheck(); ac.activate(new firebase.appCheck.ReCaptchaV3Provider(key), true); appCheck = ac;
+    const ac = firebase.appCheck(); ac.activate(new firebase.appCheck.ReCaptchaEnterpriseProvider(key), true); appCheck = ac;
   } catch(e){ diagHit('App Check kunde inte startas'); }
 }
 /* Token för App Check till anrop som går utanför Firebase-biblioteket (appens egen HTTP). Tom om App Check inte används. */

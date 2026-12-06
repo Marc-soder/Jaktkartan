@@ -70,8 +70,9 @@ window.firebase = (function(){
   const db = {ref}; const dbFn = () => db;
   const apps = [];
   // App Check: aktiveras bara när appen har en nyckel (window.JK_APPCHECK i testet)
-  const appCheck = () => ({activate(p, auto){ window.__appCheck = {key:p && p.key, auto}; }, getToken: () => Promise.resolve({token:'ac-token'})});
-  appCheck.ReCaptchaV3Provider = function(key){ this.key = key; };
+  const appCheck = () => ({activate(p, auto){ window.__appCheck = {key:p && p.key, kind:p && p.kind, auto}; }, getToken: () => Promise.resolve({token:'ac-token'})});
+  appCheck.ReCaptchaV3Provider = function(key){ this.key = key; this.kind = 'v3'; };
+  appCheck.ReCaptchaEnterpriseProvider = function(key){ this.key = key; this.kind = 'enterprise'; };
   return {apps, initializeApp(){ apps.push(1); }, auth: authFn, database: dbFn, appCheck};
 })();`;
 const NATIVE = `
@@ -1208,7 +1209,7 @@ async function inviteRevokeAll(){
   check(bp().lat === 58.7215 && bp().acc === 6 && bp().name === 'Bob Test' && btr().length === 1 && puts.length && puts[0].startsWith(`${dbUrl}/groups/${gid}/huntPos/${hid}/bob.json?auth=`), 'positionen och spåret skickas till Firebase REST med telefonens egen HTTP');
   { const ac = await BN.evaluate(() => window.__appCheck), rest = await BN.evaluate(() => window.__nat.http.filter(h => h.url.includes('.firebasedatabase.app/')).map(h => (h.headers || {})['X-Firebase-AppCheck']));
     const baked = (fs.readFileSync(path.join(__dirname, '..', 'src', 'cloud.js'), 'utf8').match(/const APPCHECK_KEY = '([^']*)'/) || [])[1];
-    check(/^6L[\w-]{38}$/.test(baked || '') && ac && ac.key === baked && ac.auto === true && rest.length && rest.every(t => t === 'ac-token'), `App Check: appens inbyggda reCAPTCHA-nyckel startar App Check, och appens egna anrop till databasen har med token (${ac && ac.key})`);
+    check(/^6L[\w-]{38}$/.test(baked || '') && ac && ac.key === baked && ac.kind === 'enterprise' && ac.auto === true && rest.length && rest.every(t => t === 'ac-token'), `App Check: appens inbyggda reCAPTCHA Enterprise-nyckel startar App Check, och appens egna anrop till databasen har med token (${ac && ac.key})`);
     check(!(await A.evaluate(() => window.__appCheck)), 'App Check: utan nyckel startas det inte'); }
   check((await BN.evaluate(() => window.__od)) === 0 && !(await BN.isVisible('.share-warn')) && !(await BN.locator('[data-j="pocket"]').count()) && !(await BN.isVisible('#btnPocket')), 'i appen tas positionen inte bort när anslutningen bryts, och appen behöver varken varning eller fickläge');
   check(await A.locator('.pos-icon').count() === 2, 'Alice ser Bobs position från appen');
