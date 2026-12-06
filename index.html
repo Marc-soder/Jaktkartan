@@ -3692,7 +3692,7 @@ const b64d = s => decodeURIComponent(escape(atob(s.replace(/-/g,'+').replace(/_/
 /* Firebase App Check med reCAPTCHA v3: databasen tar bara emot anrop från den riktiga sidan och appen, inte från skript
    som bara har den publika konfigurationen. Nyckeln är reCAPTCHA-nyckelns publika del (site key), som inte är hemlig.
    Tom nyckel = App Check används inte. Se README (App Check) för hur nyckeln skapas och hur kravet slås på i Firebase. */
-const APPCHECK_KEY = '';
+const APPCHECK_KEY = '6LdNDkEuAAAAAGXjzLzOBzS-e-vJQEZpJtQ-ZMlN';
 const appCheckKey = () => typeof window.JK_APPCHECK === 'string' ? window.JK_APPCHECK : APPCHECK_KEY;
 let appCheck = null;
 async function appCheckStart(){

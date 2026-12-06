@@ -25,7 +25,7 @@ Prioritet: **H** = bör fixas snart, **M** = värt att göra, **L** = när tid f
   Positioner, spår och meddelanden tas bort tidigast en timme efter jakten (`cloud.cleanAfter`), och bara av en jaktledares klient.
   Öppnar ingen jaktledare appen ligger de kvar. Reglerna stoppar läsning efter jakten, men data ligger kvar i onödan.
   Åtgärd: låt vilken deltagare som helst ta bort en avslutad jakts delade data, eller använd en schemalagd Cloud Function.
-- [ ] **M – Ingen Firebase App Check.** *Koden är klar och jaktkoder kräver 8 tecken. Kvar: nyckeln och Kräv i Firebase (README, App Check).*
+- [ ] **M – Ingen Firebase App Check.** *Koden är klar, reCAPTCHA-nyckeln ligger i `APPCHECK_KEY` och jaktkoder kräver 8 tecken. Kvar: den hemliga nyckeln i Firebase och Kräv när nästan alla anrop är verifierade (README, App Check).*
   Konfigurationen är publik och anonym inloggning är på, så vem som helst kan skapa konton och prova jaktkoder.
   Åtgärd: slå på App Check (reCAPTCHA Enterprise på webben, Play Integrity i appen). Höj kravet i reglerna från minst 6 till minst 8 tecken
   för jaktkoder, eftersom appen alltid skapar 8.

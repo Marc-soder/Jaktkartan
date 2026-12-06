@@ -30,7 +30,7 @@ tar emot anrop från sidan på marc-soder.github.io (och Android-appen, som visa
 1. Skapa en reCAPTCHA v3-nyckel på https://www.google.com/recaptcha/admin med domänen `marc-soder.github.io`.
    Du får en *webbplatsnyckel* (site key, publik) och en *hemlig nyckel* (secret key).
 2. Firebase-konsolen → App Check → Appar → webbappen → reCAPTCHA v3: klistra in den **hemliga** nyckeln och spara.
-3. Lägg in **webbplatsnyckeln** i `APPCHECK_KEY` i `src/cloud.js` (den är publik och får ligga i repot), bygg och merga.
+3. Lägg in **webbplatsnyckeln** i `APPCHECK_KEY` i `src/cloud.js` (den är publik och får ligga i repot), bygg och merga. *Gjort.*
    Den hemliga nyckeln ska aldrig in i repot.
 4. Vänta några dagar och titta under App Check → API:er → Realtime Database: nästan alla anrop ska vara *verifierade*.
 5. Klicka **Kräv** (Enforce) för Realtime Database. Först då nekas anrop utan App Check.
