@@ -17,6 +17,14 @@
     "LocalNotifications": {
       "smallIcon": "ic_stat_jk",
       "iconColor": "#1f3a2e"
+    },
+    "BluetoothLe": {
+      "displayStrings": {
+        "scanning": "Söker efter radioenheter …",
+        "cancel": "Avbryt",
+        "availableDevices": "Meshtastic-radioenheter i närheten",
+        "noDeviceFound": "Ingen radio hittades"
+      }
     }
   }
 }

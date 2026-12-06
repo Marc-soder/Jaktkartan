@@ -356,6 +356,7 @@ function renderPositions(){
   followChip();
   const el = $('#posCount'); if(el) el.textContent = posCountText();
   renderTrails();
+  mrMapRender();   // Meshtastic-radioenheterna (meshradio.js)
 }
 /* ---------- Visa och följ en deltagare ----------
    Knapparna under Dela min position centrerar kartan på en person och öppnar hens ruta. Följ i rutan håller kartan
@@ -402,6 +403,7 @@ const canDelObs = o => o.by === myUid() || (o.g.kind === 'member' && canLeadGrou
 const obsMarkers = new Map();   // lag/jakt/id -> {m, sig}
 function renderObs(){
   const b = $('#btnObs'); if(b) b.hidden = !anyLiveHunt();
+  pocketBtnSync();
   const seen = new Set();
   for(const o of obsAll()){
     const key = o.g.id + '/' + o.hid + '/' + o.oid, sig = [o.lat, o.lng, o.sp, o.n, o.note, o.name, o.t, o.by, o.kind, o.sex, o.age, o.shooter].join('\u0001'), cur = obsMarkers.get(key);
@@ -593,6 +595,7 @@ function startSharing(){
   gpsStart(powerOn());
   // I appen fortsätter delningen med släckt skärm. På webben hålls skärmen tänd.
   wakeLockGet();
+  pocketBtnSync();
   renderJakt();
 }
 /* GPS: i vanligt läge följs positionen hela tiden. I sparläget görs en mätning var 30:e sekund (fortfarande med hög
@@ -642,6 +645,7 @@ function stopSharing(silent){
   gpsStop();
   if(cloud.wake){ try { cloud.wake.release(); } catch(e){} cloud.wake = null; }
   const was = cloud.sharing; cloud.sharing = false; cloud.autoShared = false;
+  pocketBtnSync();
   if(pocket.on){ pocketStatus(); setTimeout(pocketOff, 1500); }
   if(was && !silent && fb && cloud.user) for(const g of Object.values(cloud.groups)) for(const hid of liveHunts(g)){ fb.db.ref(`groups/${g.id}/huntPos/${hid}/${myUid()}`).remove().catch(() => {}); fb.db.ref(`groups/${g.id}/huntTrail/${hid}/${myUid()}`).remove().catch(() => {}); }
 }
@@ -675,6 +679,10 @@ function pocketOn(){
   pocketStatus(); clearInterval(pocket.t); pocket.t = setInterval(pocketStatus, 15000);
   pocketKnob(0);
 }
+/* Fickläge-knappen på kartan (månen): bara på webben, där skärmen måste vara tänd för att positionen ska delas,
+   och bara medan man delar. I appen delas positionen med släckt skärm, så där behövs den inte. */
+function pocketBtnSync(){ const b = $('#btnPocket'); if(b) b.hidden = !(cloud.sharing && !NAT.on); }
+$('#btnPocket').addEventListener('click', pocketOn);
 function pocketOff(){
   if(!pocket.on) return;
   pocket.on = false; $('#pocket').hidden = true; clearInterval(pocket.t); pocket.t = null;
@@ -1274,6 +1282,8 @@ function jaktClick(e){
   else if(act === 'phone-save') phoneSave();
   else if(act === 'mesh-via') meshToggle();
   else if(act === 'mesh-pos') meshSendPos();
+  else if(act === 'mesh-to') openMeshTo();
+  else if(act === 'mesh-conn') mrConnTap();
   else if(act === 'pos-go') posFocus(u, true);
   else if(act === 'app-check') natUpdateCheck(true).then(u => { if(NAT.app && !u) toast('Appen är uppdaterad.'); });
   else if(act === 'notif'){ try { Notification.requestPermission().then(p => { toast(p === 'granted' ? 'Aviseringar om nödlarm är tillåtna.' : 'Aviseringar är inte tillåtna. Det går att ändra i webbläsarens inställningar.', 5000); renderJakt(); }); } catch(e){} }
