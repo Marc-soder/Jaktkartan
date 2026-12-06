@@ -1899,7 +1899,12 @@ function modalSwipe(m){
     }
   });
 }
-function closeModal(){ if(modalEl){ modalEl.remove(); modalEl = null; if(lastFocus && lastFocus.focus) try{ lastFocus.focus(); }catch(e){} } }
+function closeModal(){
+  if(!modalEl) return;
+  const plan = !!modalEl.querySelector('#planBody');   // planen stängs: lediga pass under en pågående jakt döljs igen
+  modalEl.remove(); modalEl = null; if(lastFocus && lastFocus.focus) try{ lastFocus.focus(); }catch(e){}
+  if(plan) renderMarkers();
+}
 document.addEventListener('keydown', e => { if(e.key === 'Escape'){ if(!$('#drawer').hidden){ drawerOpen(false); return; } if(modalEl) closeModal(); else if(!$('#layerPop').hidden) toggleLayerPop(false); else if(placing) endPlacing(); } });
 
 function areaOptions(sel){

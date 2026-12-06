@@ -224,7 +224,7 @@ function startDrawing(id, ring){
   if(drawing.pts.length) map.fitBounds(L.latLngBounds(drawing.pts), {paddingTopLeft:[40,70], paddingBottomRight:[40, bottomPad() + 190], maxZoom:17});
   renderBorders(); drawDraft();
 }
-function endDrawing(){ drawing = null; drawLayer.clearLayers(); drawHandles.clearLayers(); loupeHide(); $('#drawbar').hidden = true; $('#btnAdd').hidden = false; renderBorders(); sheetRestore(); }
+function endDrawing(){ const plan = drawing && drawing.custom && drawing.custom.plan; drawing = null; if(plan) renderMarkers(); drawLayer.clearLayers(); drawHandles.clearLayers(); loupeHide(); $('#drawbar').hidden = true; $('#btnAdd').hidden = false; renderBorders(); sheetRestore(); }
 map.on('click', e => {
   if(!drawing) return;
   if(drawing.sel != null){ drawing.sel = null; drawDraft(); return; }   // ett tryck bredvid tar bort markeringen

@@ -376,13 +376,20 @@ function focusPanes(){
    Övriga pass och jakttorn i jaktens områden döljs för alla i jakten. Har planen inget sådant pass döljs inget.
    Inget döljs när Jaktplan är avstängd under Kartlager, och inte i Placera skyttar på kartan.
    Ligger ett pass i flera pågående jakter döljs det bara om ingen av dem visar det. Ger id:n för nålarna som döljs. */
+/* Jaktledaren planerar jakten just nu: planen är öppen, eller en såt eller väg ritas från planen. Då syns alla pass,
+   även lediga under en pågående jakt, så att man kan placera ut skyttar och ändra såtarna. */
+function planEditing(g, hid){
+  if(document.getElementById('planBody') && planUi.gid === g.id && planUi.hid === hid) return true;
+  const c = typeof drawing !== 'undefined' && drawing && drawing.custom;
+  return !!(c && c.plan === g.id + '/' + hid);
+}
 function huntHiddenPasses(){
   const hide = new Set(), keep = new Set();
   if(!planOn()) return hide;
   for(const {g, hid, hunt} of planHunts()){
     if(!huntLive(hunt)) continue;
     const passes = planPasses(g, hunt);
-    if(planMap.on && planMap.gid === g.id && planMap.hid === hid){ for(const p of passes) keep.add(p.id); continue; }
+    if((planMap.on && planMap.gid === g.id && planMap.hid === hid) || planEditing(g, hid)){ for(const p of passes) keep.add(p.id); continue; }
     const plan = planOf(g, hid), st = planStands(plan), used = new Set();
     for(const [pid, s] of Object.entries(st)) if(s.who || s.uid) used.add(pid);
     for(const c of Object.values((g.huntCheck || {})[hid] || {})) if(c && c.in && c.pid) used.add(c.pid);
@@ -547,6 +554,7 @@ function openPlan(g, hid){
     m.addEventListener('toggle', e => { const d = e.target.closest && e.target.closest('details.drive-box'); if(d) planUi.open[d.dataset.d] = d.open; }, true);
     planBodyRender(true);
   });
+  renderMarkers();   // lediga pass under en pågående jakt syns medan planen är öppen
 }
 function planCtx(){ const g = cloud.groups[planUi.gid], hunt = g && (g.hunts || {})[planUi.hid]; return hunt ? {g, hid:planUi.hid, hunt, plan:planOf(g, planUi.hid)} : null; }
 function planBodyRender(force){
@@ -1053,7 +1061,7 @@ function planFit(g, hunt){ return planPasses(g, hunt).map(p => [p.lat, p.lng]); 
 function planDrawDrive(g, hid, did){
   const hunt = (g.hunts || {})[hid], plan = planOf(g, hid), d = did && (plan.drives || {})[did];
   const di = driveList(plan).findIndex(([k]) => k === did), c = driveColor(di >= 0 ? di : driveList(plan).length);   // en ny såt får nästa färg
-  startCustomDrawing({poly:true, cls:'border', pts:d ? parseBorder(d.ring) : [], fit:hunt ? planFit(g, hunt) : [], hint:'Tryck på kartan i varje hörn av såten.',
+  startCustomDrawing({plan:g.id + '/' + hid, poly:true, cls:'border', pts:d ? parseBorder(d.ring) : [], fit:hunt ? planFit(g, hunt) : [], hint:'Tryck på kartan i varje hörn av såten.',
     style:p => p.length >= 3 ? [L.polygon(p, Object.assign({interactive:false}, DRIVE_STYLE, {color:c, fillColor:c, weight:3, fillOpacity:.15}))] : p.length === 2 ? [L.polyline(p, {color:c, weight:3, interactive:false})] : [],
     done:pts => {
       // En befintlig såt behåller namn, ordning och pass: bara ytan ändras
@@ -1063,12 +1071,13 @@ function planDrawDrive(g, hid, did){
       openPlan(g, hid);
     },
     cancel:() => openPlan(g, hid)});
+  renderMarkers();   // alla pass syns medan man ritar
 }
 function planDrawRoute(g, hid, kind, rid, did){
   const hunt = (g.hunts || {})[hid], plan = planOf(g, hid), r = rid && (plan.routes || {})[rid];
   kind = r ? r.kind : (ROUTE_KIND[kind] ? kind : 'hund');
   const drive = r ? r.drive : did, dr = drive && (plan.drives || {})[drive];
-  startCustomDrawing({poly:false, cls:'path', pts:r ? parseBorder(r.pts) : [], fit:dr ? parseBorder(dr.ring) : hunt ? planFit(g, hunt) : [], hint:`Tryck på kartan där ${kind === 'hund' ? 'hundföraren' : 'drevkarlen'} ska gå${dr ? ' i ' + driveName(dr) : ''}.`,
+  startCustomDrawing({plan:g.id + '/' + hid, poly:false, cls:'path', pts:r ? parseBorder(r.pts) : [], fit:dr ? parseBorder(dr.ring) : hunt ? planFit(g, hunt) : [], hint:`Tryck på kartan där ${kind === 'hund' ? 'hundföraren' : 'drevkarlen'} ska gå${dr ? ' i ' + driveName(dr) : ''}.`,
     style:p => p.length >= 2 ? routeStyle(kind, p) : [],
     done:pts => {
       const id = rid || 'r-' + uid(), v = {kind, pts:fmtBorder(pts)};
@@ -1079,6 +1088,7 @@ function planDrawRoute(g, hid, kind, rid, did){
       openPlan(g, hid);
     },
     cancel:() => openPlan(g, hid)});
+  renderMarkers();   // alla pass syns medan man ritar
 }
 
 /* Förbjudna skjutriktningar: tryck på riktningarna i kompassrosen.

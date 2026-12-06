@@ -481,15 +481,21 @@ async function inviteRevokeAll(){
     await B.click('#planBody [data-pl="pmap"]'); await W(B, 500);
     check(await onMap(B, P3), 'i Placera skyttar på kartan syns alla pass, även lediga');
     await B.click('#pmDone'); await W(B, 400);
-    check(!(await onMap(B, P3)), 'när man är klar döljs det lediga passet igen');
+    check(await B.isVisible('#planBody') && await onMap(B, P3) && !(await onMap(C, P3)), 'tillbaka i planen syns alla pass för jaktledaren, men inte för de andra i jakten');
     // Vänta tills ändringen nått alla (högst 5 s), i stället för en fast väntan som kan bli för kort på en långsam dator
     const showState = async () => ({db:(plan().show || {})[P3] === true, b:await B.isChecked(`#planBody input[data-pl="show"][data-p="${P3}"]`), mapB:await onMap(B, P3), mapC:await onMap(C, P3)});
-    const showWait = async want => { let s = await showState(); for(let i = 0; i < 25 && !(s.db === want && s.mapB === want && s.mapC === want); i++){ await W(B, 200); s = await showState(); } return s; };
+    const showWait = async want => { let s = await showState(); for(let i = 0; i < 25 && !(s.db === want && s.mapC === want); i++){ await W(B, 200); s = await showState(); } return s; };
     await B.check(`#planBody input[data-pl="show"][data-p="${P3}"]`);
     { const s = await showWait(true); check(s.db && s.b && s.mapB && s.mapC, `jaktledaren väljer att visa ett ledigt pass: det syns för alla i jakten (${JSON.stringify(s)})`); }
     await B.uncheck(`#planBody input[data-pl="show"][data-p="${P3}"]`);
-    { const s = await showWait(false); check(!s.db && !s.b && !s.mapB && !s.mapC, `ur kryssat döljs passet igen (${JSON.stringify(s)})`); }
-    await B.click('#plClose'); await W(B, 200);
+    { const s = await showWait(false); check(!s.db && !s.b && s.mapB && !s.mapC, `ur kryssat döljs passet igen för de andra, jaktledaren som planerar ser det fortfarande (${JSON.stringify(s)})`); }
+    // Ritar man om en såt från planen syns alla pass också
+    await B.click('#planBody [data-pl="drive-draw"]:not([data-d])'); await W(B, 300);
+    check(!(await B.isVisible('#planBody')) && await B.isVisible('#drawbar') && await onMap(B, P3), 'när jaktledaren ritar en såt under jakten syns alla pass');
+    await B.click('#drawCancel'); await W(B, 300);
+    check(await B.isVisible('#planBody') && await onMap(B, P3), 'Avbryt går tillbaka till planen, passen syns fortfarande');
+    await B.click('#plClose'); await W(B, 300);
+    check(!(await onMap(B, P3)), 'när planen stängs döljs det lediga passet igen');
     check(await C.evaluate(([g, h, k]) => firebase.database().ref(`groups/${g}/huntPlan/${h}/show/${k}`).set(true).then(() => 'ok', () => 'denied'), [gid, hid, P3]) === 'denied', 'gästen kan inte välja vilka pass som syns');
     // Jaktplan avstängd under Kartlager: alla pass syns
     const planLayerOn = on => C.evaluate(on => { const e = document.getElementById('popPlan'); e.checked = on; e.dispatchEvent(new Event('change', {bubbles:true})); }, on);
