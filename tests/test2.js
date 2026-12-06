@@ -1895,9 +1895,9 @@ async function inviteRevokeAll(){
   // Spårpunkterna: en i taget, minst 4 sekunder isär, med last som pekar på punkten
   { const dE = targaryen.database(rules, base, t0).as(tok('e')), up = (db, v, now) => db.update('/groups/g/huntTrail/h/e', v, now);
     const r1 = up(dE, TU('t1', {lat:1, lng:1, t:t0}), t0), d1 = r1.allowed ? r1.newDatabase.as(tok('e')) : dE;
-    check(r1.allowed && up(d1, TU('t2', {lat:1, lng:1, t:t0 + 4000}), t0 + 4000).allowed, 'regel: spår: en ny punkt 4 sekunder efter den förra tas emot');
-    check(!up(d1, TU('t2', {lat:1, lng:1, t:t0 + 1000}), t0 + 1000).allowed && !up(d1, TU('t0', {lat:1, lng:1, t:t0 - 60000}), t0).allowed, 'regel: spår: punkter tätare än 4 sekunder, eller äldre än den senaste, nekas');
-    check(!up(dE, {a1:T, a2:Object.assign({}, T, {t:t0 + 1}), last:{k:'a2', t:t0 + 1}}, t0).allowed && !up(dE, {a1:T}, t0).allowed && !d1.write('/groups/g/huntTrail/h/e/t9', {lat:1, lng:1, t:t0 + 9000}, undefined, t0 + 9000).allowed, 'regel: spår: bara en punkt per skrivning, och aldrig utan last');
+    check(r1.allowed && up(d1, TU('t2', {lat:1, lng:1, t:t0 + 4000}), t0 + 500).allowed, 'regel: spår: en ny punkt 4 sekunder efter den förra tas emot');
+    check(!up(d1, TU('t2', {lat:1, lng:1, t:t0 + 1000}), t0 + 500).allowed && !up(d1, TU('t0', {lat:1, lng:1, t:t0 - 60000}), t0).allowed, 'regel: spår: punkter tätare än 4 sekunder, eller äldre än den senaste, nekas');
+    check(!up(dE, {a1:T, a2:Object.assign({}, T, {t:t0 + 1}), last:{k:'a2', t:t0 + 1}}, t0).allowed && !up(dE, {a1:T}, t0).allowed && !d1.write('/groups/g/huntTrail/h/e/t9', {lat:1, lng:1, t:t0 + 9000}, undefined, t0 + 500).allowed, 'regel: spår: bara en punkt per skrivning, och aldrig utan last');
     check(!up(dE, {last:{k:'k1', t:t0}}, t0).allowed && !up(dE, {last:{k:'last', t:t0}}, t0).allowed && !up(dE, TU('t1', {lat:1, lng:1, t:t0 - 3700000}), t0).allowed, 'regel: spår: last måste peka på en punkt med samma tid, och punkten får vara högst en timme gammal');
     check(!up(dE, TU('t1', {lat:91, lng:1, t:t0}), t0).allowed && !up(dE, TU('t1', {lat:1, lng:181, t:t0}), t0).allowed && !up(dE, TU('t1', {lat:1, lng:1, t:t0, x:1}), t0).allowed && !up(dE, TU('t1', {lat:'1', lng:1, t:t0}), t0).allowed, 'regel: spår: ogiltiga koordinater och extra fält nekas'); }
   const O = u => ({sp:'Älg', n:1, lat:1, lng:1, t:t0, by:u});
