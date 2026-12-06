@@ -1,6 +1,6 @@
 import json, re, sys, os, urllib.parse
 from playwright.sync_api import sync_playwright
-from offline import offline
+from offline import offline, context
 
 B = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(B)
@@ -63,7 +63,7 @@ def route(r):
 with sync_playwright() as p:
     br = p.chromium.launch(executable_path=CHROME, args=['--allow-file-access-from-files'])
     # ---------- Desktop ----------
-    ctx = br.new_context(viewport={'width': 1280, 'height': 820}, accept_downloads=True, color_scheme='light')
+    ctx = context(br, viewport={'width': 1280, 'height': 820}, accept_downloads=True, color_scheme='light')
     ctx.route('**/*', route)
     pg = ctx.new_page()
     errors = []
@@ -506,7 +506,7 @@ with sync_playwright() as p:
                 return r.fulfill(status=401, body='Unauthorized', content_type='text/html', headers={'WWW-Authenticate': 'Basic realm="x"'})   # utan CORS, som hos Lantmäteriet
             return r.fulfill(status=200, body=tile['osm'], content_type='image/png', headers=h)
         return route(r)
-    ctx = br.new_context(viewport={'width': 1280, 'height': 820}, color_scheme='light')
+    ctx = context(br, viewport={'width': 1280, 'height': 820}, color_scheme='light')
     ctx.route('**/*', lm_route)
     pg = ctx.new_page(); lerr = []
     pg.on('pageerror', lambda e: lerr.append(str(e)))
@@ -591,7 +591,7 @@ with sync_playwright() as p:
 
     # ---------- Mobil, mörkt läge ----------
     for scheme in ('light', 'dark'):
-        ctx = br.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True, color_scheme=scheme)
+        ctx = context(br, viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True, color_scheme=scheme)
         ctx.route('**/*', route)
         pg = ctx.new_page(); errs = []
         pg.on('pageerror', lambda e: errs.append(str(e)))
@@ -697,7 +697,7 @@ with sync_playwright() as p:
         check(not errs, f'mobil {scheme}: inga JS-fel {errs[:2]}')
         ctx.close()
     # Kartknapparna på en liten telefon med statusrad och knapprad: alla i en kolumn när panelen är nedfälld, − alltid under +
-    ctx = br.new_context(viewport={'width': 362, 'height': 784}, device_scale_factor=1, is_mobile=True, has_touch=True)
+    ctx = context(br, viewport={'width': 362, 'height': 784}, device_scale_factor=1, is_mobile=True, has_touch=True)
     ctx.route('**/*', route)
     pg = ctx.new_page(); errs = []
     pg.on('pageerror', lambda e: errs.append(str(e)))
@@ -734,6 +734,50 @@ with sync_playwright() as p:
     pg.click('#btnLayers'); pg.wait_for_timeout(300); pg.uncheck('#popDiag'); pg.wait_for_timeout(200)
     check(not pg.is_visible('#diagBox') and pg.evaluate("window.__diag") is None, 'och går att stänga av')
     check(not errs, f'kartknapparna: inga JS-fel {errs[:2]}')
+    ctx.close()
+
+    # ---------- Introduktionen ----------
+    # Första gången appen startas visas introduktionen av sig själv (br.new_context: utan markeringen att den är visad)
+    ctx = br.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True, color_scheme='light')
+    ctx.route('**/*', route)
+    pg = ctx.new_page(); errs = []
+    pg.on('pageerror', lambda e: errs.append(str(e)))
+    pg.goto(APP); pg.wait_for_timeout(1200)
+    it = pg.inner_text('#paneIntro') if pg.is_visible('#paneIntro') else ''
+    check(pg.inner_text('#pTitle') == 'Introduktion' and pg.evaluate("__fk.sheet()") == 'full' and pg.evaluate("localStorage.getItem('jk.intro')") == '1',
+          f'första starten: introduktionen visas av sig själv, med panelen uppfälld ({pg.inner_text("#pTitle")})')
+    need = ['Inloggning', 'Platsåtkomst', 'Exakt', 'När appen används', 'Tillåt alltid', 'Obegränsad', 'Tillåt aviseringar', 'Rörelse och kompass', 'iPhone',
+            'Fickläge', 'skärmen', 'Lantmäteriet', 'Kartor offline',
+            'Gå med med kod', 'Områden', 'Jag deltar', 'Avböj', 'Dela min position', 'Jag är på passet', '40 m', 'Lämnar passet', 'Chatt', 'SOS', '112',
+            'Viltobservation', 'Fällt vilt', 'För jaktledaren', 'Ny jakt', 'såtar', 'skjutriktningar', 'hundförare', 'återsamling', 'Jaktkoden']
+    miss = [w for w in need if w.lower() not in it.lower()]
+    check(not miss, f'introduktionen tar upp inställningarna och hur appen används (saknas: {miss})')
+    check(pg.locator('#paneIntro .in-ok').count() == 0, 'utloggad och utan Lantmäteriet: inget är markerat som klart')
+    pg.screenshot(path=f'{SHOTS}/m_intro.png')
+    pg.evaluate("document.getElementById('pBody').scrollTop = 99999"); pg.wait_for_timeout(200)
+    pg.screenshot(path=f'{SHOTS}/m_intro_end.png')
+    # Kom igång: utloggad går den till Mitt konto. Nästa start visas Jakt som vanligt.
+    pg.click('#paneIntro [data-in="go"]'); pg.wait_for_timeout(200)
+    check(pg.inner_text('#pTitle') == 'Mitt konto' and pg.is_visible('[data-j="login-google"]'), 'Kom igång går till inloggningen när man inte är inloggad')
+    pg.reload(); pg.wait_for_timeout(1200)
+    check(pg.inner_text('#pTitle') == 'Jakt' and not pg.is_visible('#paneIntro'), 'andra starten: appen startar i Jakt')
+    nav(pg, 'intro')
+    check(pg.inner_text('#pTitle') == 'Introduktion' and 'Platsåtkomst' in pg.inner_text('#paneIntro'), 'introduktionen finns i sidomenyn')
+    pg.evaluate("localStorage.setItem('jk.lm', JSON.stringify({u:'x', p:'y'}))"); nav(pg, 'intro')
+    check('Konto inlagt' in pg.inner_text('#paneIntro'), 'med ett konto hos Lantmäteriet är det markerat som klart')
+    pg.click('#paneIntro [data-in="offline"]'); pg.wait_for_timeout(300)
+    check(pg.is_visible('.modal') and 'Kartor offline' in pg.inner_text('.modal'), 'knappen Kartor offline öppnar fönstret för Lantmäteriets karta')
+    pg.evaluate("localStorage.removeItem('jk.lm')")
+    check(not errs, f'introduktionen: inga JS-fel {errs[:2]}')
+    ctx.close()
+    # Öppnas appen första gången med en inbjudningslänk visas Mitt konto med koden, och introduktionen nästa gång
+    ctx = br.new_context(viewport={'width': 1280, 'height': 820}, color_scheme='light')
+    ctx.route('**/*', route)
+    pg = ctx.new_page()
+    pg.goto(APP + '#j-ABC123'); pg.wait_for_timeout(1200)
+    check(pg.inner_text('#pTitle') == 'Mitt konto' and pg.evaluate("localStorage.getItem('jk.intro')") is None, 'inbjudningslänken går före introduktionen')
+    pg.goto(APP); pg.wait_for_timeout(1200)
+    check(pg.inner_text('#pTitle') == 'Introduktion', 'och introduktionen visas nästa gång')
     ctx.close()
     br.close()
 

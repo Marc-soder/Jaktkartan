@@ -885,33 +885,66 @@ const HUNT_TAG = {live:'Pågår', planned:'Planerad', upcoming:'Kommande', ended
 function huntChips(hunt){ const ids = Object.keys(hunt.species || {}).filter(k => hunt.species[k]); return ids.length ? `<div class="chips">${ids.map(id => `<span class="chip">${esc((viltById(id) || {name:id}).name)}</span>`).join('')}</div>` : '<div class="small muted">Inget vilt valt.</div>'; }
 const fmtDay = d => d ? `${+d.slice(8)} ${MON[+d.slice(5,7) - 1]} ${d.slice(0,4)}` : '';
 const fmtTime = t => { const d = new Date(t); return `${fmtDay(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`)} kl. ${String(d.getHours()).padStart(2,'0')}.${String(d.getMinutes()).padStart(2,'0')}`; };
+/* Jaktkortet: det viktigaste överst, resten i fällbara delar.
+   Överst: namn, dag och tider, väderprognosen (före jakten), det som gäller just nu i planen (återsamling, såten,
+   mitt pass och incheckningen, jaktledarens knappar för såtarna), chatten och svaret på inbjudan.
+   Fällbara delar (hcFold): Såtar och pass, Deltagare, Observationer och fällt vilt, Skjutljus och vilt, Gäster och jaktkod.
+   Varje del har en kort sammanfattning i rubriken. Vilka delar som är öppna gäller alla jaktkort och sparas på enheten
+   (localStorage 'jk.hc', {del: true, ...}). Från början är alla stängda. */
+const HC_KEY = 'jk.hc';
+const hcOpen = (() => { try { const v = JSON.parse(lsGet(HC_KEY) || '{}'); return v && typeof v === 'object' ? v : {}; } catch(e){ return {}; } })();
+const hcIsOpen = sec => sec in hcOpen ? !!hcOpen[sec] : !!hcOpen['*'];
+function hcFold(sec, title, sum, body){
+  return `<details class="hc-sec" data-sec="${esc(sec)}"${hcIsOpen(sec) ? ' open' : ''}><summary><span class="hc-t">${title}</span>${sum ? `<span class="hc-sum">${sum}</span>` : ''}</summary><div class="hc-in">${body}</div></details>`;
+}
+document.addEventListener('toggle', e => {
+  const d = e.target; if(!(d.matches && d.matches('details.hc-sec'))) return;
+  const sec = d.dataset.sec; if(hcIsOpen(sec) === d.open) return;
+  hcOpen[sec] = d.open; lsSet(HC_KEY, JSON.stringify(hcOpen));
+  $$('details.hc-sec').forEach(x => { if(x.dataset.sec === sec && x.open !== d.open) x.open = d.open; });   // samma del i de andra korten
+}, true);
 function huntCard(g, hid, hunt, lead){
   const now = Date.now(), st = huntState(hunt, now), live = st !== 'ended', upcoming = st === 'planned' || st === 'upcoming';
   const guests = Object.entries(g.guests || {}).filter(([, v]) => v && v.hid === hid);
   const areas = Object.keys(hunt.areas || {}).map(a => (g.areas[a] || {}).name).filter(Boolean);
-  return `<div class="card${live ? '' : ' dim'}" id="hc-${esc(g.id)}-${esc(hid)}"><div class="card-h"><button class="card-t" type="button" data-j="hunt-info" data-g="${esc(g.id)}" data-h="${esc(hid)}" aria-label="Visa ${esc(hunt.name)}: pass och såtar"><strong>${esc(hunt.name)}</strong><span class="chev" aria-hidden="true">›</span></button><span class="tag${st === 'live' ? ' on' : st === 'planned' ? ' plan' : ''}">${HUNT_TAG[st]}</span></div>
+  const plan = live ? planParts(g, hid, hunt, lead) : null, rs = live ? rsvpParts(g, hid) : null;
+  const unread = msgUnread(g), chat = live && !upcoming && msgCryptoOk();
+  // Fällt vilt och observationer: antal i rubriken
+  const obs = Object.values((g.huntObs || {})[hid] || {}).filter(Boolean), kills = obs.filter(o => o.kind === 'kill').reduce((n, o) => n + (o.n || 1), 0), seen = obs.filter(o => o.kind !== 'kill').length;
+  const place = live ? huntPlace(g, hunt) : null, sun = place ? sunTimes(hunt.day || todayISO(), place.lat, place.lng) : null;
+  const sunSum = sun && !sun.polar ? `Skjutljus ${hm(sun.rise - 3600000)}–${hm(sun.set + 3600000)}` : '';
+  // Tider på jaktdagen skrivs bara som klockslag (dagen står redan först på raden)
+  const at = t => hunt.day && fmtTime(t).startsWith(fmtDay(hunt.day) + ' ') ? 'kl. ' + fmtClock(t) : fmtTime(t);
+  const vilt = Object.keys(hunt.species || {}).filter(k => hunt.species[k]).map(id => (viltById(id) || {name:id}).name);
+  const viltSum = vilt.length > 3 ? `${vilt.slice(0, 2).join(', ')} och ${vilt.length - 2} till` : vilt.join(', ');
+  let h = `<div class="card hc${live ? '' : ' dim'}${st === 'live' ? ' live' : ''}" id="hc-${esc(g.id)}-${esc(hid)}"><div class="card-h"><button class="card-t" type="button" data-j="hunt-info" data-g="${esc(g.id)}" data-h="${esc(hid)}" aria-label="Visa ${esc(hunt.name)}: pass och såtar"><strong>${esc(hunt.name)}</strong><span class="chev" aria-hidden="true">›</span></button><span class="tag${st === 'live' ? ' on' : st === 'planned' ? ' plan' : ''}">${HUNT_TAG[st]}</span></div>
     ${!live ? `<div class="small muted">Tas bort automatiskt ${esc(fmtTime(hunt.expires + cloud.cleanAfter))}, och observationerna sparas till värmekartan.</div>` : ''}
-    <div class="small muted">${esc(fmtDay(hunt.day))}${hunt.lan ? ' · ' + esc(hunt.lan) : ''}${st === 'planned' ? ' · startas av jaktledaren' : st === 'upcoming' ? ` · startar automatiskt ${esc(fmtTime(hunt.starts))}` : hunt.starts && st === 'live' ? ` · startade ${esc(fmtTime(hunt.starts))}` : ''} · gäller till ${esc(fmtTime(hunt.expires))}</div>
-    ${live ? sunHtml(hunt.day || todayISO(), huntPlace(g, hunt)) : ''}
-    ${upcoming ? fcBoxHtml(g, hid, hunt, 'card') : ''}
-    <div class="lbl">Jaktbart vilt</div>${huntChips(hunt)}
-    ${live ? rsvpHtml(g, hid) : ''}
-    ${live ? planCardHtml(g, hid, hunt, lead) : ''}
-    ${live && !upcoming && msgCryptoOk() ? `<div class="btnrow" style="margin-top:8px"><button class="btn sm" type="button" data-j="team-sub" data-s="chat">Chatt${msgUnread(g) ? ` (${msgUnread(g)} olästa)` : ''}</button></div>` : ''}
-    ${live && !upcoming ? obsList(g, hid) : ''}
-    ${areas.length ? `<div class="lbl">Områden</div><div class="small">${areas.map(esc).join(', ')}</div>` : ''}
-    ${lead && live ? `<div class="lbl">Tillfällig åtkomst för gäster</div><div class="codebox"><span>Jaktkod <b>${esc(hunt.code)}</b></span><button class="btn sm" type="button" data-j="hunt-link" data-g="${esc(g.id)}" data-h="${esc(hid)}">Kopiera länk</button></div>
-      ${guests.length ? `<div class="small" style="margin-top:6px">${guests.map(([gu, v]) => `<span class="gst">${esc(v.name)}<button class="x" type="button" data-j="guest-del" data-g="${esc(g.id)}" data-u="${esc(gu)}" aria-label="Ta bort ${esc(v.name)}">×</button></span>`).join(' ')}</div>` : '<div class="small muted" style="margin-top:6px">Inga gäster har gått med.</div>'}` : ''}
-    ${lead ? `<div class="btnrow" style="margin-top:10px">${upcoming ? `<button class="btn sm primary" type="button" data-j="hunt-start" data-g="${esc(g.id)}" data-h="${esc(hid)}">Starta jakten</button>` : ''}${live ? `<button class="btn sm" type="button" data-j="hunt-edit" data-g="${esc(g.id)}" data-h="${esc(hid)}">Ändra jakt</button>` : ''}<button class="btn sm danger" type="button" data-j="hunt-end" data-g="${esc(g.id)}" data-h="${esc(hid)}">${st === 'live' ? 'Avsluta jakten' : upcoming ? 'Ta bort jakten' : 'Ta bort'}</button></div>` : ''}</div>`;
+    <div class="small muted">${esc(fmtDay(hunt.day))}${hunt.lan ? ' · ' + esc(hunt.lan) : ''}${st === 'planned' ? ' · startas av jaktledaren' : st === 'upcoming' ? ` · startar automatiskt ${esc(at(hunt.starts))}` : hunt.starts && st === 'live' ? ` · startade ${esc(at(hunt.starts))}` : ''} · gäller till ${esc(at(hunt.expires))}</div>
+    ${upcoming ? fcBoxHtml(g, hid, hunt, 'card') : ''}`;
+  if(plan && plan.top) h += `<div class="hc-top">${plan.top}</div>`;
+  if(chat) h += `<div class="btnrow hc-chat" style="margin-top:8px"><button class="btn sm${unread ? ' primary' : ''}" type="button" data-j="team-sub" data-s="chat">Chatt${unread ? ` (${unread} olästa)` : ''}</button></div>`;
+  if(rs && rs.act) h += rs.act;
+  if(plan) h += hcFold('plan', plan.title, esc(plan.sum), plan.body);
+  if(rs) h += hcFold('del', 'Deltagare', rs.sum, rs.list);
+  if(live && !upcoming) h += hcFold('obs', 'Observationer och fällt vilt', kills || seen ? [kills ? `${kills} fällt` : '', seen ? `${seen} ${seen === 1 ? 'observation' : 'observationer'}` : ''].filter(Boolean).join(' · ') : 'inga ännu', obsList(g, hid));
+  h += hcFold('info', live ? 'Skjutljus och vilt' : 'Vilt och områden', [sunSum, esc(viltSum)].filter(Boolean).join(' · '),
+    `${place ? sunHtml(hunt.day || todayISO(), place) : ''}<div class="lbl">Jaktbart vilt</div>${huntChips(hunt)}${areas.length ? `<div class="lbl">Områden</div><div class="small">${areas.map(esc).join(', ')}</div>` : ''}`);
+  if(lead && live) h += hcFold('gst', 'Gäster och jaktkod', `kod <b class="hc-code">${esc(hunt.code)}</b>${guests.length ? ` · ${guests.length} ${guests.length === 1 ? 'gäst' : 'gäster'}` : ''}`,
+    `<div class="small muted" style="margin-bottom:6px">Tillfällig åtkomst för gäster, bara till den här jakten.</div><div class="codebox"><span>Jaktkod <b>${esc(hunt.code)}</b></span><button class="btn sm" type="button" data-j="hunt-link" data-g="${esc(g.id)}" data-h="${esc(hid)}">Kopiera länk</button></div>
+      ${guests.length ? `<div class="small" style="margin-top:6px">${guests.map(([gu, v]) => `<span class="gst">${esc(v.name)}<button class="x" type="button" data-j="guest-del" data-g="${esc(g.id)}" data-u="${esc(gu)}" aria-label="Ta bort ${esc(v.name)}">×</button></span>`).join(' ')}</div>` : '<div class="small muted" style="margin-top:6px">Inga gäster har gått med.</div>'}`);
+  if(lead) h += `<div class="btnrow" style="margin-top:10px">${upcoming ? `<button class="btn sm primary" type="button" data-j="hunt-start" data-g="${esc(g.id)}" data-h="${esc(hid)}">Starta jakten</button>` : ''}${live ? `<button class="btn sm" type="button" data-j="plan" data-g="${esc(g.id)}" data-h="${esc(hid)}">Planera</button><button class="btn sm" type="button" data-j="hunt-edit" data-g="${esc(g.id)}" data-h="${esc(hid)}">Ändra jakt</button>` : ''}<button class="btn sm danger" type="button" data-j="hunt-end" data-g="${esc(g.id)}" data-h="${esc(hid)}">${st === 'live' ? 'Avsluta jakten' : upcoming ? 'Ta bort jakten' : 'Ta bort'}</button></div>`;
+  return h + '</div>';
 }
-/* Vilka som deltar, och knappen Jag deltar. Gäster deltar alltid (de har gått med via jaktkoden). */
 /* Skjutljus för jakten: min position, annars mitten av jaktens första område med gräns, annars kartans mitt. */
 function huntPlace(g, hunt){
   if(myPos) return {lat:myPos.lat, lng:myPos.lng, mine:true};
   for(const aid of Object.keys(hunt.areas || {})){ const a = areaById(aid), r = a ? areaRings(a)[0] : null; if(r && r.length){ const c = L.latLngBounds(r).getCenter(); return {lat:c.lat, lng:c.lng, mine:false}; } }
   return sunPlace();
 }
-function rsvpHtml(g, hid){
+/* Vilka som deltar, och knappen Jag deltar. Gäster deltar alltid (de har gått med via jaktkoden).
+   act: svaret på inbjudan (överst i kortet). list: deltagarna, de som avböjt och de som inte svarat (i delen Deltagare).
+   sum: antalen, i rubriken på delen Deltagare. */
+function rsvpParts(g, hid){
   const auto = 'Din position delas automatiskt med jaktlaget medan jakten pågår och appen är öppen.';
   const ph = (g.huntPhone || {})[hid] || {}, rs = (g.huntRsvp || {})[hid] || {}, h = (g.hunts || {})[hid] || {};
   const person = (pu, name) => esc(name) + (ph[pu] && ph[pu].phone ? ` <a class="tel" href="${esc(telHref(ph[pu].phone))}">${esc(ph[pu].phone)}</a>` : '');
@@ -919,7 +952,7 @@ function rsvpHtml(g, hid){
   // Gäst: vilka i laget som har svarat Jag deltar, även före start
   if(g.kind !== 'member'){
     const gn = Object.entries(rs).filter(([, r]) => going(r)).map(([u, r]) => [r.name || 'Deltagare', person(u, r.name || 'Deltagare')]).sort(byName).map(x => x[1]);
-    return `${gn.length ? `<div class="lbl">Deltar från laget (${gn.length})</div><div class="small rsvp-list">${gn.join(', ')}</div>` : ''}<p class="note">${auto}</p>`;
+    return {act:'', sum:`${gn.length} från laget`, list:`${gn.length ? `<div class="lbl" style="margin-top:4px">Deltar från laget (${gn.length})</div><div class="small rsvp-list">${gn.join(', ')}</div>` : '<div class="small muted">Ingen från laget har svarat ännu.</div>'}<p class="note">${auto}</p>`};
   }
   // De inbjudna: hela laget, eller de utvalda. Svaren visas för varje inbjuden: deltar, avböjt eller inte svarat.
   const mem = Object.entries(g.members || {}).filter(([, v]) => v), invited = mem.filter(([mu]) => invitedTo(g, hid, mu));
@@ -931,11 +964,11 @@ function rsvpHtml(g, hid){
   const waits = invited.filter(([mu]) => !rs[mu]).map(([mu]) => nameOf(mu)).sort((a, b) => a.localeCompare(b, 'sv'));
   const me = accepted(g, hid), no = declined(g, hid);
   const who = h.invited ? `Inbjudna: ${invited.length} av ${mem.length} medlemmar` : 'Inbjudna: hela laget';
-  if(!invitedTo(g, hid)) return `<div class="lbl">Deltar${names.length ? ' (' + names.length + ')' : ''}</div><div class="small rsvp-list">${names.length ? names.join(', ') : '<span class="muted">Ingen deltar ännu.</span>'}<br><span class="muted">${esc(who)}</span></div>
-    <div class="btnrow" style="margin-top:6px"><span class="tag">Du är inte inbjuden</span></div>`;
-  return `<div class="lbl">Deltar${names.length ? ' (' + names.length + ')' : ''}</div><div class="small rsvp-list">${names.length ? names.join(', ') : '<span class="muted">Ingen deltar ännu.</span>'}${nos.length ? `<br><span class="muted">Avböjt: ${nos.map(esc).join(', ')}</span>` : ''}${waits.length ? `<br><span class="muted">Inte svarat: ${waits.map(esc).join(', ')}</span>` : ''}<br><span class="muted">${esc(who)}</span></div>
-    <div class="btnrow" style="margin-top:6px">${me ? `<span class="tag on">Du deltar</span><button class="btn sm ghost" type="button" data-j="rsvp-no" data-g="${esc(g.id)}" data-h="${esc(hid)}">Avböj</button>` : no ? `<span class="tag">Du har avböjt</span><button class="btn sm" type="button" data-j="rsvp" data-g="${esc(g.id)}" data-h="${esc(hid)}">Jag deltar ändå</button>` : `<button class="btn sm primary" type="button" data-j="rsvp" data-g="${esc(g.id)}" data-h="${esc(hid)}">Jag deltar</button><button class="btn sm ghost" type="button" data-j="rsvp-no" data-g="${esc(g.id)}" data-h="${esc(hid)}">Avböj</button>`}</div>
-    <p class="note" style="margin-top:4px">${me ? auto : 'Deltar du delas din position automatiskt med jaktlaget medan jakten pågår.'}</p>`;
+  const sum = [`${names.length} deltar`, nos.length ? `${nos.length} avböjt` : '', waits.length ? `${waits.length} inte svarat` : ''].filter(Boolean).join(' · ');
+  const list = `<div class="lbl" style="margin-top:4px">Deltar${names.length ? ' (' + names.length + ')' : ''}</div><div class="small rsvp-list">${names.length ? names.join(', ') : '<span class="muted">Ingen deltar ännu.</span>'}${nos.length ? `<br><span class="muted">Avböjt: ${nos.map(esc).join(', ')}</span>` : ''}${waits.length ? `<br><span class="muted">Inte svarat: ${waits.map(esc).join(', ')}</span>` : ''}<br><span class="muted">${esc(who)}</span></div>${me ? `<p class="note">${auto}</p>` : ''}`;
+  if(!invitedTo(g, hid)) return {sum, list, act:`<div class="btnrow hc-rsvp" style="margin-top:6px"><span class="tag">Du är inte inbjuden</span></div>`};
+  return {sum, list, act:`<div class="btnrow hc-rsvp" style="margin-top:6px">${me ? `<span class="tag on">Du deltar</span><button class="btn sm ghost" type="button" data-j="rsvp-no" data-g="${esc(g.id)}" data-h="${esc(hid)}">Avböj</button>` : no ? `<span class="tag">Du har avböjt</span><button class="btn sm" type="button" data-j="rsvp" data-g="${esc(g.id)}" data-h="${esc(hid)}">Jag deltar ändå</button>` : `<button class="btn sm primary" type="button" data-j="rsvp" data-g="${esc(g.id)}" data-h="${esc(hid)}">Jag deltar</button><button class="btn sm ghost" type="button" data-j="rsvp-no" data-g="${esc(g.id)}" data-h="${esc(hid)}">Avböj</button>`}</div>
+    ${me ? '' : '<p class="note" style="margin-top:4px">Deltar du delas din position automatiskt med jaktlaget medan jakten pågår.</p>'}`};
 }
 /* ---------- Mitt konto ----------
    Inloggning (Google eller gäst med jaktkod), namn, logga ut, aviseringar och Mina dokument. */
@@ -1036,6 +1069,7 @@ function teamRowHtml(g, i, n){
 }
 function renderJakt(){
   renderKonto();
+  if(nav.tab === 'intro' && typeof renderIntro === 'function') renderIntro();
   if(NAT.on) natReminders();
   const pane = $('#paneJakt'); if(!pane) return;
   const st = cloud.status;

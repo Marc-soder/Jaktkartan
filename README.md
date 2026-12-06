@@ -41,6 +41,7 @@ Efter merge klistrar du in den nya filen i Firebase-konsolen under Realtime Data
 | `src/cal.js` | Kalendern: planerade jakter och inbjudningar för varje användare. |
 | `src/docs.js` | Mina dokument: jaktkort, jägarexamensbevis och vapenlicenser (bild, JPG, PNG eller PDF), krypterade och sparade bara på enheten. |
 | `pdfjs/` | PDF-läsaren pdf.js (Mozilla, Apache-2.0) för Mina dokument. Byggs från `node_modules/pdfjs-dist` av `npm run build`. Ändra inte här. |
+| `src/intro.js` | Introduktionen: inställningar som behövs och hur appen används. Visas första gången appen startas, och finns i menyn. |
 | `src/sos.js` | Nödlarm till jaktlaget, med navigering till den som larmar. |
 | `src/native.js` | Kopplingen till Android-appen: position med släckt skärm, inloggning med Google och aviseringar. Gör ingenting i en vanlig webbläsare. |
 | `android/`, `app/www/`, `capacitor.config.json` | Android-appen, ett tunt skal (Capacitor) som öppnar sidan. Se [ANDROID.md](ANDROID.md). |

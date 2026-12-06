@@ -1,7 +1,7 @@
 """Vindriktning, kryss med avståndsringar och mätning."""
 import json, os, sys, math
 from playwright.sync_api import sync_playwright
-from offline import offline
+from offline import offline, context
 B = os.path.dirname(os.path.abspath(__file__)); APP = 'file://' + os.path.join(os.path.dirname(B), 'index.html')
 CHROME = os.environ.get('CHROME_PATH') or None
 tile = open(os.path.join(B, 'tile_osm.png'), 'rb').read(); fails = []; meteo = []
@@ -22,7 +22,7 @@ lines = lambda pg, c: pg.evaluate("c => { let n=0; __fk.map.eachLayer(l => { if(
 with sync_playwright() as p:
     br = p.chromium.launch(executable_path=CHROME)
     for name, vp in (('desktop', dict(viewport={'width': 1280, 'height': 820})), ('mobil', dict(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True))):
-        ctx = br.new_context(**vp); ctx.route('**/*', route); pg = ctx.new_page(); errs = []
+        ctx = context(br, **vp); ctx.route('**/*', route); pg = ctx.new_page(); errs = []
         pg.on('pageerror', lambda e: errs.append(str(e)))
         pg.goto(APP); pg.wait_for_timeout(1200)
         pg.evaluate('__fk.map.setView([58.72, 14.61], 15, {animate:false})'); pg.wait_for_timeout(3000)
@@ -197,7 +197,7 @@ with sync_playwright() as p:
         check(not errs, f'{name}: inga JS-fel {errs[:2]}')
         ctx.close()
     # ---- Sparläge vid lågt batteri (där webbläsaren berättar batterinivån, t.ex. Android) ----
-    ctx = br.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True); ctx.route('**/*', route)
+    ctx = context(br, viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True); ctx.route('**/*', route)
     ctx.add_init_script("navigator.getBattery = () => Promise.resolve({level: 0.15, charging: false, addEventListener(){}})")
     pg = ctx.new_page(); errs = []
     pg.on('pageerror', lambda e: errs.append(str(e)))
@@ -215,7 +215,7 @@ with sync_playwright() as p:
     check(not errs, f'sparläge: inga JS-fel {errs[:2]}')
     ctx.close()
     # ---- Nålarnas utseende: stil, storlek och synlighet (Kartlager) ----
-    ctx = br.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True); ctx.route('**/*', route)
+    ctx = context(br, viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True); ctx.route('**/*', route)
     pg = ctx.new_page(); errs = []
     pg.on('pageerror', lambda e: errs.append(str(e)))
     pg.goto(APP); pg.wait_for_timeout(1500)

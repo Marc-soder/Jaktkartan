@@ -5,7 +5,7 @@ den är tom, och en avisering på FromNum när det finns något att läsa. Den h
 testet prövar Jaktkartans kodning mot protokollet och inte mot sig själv. Allt är påhittat: namn och nodnummer."""
 import os, sys
 from playwright.sync_api import sync_playwright
-from offline import offline
+from offline import offline, context
 
 B = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(B)
@@ -104,7 +104,7 @@ RADIO = r"""
 
 with sync_playwright() as p:
     br = p.chromium.launch(executable_path=CHROME) if CHROME else p.chromium.launch()
-    ctx = br.new_context(viewport={'width': 412, 'height': 860}, color_scheme='light', user_agent='Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130 Mobile Safari/537.36')
+    ctx = context(br, viewport={'width': 412, 'height': 860}, color_scheme='light', user_agent='Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130 Mobile Safari/537.36')
     ctx.route('**/*', route)
     ctx.add_init_script(RADIO)
     pg = ctx.new_page(); errs = []
