@@ -1622,7 +1622,9 @@ async function inviteRevokeAll(){
     check(!G.errs.length, `inga JS-fel för gästen före start: ${G.errs.slice(0, 2)}`);
     const hadKey = !!(data.groups[gid].msgKeys || {})['anon-gast'];
     await G.click('[data-j="guest-leave"]'); await W(G, 600);
-    const gDel = await G.evaluate(() => [window.__deleted || 0, !!firebase.auth().currentUser]);
+    // Nyckeln, gästposten och kontot tas bort efter varandra: vänta tills kontot är borta (högst 5 s)
+    let gDel = [];
+    for(let i = 0; i < 25; i++){ gDel = await G.evaluate(() => [window.__deleted || 0, !!firebase.auth().currentUser]); if(gDel[0]) break; await W(G, 200); }
     for(let i = subs.length - 1; i >= 0; i--) if(subs[i].page === G) subs.splice(i, 1);
     await G.context().close();
     check(!(data.groups[gid].guests || {})['anon-gast'], 'gästen lämnar jakten');
