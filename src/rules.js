@@ -142,18 +142,7 @@ const rules = { rules: {
         '.write': canLead,
         '.validate': `${KEY('$hid')} && newData.hasChildren(['name','expires','code']) && newData.child('expires').isNumber() && (!newData.child('starts').exists() || (newData.child('starts').isNumber() && newData.child('starts').val() < newData.child('expires').val()))`,
         // Utvalda medlemmar som bjuds in. Saknas listan är hela laget inbjudet.
-        invited: { '$uid': { '.validate': `${KEY('$uid')} && newData.val() === true` } },
-        // Information från jaktledaren till de inbjudna (före och under jakten). Läses som resten av jakten.
-        news: {
-          '$nid': {
-            '.validate': `${KEY('$nid')} && newData.hasChildren(['t','by','text'])`,
-            t: {'.validate': 'newData.isNumber() && newData.val() > 0'},
-            by: {'.validate': 'newData.isString() && newData.val().length <= 128'},
-            name: {'.validate': 'newData.isString() && newData.val().length <= 60'},
-            text: {'.validate': 'newData.isString() && newData.val().length >= 1 && newData.val().length <= 1000'},
-            '$other': {'.validate': false}
-          }
-        }
+        invited: { '$uid': { '.validate': `${KEY('$uid')} && newData.val() === true` } }
       }
     },
     guests: {

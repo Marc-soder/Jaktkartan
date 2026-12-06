@@ -123,10 +123,10 @@ function subGroup(gid, kind){
       } });
     on('areas', v => { g.areas = v || {}; applyRemote(gid); });
     on('pins', v => { g.pins = v || {}; applyRemote(gid); });
-    on('hunts', v => { g.hunts = v || {}; g.huntsLoaded = true; scheduleRender(); syncHuntPos(); huntInvitesCheck(); huntNewsCheck(); });
+    on('hunts', v => { g.hunts = v || {}; g.huntsLoaded = true; scheduleRender(); syncHuntPos(); huntInvitesCheck(); });
     on('guests', v => { g.guests = v || {}; scheduleRender(); });
     on('huntPlan', v => { const prev = g.planLoaded ? g.huntPlan : undefined; g.huntPlan = v || {}; g.planLoaded = true; planOnData(g, prev); scheduleRender(); });
-    on('huntRsvp', v => { g.huntRsvp = v || {}; g.rsvpLoaded = true; syncHuntPos(); huntInvitesCheck(); huntNewsCheck(); });
+    on('huntRsvp', v => { g.huntRsvp = v || {}; g.rsvpLoaded = true; syncHuntPos(); huntInvitesCheck(); });
   } else {
     on('guests/' + myUid(), v => {
       g.guest = v;
@@ -151,7 +151,7 @@ function subGroup(gid, kind){
       };
       const subHunt = () => { g.huntRef = on('hunts/' + v.hid, (hv, err) => {
         if(err){ g.huntRef = null; setTimeout(() => { if(alive() && !g.huntRef) subHunt(); }, 3000); return; }
-        g.hunts = hv ? {[v.hid]: hv} : {}; g.huntsLoaded = true; syncHuntPos(); areasFor(hv); huntNewsCheck();
+        g.hunts = hv ? {[v.hid]: hv} : {}; g.huntsLoaded = true; syncHuntPos(); areasFor(hv);
       }); };
       subHunt();
     });
@@ -859,17 +859,13 @@ const HUNT_TAG = {live:'Pågår', planned:'Planerad', upcoming:'Kommande', ended
 function huntChips(hunt){ const ids = Object.keys(hunt.species || {}).filter(k => hunt.species[k]); return ids.length ? `<div class="chips">${ids.map(id => `<span class="chip">${esc((viltById(id) || {name:id}).name)}</span>`).join('')}</div>` : '<div class="small muted">Inget vilt valt.</div>'; }
 const fmtDay = d => d ? `${+d.slice(8)} ${MON[+d.slice(5,7) - 1]} ${d.slice(0,4)}` : '';
 const fmtTime = t => { const d = new Date(t); return `${fmtDay(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`)} kl. ${String(d.getHours()).padStart(2,'0')}.${String(d.getMinutes()).padStart(2,'0')}`; };
-const teamSeen = g => nav.tab === 'jakt' && nav.team === g.id && !document.hidden && (isDesktop() || (sheet !== 'peek' && sheet !== 'min'));
 function huntCard(g, hid, hunt, lead){
   const now = Date.now(), st = huntState(hunt, now), live = st !== 'ended', upcoming = st === 'planned' || st === 'upcoming';
   const guests = Object.entries(g.guests || {}).filter(([, v]) => v && v.hid === hid);
   const areas = Object.keys(hunt.areas || {}).map(a => (g.areas[a] || {}).name).filter(Boolean);
-  // Syns kortet är jaktens information läst (taggen Ny visas tills kortet ritas nästa gång)
-  if(teamSeen(g)) setTimeout(() => newsMarkRead(g, hid), 0);
   return `<div class="card${live ? '' : ' dim'}" id="hc-${esc(g.id)}-${esc(hid)}"><div class="card-h"><button class="card-t" type="button" data-j="hunt-info" data-g="${esc(g.id)}" data-h="${esc(hid)}" aria-label="Visa ${esc(hunt.name)}: pass och såtar"><strong>${esc(hunt.name)}</strong><span class="chev" aria-hidden="true">›</span></button><span class="tag${st === 'live' ? ' on' : st === 'planned' ? ' plan' : ''}">${HUNT_TAG[st]}</span></div>
     ${!live ? `<div class="small muted">Tas bort automatiskt ${esc(fmtTime(hunt.expires + cloud.cleanAfter))}, och observationerna sparas till värmekartan.</div>` : ''}
     <div class="small muted">${esc(fmtDay(hunt.day))}${hunt.lan ? ' · ' + esc(hunt.lan) : ''}${st === 'planned' ? ' · startas av jaktledaren' : st === 'upcoming' ? ` · startar automatiskt ${esc(fmtTime(hunt.starts))}` : hunt.starts && st === 'live' ? ` · startade ${esc(fmtTime(hunt.starts))}` : ''} · gäller till ${esc(fmtTime(hunt.expires))}</div>
-    ${newsHtml(g, hid, hunt, 'j')}
     ${live ? sunHtml(hunt.day || todayISO(), huntPlace(g, hunt)) : ''}
     ${upcoming ? fcBoxHtml(g, hid, hunt, 'card') : ''}
     <div class="lbl">Jaktbart vilt</div>${huntChips(hunt)}
@@ -1061,8 +1057,7 @@ function teamHtml(g){
     html += shareHtml();
     html += live.map(([hid, h]) => huntCard(g, hid, h, lead)).join('');
     if(next.length) html += `<h3 class="sec">Kommande jakter</h3>` + next.map(([hid, h]) => { const st = huntState(h);
-      const nn = newsUnread(g, hid).length;
-      return `<div class="hunt-row"><span><button class="linkbtn hr-name" type="button" data-j="hunt-info" data-g="${esc(g.id)}" data-h="${esc(hid)}"><b>${esc(h.name)}</b></button>${nn ? ` <span class="tag on news-tag">${nn === 1 ? 'Ny information' : nn + ' nya meddelanden'}</span>` : ''}<br><span class="small muted">${esc(fmtDay(huntDay(h)))} · ${st === 'planned' ? 'startas av jaktledaren' : 'startar automatiskt ' + esc(fmtTime(h.starts))}</span></span>
+      return `<div class="hunt-row"><span><button class="linkbtn hr-name" type="button" data-j="hunt-info" data-g="${esc(g.id)}" data-h="${esc(hid)}"><b>${esc(h.name)}</b></button><br><span class="small muted">${esc(fmtDay(huntDay(h)))} · ${st === 'planned' ? 'startas av jaktledaren' : 'startar automatiskt ' + esc(fmtTime(h.starts))}</span></span>
         ${lead ? `<button class="btn sm primary" type="button" data-j="hunt-start" data-g="${esc(g.id)}" data-h="${esc(hid)}">Starta jakten</button>` : `<button class="btn sm" type="button" data-j="hunt-info" data-g="${esc(g.id)}" data-h="${esc(hid)}">Visa</button>`}</div>`; }).join('');
     if(!live.length && !next.length) html += `<p class="note">Ingen jakt pågår.${lead ? ' Planera en jakt under Planera.' : ''}</p>`;
   } else if(sub === 'plan'){
@@ -1302,8 +1297,6 @@ function jaktClick(e){
   else if(act === 'hunt-edit') openHuntForm(g, hid);
   else if(act === 'plan') openPlan(g, hid);
   else if(act === 'hunt-info') openHuntInfo(g, hid);
-  else if(act === 'news-new') openNewsForm(g, hid);
-  else if(act === 'news-del') confirmClick(b, 'Bekräfta', () => newsDel(g, hid, b.dataset.n));
   else if(act === 'check-in') checkSet(g, hid, b.dataset.p, true, true);
   else if(act === 'check-out') checkSet(g, hid, b.dataset.p, false, true);
   else if(act === 'msg-new') openMsgForm(g, hid);
