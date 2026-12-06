@@ -656,6 +656,7 @@ async function inviteRevokeAll(){
       firebase.database().ref(`groups/${g}/huntPlan/${h}/cur`).set({did:'dx', on:true, t:Date.now()}),
       firebase.database().ref(`groups/${g}/huntPlan/${h}/stands/${p}`).set(s.no == null ? null : {no:s.no})]).then(() => 'ok', e => 'fel ' + e), [gid, hid, pA, ring, st0]);
     await W(C, 600); await at(0.01); await at(0.0002);
+    for(let i = 0; i < 25 && !(chk() && chk().in); i++) await W(C, 200);   // en långsam dator: vänta på svaret, högst 5 s
     check(w === 'ok' && chk() && chk().in === true && chk().pid === pA && chk().did === 'dx', `med pass per såt checkas Carl in på passet i såten, med såten angiven (${w}, ${JSON.stringify(chk())})`);
     // Nekas en incheckning försöker appen inte igen vid varje position (det gav en loop som fick skärmen att blinka)
     await B.evaluate(([g, h, p]) => Promise.all([firebase.database().ref(`groups/${g}/huntPlan/${h}/drives/dx/pass/${p}/uid`).set('bob'), firebase.database().ref(`groups/${g}/huntCheck/${h}`).remove()]), [gid, hid, pA]); await W(C, 600);
@@ -664,11 +665,27 @@ async function inviteRevokeAll(){
     await W(C, 500);
     const dg = await C.evaluate(() => Object.assign({}, window.__diag.c));
     check(dg['checkar in (skrivs)'] === 1 && dg['incheckning nekas'] === 1 && !chk(), `en nekad incheckning görs inte om vid varje position (${JSON.stringify(dg)})`);
+    // Men ändrar jaktledaren planen prövas den direkt igen, utan att vänta ut pausen
+    await B.evaluate(([g, h, p]) => firebase.database().ref(`groups/${g}/huntPlan/${h}/drives/dx/pass/${p}`).set({who:'Carl Gäst', uid:'anon-carl', ok:true}), [gid, hid, pA]);
+    for(let i = 0; i < 25 && !(chk() && chk().in); i++) await W(C, 200);
+    check(chk() && chk().in === true && chk().did === 'dx', `när jaktledaren ändrar planen prövas en nekad incheckning direkt igen (${JSON.stringify(chk())})`);
+    // En position som kommer medan en skrivning pågår prövas när skrivningen är klar (förut hoppades den över)
+    const seesIn = () => C.evaluate(([g, h]) => !!(((__fk.cloud.groups[g].huntCheck || {})[h] || {})['anon-carl'] || {}).in, [gid, hid]);
+    for(let i = 0; i < 25 && !(await seesIn()); i++) await W(C, 200);   // Carls telefon ser sin incheckning
+    await C.evaluate(() => { const orig = window.__fbOrig = window.__fbWrite; window.__fbHeld = []; window.__fbWrite = (...a) => new Promise(r => window.__fbHeld.push({p:String(a[2]), go:() => orig(...a).then(r)})); });   // skrivningar hålls kvar, som med dåligt nät
+    await C.evaluate(([la, ln]) => __fk.showMe(la, ln, 5), [pa.lat + 0.01, pa.lng]); await W(C, 200);   // utcheckningen väntar på nätet
+    const held = await C.evaluate(() => window.__fbHeld.filter(x => x.p.includes('huntCheck')).length);
+    await C.evaluate(([la, ln]) => __fk.showMe(la, ln, 5), [pa.lat + 0.0002, pa.lng]); await W(C, 200);   // tillbaka på passet medan den väntar
+    const held2 = await C.evaluate(() => window.__fbHeld.filter(x => x.p.includes('huntCheck')).length);
+    const tOn = Date.now(); await C.evaluate(() => { window.__fbWrite = window.__fbOrig; window.__fbHeld.splice(0).forEach(x => x.go()); });
+    for(let i = 0; i < 25 && !(chk() && chk().t > tOn); i++) await W(C, 200);   // utcheckningen skrevs före tOn, en ny incheckning efter
+    check(held === 1 && held2 === 1 && chk() && chk().in === true && chk().t > tOn, `en position som kom medan utcheckningen skrevs prövas efteråt: Carl är incheckad igen (${held}, ${held2}, ${JSON.stringify(chk())})`);
     await B.evaluate(([g, h, p, s, d, c]) => Promise.all([firebase.database().ref(`groups/${g}/huntPlan/${h}/drives`).set(d || null), firebase.database().ref(`groups/${g}/huntPlan/${h}/cur`).set(c || null),
       firebase.database().ref(`groups/${g}/huntPlan/${h}/stands/${p}`).set(s)]), [gid, hid, pA, st0, pl0.drives, pl0.cur]);
     await C.evaluate(() => { localStorage.removeItem('jk.diag'); __fk.diagStart(); for(const k of Object.keys(__fk.checkState.fail)) delete __fk.checkState.fail[k]; }); await W(C, 600); }
   // Knappen på kartan: Checka ut när man är incheckad (två tryck), Checka in när man är nära sitt pass, borta när man är långt bort
   { await at(0.0002);
+    for(let i = 0; i < 25 && !(chk() && chk().in); i++) await W(C, 200);
     const chip = async () => ({vis:await C.isVisible('#checkChip'), txt:await C.evaluate(() => document.getElementById('checkChip').textContent)});
     const c1 = await chip();
     check(chk() && chk().in && c1.vis && c1.txt.includes('Checka ut'), `incheckad visar kartan knappen Checka ut (${JSON.stringify(c1)})`);

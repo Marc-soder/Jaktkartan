@@ -283,7 +283,9 @@ function checkSet(g, hid, pid, inside, manual){
   return fb.db.ref(`groups/${g.id}/huntCheck/${hid}/${myUid()}`).set(val)
     .then(() => { delete checkState.fail[key]; toast(inside ? `Du är incheckad på ${p ? p.name || 'passet' : 'passet'}.` : `Du har checkat ut från ${p ? p.name || 'passet' : 'passet'}.`, 4000); })
     .catch(() => { checkState.fail[key] = Date.now(); diagHit('incheckning nekas'); if(manual) toast('Kunde inte checka in. Pågår jakten, och är du tilldelad passet?', 5000); })
-    .finally(() => { checkState.busy[key] = 0; });
+    // En position som kom medan en automatisk skrivning pågick hoppades över: pröva igen nu (nekas den väntar fail i stället).
+    // Inte efter en incheckning för hand, som ska gälla även om GPS:en säger att man är en bit bort.
+    .finally(() => { checkState.busy[key] = 0; if(!manual) setTimeout(checkPass, 0); });
 }
 /* Knappen på kartan: Checka in när man är nära sitt pass (inom CHECK_OUT), och Checka ut när man är incheckad.
    Syns i alla flikar, så att man inte behöver leta upp jaktkortet. Utcheckningen kräver två tryck. */
@@ -562,6 +564,14 @@ setInterval(renderDriveBar, 30000);
    när det är återsamling. prev är förra läget (undefined första gången: då larmar inget). */
 function planOnData(g, prev){
   if(prev === undefined) return;
+  // Har planen ändrats (till exempel vem som står på passet i en såt) kan en nekad incheckning gå igenom nu: pröva direkt
+  // i stället för att vänta ut pausen. Incheckningarna ändrar inte planen, så det kan inte bli en loop.
+  let replan = false;
+  for(const hid of new Set([...Object.keys(g.huntPlan || {}), ...Object.keys(prev || {})])){
+    const key = g.id + '/' + hid;
+    if(checkState.fail[key] && JSON.stringify((g.huntPlan || {})[hid] || null) !== JSON.stringify((prev || {})[hid] || null)){ delete checkState.fail[key]; replan = true; }
+  }
+  if(replan) setTimeout(checkPass, 0);
   for(const [hid, plan] of Object.entries(g.huntPlan || {})){
     const old = (prev || {})[hid] || {}, c = plan && plan.cur, oc = old.cur, call = plan && plan.call, ocall = old.call;
     const newStop = c && !c.on && (!oc || oc.t !== c.t || oc.on), newCall = call && (!ocall || ocall.t !== call.t), newStart = c && c.on && (!oc || oc.t !== c.t || !oc.on);
