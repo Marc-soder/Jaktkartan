@@ -696,6 +696,35 @@ with sync_playwright() as p:
             check(not small, f'mobil: inga fält under 16 px som får iPhone att zooma in {small}')
         check(not errs, f'mobil {scheme}: inga JS-fel {errs[:2]}')
         ctx.close()
+    # Kartknapparna på en liten telefon med statusrad och knapprad: alla i en kolumn när panelen är nedfälld, − alltid under +
+    ctx = br.new_context(viewport={'width': 362, 'height': 784}, device_scale_factor=1, is_mobile=True, has_touch=True)
+    ctx.route('**/*', route)
+    pg = ctx.new_page(); errs = []
+    pg.on('pageerror', lambda e: errs.append(str(e)))
+    pg.goto(APP); pg.wait_for_timeout(1200)
+    ctrls = """(() => { const R = e => e.getBoundingClientRect(), p = R(panel), f = R(btnAdd), b = [...document.querySelectorAll('.ctrls .ctrl')].filter(e => !e.hidden).map(R), i = R(btnZoomIn), o = R(btnZoomOut);
+      return {n:b.length, cols:new Set(b.map(r => Math.round(r.left))).size, cs:parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--cs')) || 44, w:Math.round(b[0].width),
+        over:b.filter(r => r.bottom > p.top || r.top < 0 || r.left < 0 || (r.bottom > f.top && r.top < f.bottom && r.right > f.left && r.left < f.right)).length,
+        zoom:Math.round(o.left) === Math.round(i.left) && o.top > i.bottom && o.top - i.bottom <= 10}; })()"""
+    c0 = pg.evaluate(ctrls)
+    check(c0['cs'] == 44 and c0['cols'] == 1 and c0['zoom'], f'med få knappar behåller de full storlek (44 px) i en kolumn {c0}')
+    pg.evaluate("""document.documentElement.style.setProperty('--safe-area-inset-bottom', '48px'); document.documentElement.style.setProperty('--safe-area-inset-top', '24px');
+      document.querySelectorAll('.ctrls .ctrl').forEach(b => b.hidden = false); dispatchEvent(new Event('resize')); __fk.setSheet('peek', true)""")
+    pg.wait_for_timeout(500)
+    c1 = pg.evaluate(ctrls)
+    check(c1['n'] == 11 and c1['cols'] == 1 and c1['over'] == 0 and 36 <= c1['cs'] < 44 and c1['w'] == c1['cs'] and c1['zoom'], f'alla elva knappar ryms i en kolumn ovanför plusknappen när panelen är nedfälld, lite mindre, och − ligger under + {c1}')
+    pg.screenshot(path=f'{SHOTS}/m_ctrls_peek.png')
+    pg.evaluate("__fk.setSheet('half', true)"); pg.wait_for_timeout(500)
+    c2 = pg.evaluate(ctrls)
+    check(c2['cols'] >= 2 and c2['cs'] == c1['cs'] and c2['zoom'], f'med panelen halvöppen fortsätter knapparna i fler kolumner, med samma storlek, och − ligger kvar under + {c2}')
+    pg.screenshot(path=f'{SHOTS}/m_ctrls_half.png')
+    for _ in range(2):
+        pg.evaluate("__fk.setSheet('peek', true)"); pg.wait_for_timeout(300)
+        pg.evaluate("['btnBell','btnObs','btnMesh','btnSos'].forEach(id => document.getElementById(id).hidden = true)"); pg.wait_for_timeout(300)
+    c3 = pg.evaluate(ctrls)
+    check(c3['cs'] == 44 and c3['cols'] == 1, f'döljs knappar blir de stora igen {c3}')
+    check(not errs, f'kartknapparna: inga JS-fel {errs[:2]}')
+    ctx.close()
     br.close()
 
 print('\n' + ('ALLA TESTER OK' if not fails else f'{len(fails)} FEL: ' + '; '.join(fails)))
