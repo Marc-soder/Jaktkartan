@@ -619,9 +619,19 @@ with sync_playwright() as p:
             hb = pg.locator('#handle').bounding_box(); y0 = hb['y'] + hb['height'] / 2
             pg.mouse.move(x0, y0); pg.mouse.down(); pg.mouse.move(x0, y0 + 30, steps=5); pg.mouse.move(x0, y0 + 80, steps=5); pg.mouse.up(); pg.wait_for_timeout(400)
             h2 = pg.evaluate('document.getElementById("panel").getBoundingClientRect().height')
-            check(pg.evaluate('__fk.sheet()') == 'min' and h2 < 40, f'lådan kan dras ned till bara handtaget ({h2:.0f}px)')
+            check(pg.evaluate('__fk.sheet()') == 'min' and 40 <= h2 <= 50, f'lådan kan dras ned till bara handtaget ({h2:.0f}px)')
+            mn = pg.evaluate("(() => { const h = handle.getBoundingClientRect(); return {h:h.height, head:getComputedStyle(pHead).visibility, tabs:getComputedStyle(subTabs).visibility}; })()")
+            check(mn['h'] >= 44 and mn['head'] == 'hidden' and mn['tabs'] == 'hidden', f'i lägsta läget är handtaget ett fingertryck högt, och inget halvt synligt innehåll syns under det ({mn})')
             pg.locator('#handle').tap(); pg.wait_for_timeout(400)
             check(pg.evaluate('__fk.sheet()') == 'peek', 'tryck på handtaget tar fram flikarna igen')
+            # med telefonens knapprad (Android): handtaget ligger helt ovanför den och går att dra upp igen
+            pg.evaluate("document.documentElement.style.setProperty('--safe-area-inset-bottom', '48px'); __fk.setSheet('min', true)"); pg.wait_for_timeout(400)
+            hb = pg.locator('#handle').bounding_box(); ih = pg.evaluate('innerHeight')
+            check(hb['height'] >= 44 and hb['y'] + hb['height'] <= ih - 48 + 1, f'lägsta läget: hela handtaget syns ovanför knappraden ({hb["y"]:.0f}–{hb["y"] + hb["height"]:.0f} av {ih - 48})')
+            y0 = hb['y'] + hb['height'] / 2
+            pg.mouse.move(x0, y0); pg.mouse.down(); pg.mouse.move(x0, y0 - 40, steps=5); pg.mouse.move(x0, y0 - 300, steps=5); pg.mouse.up(); pg.wait_for_timeout(400)
+            check(pg.evaluate('__fk.sheet()') in ('half', 'full'), f'från lägsta läget går lådan att dra upp igen ({pg.evaluate("__fk.sheet()")})')
+            pg.evaluate("document.documentElement.style.removeProperty('--safe-area-inset-bottom'); __fk.setSheet('peek', true)"); pg.wait_for_timeout(400)
             pg.click('#btnAdd'); pg.wait_for_timeout(500)
             check(pg.evaluate('__fk.sheet()') == 'min' and not pg.is_visible('.loupe'), 'vid placering går lådan ned till handtaget, utan förstoringsglas (det behövs inte för nålar)')
             pg.click('#placeCancel'); pg.wait_for_timeout(400)

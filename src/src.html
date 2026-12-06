@@ -445,6 +445,10 @@ details.fc-box .fc-tab{background:var(--surface)}
 #panel.peek:not(.dragging) .p-body{visibility:hidden}
 .handle{flex:none;height:22px;display:grid;place-items:center;touch-action:none;cursor:grab;border:0;background:none;width:100%;padding:0}
 .handle span{width:42px;height:5px;border-radius:3px;background:var(--line)}
+/* Lägsta läget: ett högre handtag (44 px, ett fingertryck) med tydligare streck, och inget halvt synligt innehåll under det. */
+#panel.min .handle{height:44px}
+#panel.min .handle span{width:56px;height:6px;background:var(--muted)}
+#panel.min:not(.dragging) > :not(.handle){visibility:hidden}
 .p-head{flex:none;display:flex;align-items:center;gap:4px;padding:0 max(10px,var(--sar)) 4px max(6px,var(--sal));touch-action:none;min-height:48px}
 .p-title{flex:1;min-width:0;margin:0;font:700 21px/1.15 var(--font-display);letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .p-head .iconbtn{flex:none;width:44px;height:44px;border-radius:12px}
@@ -1426,7 +1430,8 @@ function setSvampMode(on){
 
 /* ---------- Panel / bottenlåda ---------- */
 let sheet = 'peek';
-function peekH(){ return $('#handle').offsetHeight + $('#pHead').offsetHeight + $('#subTabs').offsetHeight; }
+const HANDLE_H = 22, MIN_H = 44;
+function peekH(){ return HANDLE_H + $('#pHead').offsetHeight + $('#subTabs').offsetHeight; }
 function sheetHeight(s){
   const vh = window.innerHeight;
   if(s === 'full') return Math.round(vh - 64);
@@ -1434,11 +1439,13 @@ function sheetHeight(s){
   if(s === 'min') return minH();
   return peekH();
 }
-/* Lägsta läget: bara handtaget syns, så att kartan och korset får mer plats. */
-function minH(){ return $('#handle').offsetHeight + 4; }
+/* Lägsta läget: bara handtaget syns, så att kartan och korset får mer plats. Det ska ändå gå lätt att få tag i,
+   även precis ovanför telefonens knapprad, så handtaget är ett fingertryck högt (44 px). */
+function minH(){ return MIN_H; }
 function setSheet(s, noAnim){
   sheet = s;
   $('#panel').classList.toggle('peek', (s === 'peek' || s === 'min') && !isDesktop());
+  $('#panel').classList.toggle('min', s === 'min' && !isDesktop());
   if(isDesktop()){ document.documentElement.style.setProperty('--sheet-h','0px'); $('#panel').style.height = ''; return; }
   const px = sheetHeight(s);
   const panel = $('#panel');
