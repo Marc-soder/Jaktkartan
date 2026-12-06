@@ -1421,7 +1421,7 @@ function jaktClick(e){
   else if(act === 'invite') openInvite(g);
   else if(act === 'group-leave') confirmClick(b, 'Tryck igen för att lämna', () => { stopSharing(); fb.db.ref(`groups/${g.id}/members/${myUid()}`).remove().then(() => forgetGroup(g.id)).catch(fail()); });
   // Meddelandenyckeln tas bort först: när gästposten är borta får gästen inte längre skriva i laget
-  else if(act === 'guest-leave'){ stopSharing(); fb.db.ref(`groups/${g.id}/msgKeys/${myUid()}`).remove().catch(() => {}).then(() => fb.db.ref(`groups/${g.id}/guests/${myUid()}`).remove()).catch(() => {}).then(() => forgetGroup(g.id)); }
+  else if(act === 'guest-leave'){ g.leaving = true; stopSharing(); fb.db.ref(`groups/${g.id}/msgKeys/${myUid()}`).remove().catch(() => {}).then(() => fb.db.ref(`groups/${g.id}/guests/${myUid()}`).remove()).catch(() => {}).then(() => forgetGroup(g.id)); }
   else if(act === 'group-del') confirmClick(b, 'Tryck igen: allt i laget raderas', () => { const codes = {}; for(const hv of Object.values(g.hunts || {})) if(hv && hv.code) codes['huntCodes/' + hv.code] = null;
     (Object.keys(codes).length ? fb.db.ref().update(codes) : Promise.resolve()).catch(() => {}).then(() => fb.db.ref('groups/' + g.id).remove()).then(() => { forgetGroup(g.id); toast('Jaktlaget är borttaget'); }).catch(fail()); });
 }

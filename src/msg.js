@@ -81,7 +81,8 @@ async function msgDecrypt(g, m){
 
 /* Publicera min nyckel i laget (och uppdatera namnet). Gäster märker nyckeln med sin jakt. */
 async function msgPublish(g){
-  if(!fb || !cloud.user || !g || !msgCryptoOk()) return;
+  // g.leaving: gästen håller på att lämna jakten, och nyckeln ska inte läggas tillbaka
+  if(!fb || !cloud.user || !g || g.leaving || !msgCryptoOk()) return;
   if(g.kind === 'member' ? !(g.members || {})[myUid()] : !(g.guest && g.guest.hid)) return;
   let me; try { me = await myMsgKey(); } catch(e){ return; }
   const cur = ((g.msgKeys || {})[myUid()] || {})[me.did], hid = g.kind === 'guest' ? g.guest.hid : null;
