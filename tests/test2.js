@@ -35,7 +35,14 @@ const FAKE = `
 window.firebase = (function(){
   const who = new URLSearchParams(location.search).get('u');
   let user = null; const cbs = [], subs = {}; let n = 0;
-  const fire = () => cbs.forEach(cb => cb(user));
+  // Bara när testet ber om det: inloggningen sparas mellan sidladdningar (som i riktiga Firebase), och "utan täckning"
+  // svarar databasen aldrig och skrivningar väntar tills __fbOnline() körs (som Firebase gör).
+  const ls = k => { try { return localStorage.getItem(k); } catch(e){ return null; } };
+  const keep = ls('__fbKeep') === '1'; let offline = ls('__fbOffline') === '1'; const held = [], heldW = [];
+  window.__fbHeld = () => heldW.length;
+  window.__fbOnline = () => { offline = false; try { localStorage.removeItem('__fbOffline'); } catch(e){}
+    held.splice(0).forEach(([id, p]) => { if(subs[id]) window.__fbSub(uid(), id, p); }); heldW.splice(0).forEach(f => f()); };
+  const fire = () => { if(keep) try { localStorage.setItem('__fbUser', JSON.stringify(user)); } catch(e){} cbs.forEach(cb => cb(user)); };
   const snap = (v, key) => ({val: () => v, exists: () => v !== null && v !== undefined, key});
   window.__fbEmit = (id, v) => { if(subs[id]) subs[id].cb(snap(v)); };
   window.__fbDeny = id => { if(subs[id]){ const e = subs[id].err; delete subs[id]; if(e) e(new Error('permission_denied')); } };
@@ -49,14 +56,16 @@ window.firebase = (function(){
     signInWithCredential(c){ return c && c.idToken === 'google-' + who ? google() : Promise.reject(new Error('auth/invalid-credential')); },
     signInAnonymously(){ user = {uid:'anon-' + who, displayName:null, isAnonymous:true}; fire(); return Promise.resolve(); },
     signOut(){ user = null; fire(); return Promise.resolve(); } };
+  if(keep){ try { const k = JSON.parse(ls('__fbUser') || 'null'); if(k) user = k.isAnonymous ? k : mkUser(k); } catch(e){} }
   const authFn = () => auth; authFn.GoogleAuthProvider = function(){}; authFn.GoogleAuthProvider.credential = t => ({idToken:t});
-  const wr = (kind, p, v) => window.__fbWrite(uid(), kind, p, v === undefined ? null : v).then(ok => { if(!ok) throw new Error('PERMISSION_DENIED'); });
+  const wr0 = (kind, p, v) => window.__fbWrite(uid(), kind, p, v === undefined ? null : v).then(ok => { if(!ok) throw new Error('PERMISSION_DENIED'); });
+  const wr = (kind, p, v) => offline ? new Promise((res, rej) => heldW.push(() => wr0(kind, p, v).then(res, rej))) : wr0(kind, p, v);
   const ref = p => { p = String(p || '').replace(/^\\/+|\\/+$/g, ''); const ids = [];
-    return { on(ev, cb, err){ const id = ++n; subs[id] = {cb, err}; ids.push(id); window.__fbSub(uid(), id, p); },
+    return { on(ev, cb, err){ const id = ++n; subs[id] = {cb, err}; ids.push(id); if(offline) held.push([id, p]); else window.__fbSub(uid(), id, p); },
       off(){ ids.forEach(id => { delete subs[id]; window.__fbUnsub(id); }); },
       set: v => wr('set', p, v), update: v => wr('update', p, v), remove: () => wr('set', p, null),
       push: v => { const k = 'k' + Date.now().toString(36) + (++n); return wr('set', p + '/' + k, v).then(() => ({key:k})); },
-      get: () => window.__fbGet(uid(), p).then(r => { if(!r.ok) throw new Error('PERMISSION_DENIED'); return snap(r.val); }),
+      get: () => (offline ? new Promise(() => {}) : window.__fbGet(uid(), p)).then(r => { if(!r.ok) throw new Error('PERMISSION_DENIED'); return snap(r.val); }),
       onDisconnect: () => ({remove: () => { window.__od++; return Promise.resolve(); }}) }; };
   const db = {ref}; const dbFn = () => db;
   const apps = [];
@@ -1047,6 +1056,15 @@ async function inviteRevokeAll(){
   { const t0 = hp().alice.t;
     await A.evaluate(() => { __fk.cloud.lastSent = 0; __fk.gpsPos({coords:{latitude:58.72, longitude:14.61, accuracy:12}}); }); await W(A, 700);
     check(hp().alice.t > t0 && Math.abs(hp().alice.lat - 58.72) < 1e-6, 'i fickläget skickas positionen som vanligt'); }
+  // Webben: står man still skickas positionen var 20:e sekund i stället för var 8:e. Rör man sig skickas den direkt igen.
+  { const pos = (lat, back) => A.evaluate(([la, b]) => { __fk.cloud.lastSent = Date.now() - b; __fk.gpsPos({coords:{latitude:la, longitude:14.61, accuracy:12}}); return Date.now() - __fk.cloud.lastSent < 1000; }, [lat, back]);
+    const base = await A.evaluate(() => ({save:__fk.power.on || __fk.checkedIn(), nat:__fk.NAT.on}));
+    await A.evaluate(() => Object.assign(__fk.still, {at:{lat:58.72, lng:14.61}, t:Date.now() - 31000, on:false}));
+    const s1 = await pos(58.72001, 9000), on1 = await A.evaluate(() => __fk.still.on);
+    const s2 = await pos(58.72002, 20500), s3 = await pos(58.72060, 9000), on3 = await A.evaluate(() => __fk.still.on);
+    check(!base.save && !base.nat && on1 && !s1 && s2 && s3 && !on3, `webben: stilla skickas positionen var 20:e sekund, i rörelse var 8:e (${JSON.stringify({base, on1, s1, s2, s3, on3})})`);
+    await pos(58.72061, 9000);
+    check(!(await A.evaluate(() => __fk.still.on)), 'webben: efter en förflyttning räknas man inte som stilla förrän efter 30 s'); }
   { const k = await A.locator('#pkKnob').boundingBox(), tr = await A.locator('#pkSlide').boundingBox(), y = k.y + k.height / 2;
     await A.mouse.move(k.x + k.width / 2, y); await A.mouse.down(); await A.mouse.move(k.x + tr.width / 2, y, {steps:5}); await A.mouse.up(); await W(A, 150);
     const half = await A.evaluate(() => __fk.pocket.on);
@@ -1205,7 +1223,32 @@ async function inviteRevokeAll(){
     await BN.evaluate(([g, h]) => { delete __fk.cloud.groups[g].huntCheck[h].bob; }, [gid, hid]);
     await emit(58.72301, 9000);
     const iv4 = await ivs();
-    check(!(await BN.evaluate(() => __fk.checkedIn())) && iv4[iv4.length - 1] === 10000 && iv4.length === 2 && (await puts()) === p3 + 1, `utcheckad mäter telefonen var 10:e sekund igen (${iv4})`); }
+    check(!(await BN.evaluate(() => __fk.checkedIn())) && iv4[iv4.length - 1] === 10000 && iv4.length === 2 && (await puts()) === p3 + 1, `utcheckad mäter telefonen var 10:e sekund igen (${iv4})`); 
+    // Står man still (inom 25 m i 30 s) mäter telefonen var 20:e sekund, och varje mätning skickas. Första mätningen
+    // som visar att man rör sig ger var 10:e sekund igen.
+    await emit(58.72302, 9000);
+    const iv5 = await ivs();
+    check(iv5.length === 2 && !(await BN.evaluate(() => __fk.still.on)), `efter några sekunder på samma plats mäts fortfarande var 10:e sekund (${iv5})`);
+    await BN.evaluate(() => { __fk.still.t -= 31000; }); await emit(58.72305, 9000);
+    const iv6 = await ivs(), p6 = await puts();
+    check(await BN.evaluate(() => __fk.still.on) && iv6[iv6.length - 1] === 20000 && iv6.length === 3 && p6 === p3 + 3, `står man still i 30 s mäter telefonen var 20:e sekund (${iv6})`);
+    await emit(58.72306, 19500);
+    check((await puts()) === p6 + 1, 'stillastående skickas varje mätning (var 20:e sekund), även om den kommer lite före 20 s');
+    await BN.evaluate(([g, h]) => { const G = __fk.cloud.groups[g]; G.huntCheck[h] = Object.assign({}, G.huntCheck[h], {bob:{pid:'x', in:true, t:Date.now()}}); }, [gid, hid]);
+    await emit(58.72307, 9000);
+    const iv7 = await ivs();
+    check(iv7[iv7.length - 1] === 60000, `incheckad på passet är det fortfarande varje minut, även när man står still (${iv7})`);
+    await BN.evaluate(([g, h]) => { delete __fk.cloud.groups[g].huntCheck[h].bob; }, [gid, hid]);
+    await emit(58.72308, 9000);
+    const iv8 = await ivs();
+    check(iv8[iv8.length - 1] === 20000, `utcheckad och still: var 20:e sekund (${iv8})`);
+    await emit(58.72350, 9000);   // 55 m
+    const iv9 = await ivs();
+    check(!(await BN.evaluate(() => __fk.still.on)) && iv9[iv9.length - 1] === 10000 && iv9.length === iv8.length + 1, `rör man sig går telefonen tillbaka till var 10:e sekund direkt (${iv9})`);
+    await BN.evaluate(() => { __fk.still.t -= 31000; }); await emit(58.72351, 9000);
+    check((await ivs()).pop() === 20000, 'stilla igen: var 20:e sekund');
+    await BN.evaluate(() => __fk.natGpsStart()); await W(BN, 200);
+    check((await nat('JaktGps', 'start')).pop().opts.interval === 10000 && !(await BN.evaluate(() => __fk.still.on)), 'startas GPS-tjänsten om börjar den på var 10:e sekund'); }
   // Meddelande när appen ligger i bakgrunden: avisering i telefonen
   await W(BN, 500); await team(C, 'chat'); await C.click(`[data-j="msg-new"][data-h="${hid}"]`); await W(C, 200);
   await C.fill('#msgText', 'Vildsvin mot pass 3'); await C.click('#msgSend'); await W(C, 900); await W(BN, 900); await team(C, 'jakt');
@@ -1944,6 +1987,58 @@ async function inviteRevokeAll(){
   await M.locator('#handle').tap(); await W(M, 400); await M.screenshot({path:shot('m_jakt.png')});
   check(await M.evaluate(() => document.documentElement.scrollWidth) <= 390, 'mobil: Jakt-fliken utan sidscroll');
   check(await M.evaluate(() => document.getElementById('heatBox').hidden), 'den som inte är jaktledare eller admin ser ingen värmekarta');
+  // ---- Lagens data offline: en kopia i IndexedDB per inloggad användare ----
+  { const O = await mkPage(browser, 'alice');
+    const drop = () => { for(let i = subs.length - 1; i >= 0; i--) if(subs[i].page === O) subs.splice(i, 1); };
+    const idb = () => O.evaluate(() => new Promise(res => { const r = indexedDB.open('jk-team'); r.onerror = () => res(null);
+      r.onupgradeneeded = () => { r.transaction.abort(); res(null); };
+      r.onsuccess = () => { const db = r.result; if(!db.objectStoreNames.contains('teams')){ db.close(); res(null); return; }
+        const q = db.transaction('teams').objectStore('teams').getAll(); q.onsuccess = () => { db.close(); res(q.result); }; q.onerror = () => { db.close(); res(null); }; }; }));
+    const rec = async () => ((await idb()) || []).find(x => x.uid === 'alice') || null;
+    const until = async (f, ms) => { for(let i = 0; i < (ms || 4000) / 100; i++){ if(await f()) return true; await W(O, 100); } return false; };
+    const myPins = async () => (await st(O)).pins.filter(p => p.areaId === aid).map(p => p.id).sort();
+    await O.evaluate(() => localStorage.setItem('__fbKeep', '1')); drop(); await O.reload(); await W(O, 500);
+    await go(O, 'konto'); await O.click('[data-j="login-google"]'); await W(O, 700);
+    check(await until(async () => { const r = await rec(); return r && r.groups[gid] && r.groups[gNew]; }), 'inloggad: lagen sparas i IndexedDB under användaren');
+    { const r = await rec(), d = r.groups[gid], G = data.groups[gid];
+      const cj = v => JSON.stringify(v == null ? {} : v, (k, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.keys(x).sort().reduce((o, kk) => { o[kk] = x[kk]; return o; }, {}) : x);
+      const same = {keys:Object.keys(d).sort().join() === 'areas,huntPlan,hunts,members,meta,pins,types', meta:cj(d.meta) === cj(G.meta), members:cj(d.members) === cj(G.members), areas:cj(d.areas) === cj(G.areas),
+        pins:cj(d.pins) === cj(G.pins), types:cj(d.types) === cj(G.types), hunts:cj(d.hunts) === cj(G.hunts), plan:cj(d.huntPlan) === cj(G.huntPlan)};
+      check(Object.values(same).every(Boolean) && Object.keys(d.pins[aid] || {}).length >= 2, `kopian har lagets namn, medlemmar, områden, nålar, typer, jakter och jaktplan (${JSON.stringify(same)})`);
+      check(!/huntPos|huntTrail|huntMsg|huntObs|huntCheck|huntPhone|msgKeys|sos/.test(JSON.stringify(Object.keys(d))) && (await O.evaluate(() => localStorage.getItem('jk.teamUid'))) === 'alice', 'positioner, spår, meddelanden och annan delad jaktdata sparas inte'); }
+    // Tas man bort ur ett lag försvinner det ur kopian direkt
+    delete data.userGroups.alice[gNew]; await pump(); await W(O, 300);
+    check(await until(async () => { const r = await rec(); return r && r.groups[gid] && !r.groups[gNew]; }, 1000), 'ett lag man inte längre är med i tas bort ur kopian direkt');
+    data.userGroups.alice[gNew] = 'member'; await pump(); await W(O, 300);
+    // Utan täckning: inget svar från databasen. Laget visas från kopian direkt, men går inte att ändra.
+    await until(async () => { const r = await rec(); return r && r.groups[gNew]; });
+    const pins0 = await myPins(), gone = pins0[0];
+    check(pins0.length >= 2, `nålarna i lagets område syns (${pins0.length})`);
+    await O.evaluate(() => localStorage.setItem('__fbOffline', '1')); drop(); await O.reload(); await W(O, 900);
+    const off = await O.evaluate(g => { const G = __fk.cloud.groups[g]; return {user:__fk.cloud.user && __fk.cloud.user.uid, cached:!!(G && G.cached), live:G && Object.keys(G.live).length, edit:G ? __fk.canEditGroup(G) : null, pos:G && Object.keys(G.huntPos).length, hunts:__fk.calHunts().filter(x => x.g === G).length}; }, gid);
+    check(off.user === 'alice' && off.cached && off.live === 0 && JSON.stringify(await myPins()) === JSON.stringify(pins0) && (await st(O)).areas.some(a => a.id === aid && a.gid === gid) && off.hunts === Object.keys(data.groups[gid].hunts || {}).length,
+      `utan täckning visas lagets område, nålar och jakter från kopian (${JSON.stringify(off)})`);
+    check(off.edit === false && off.pos === 0, 'laget från kopian går inte att ändra förrän molnet har svarat, och inga positioner visas');
+    await go(O, 'jakt');
+    check((await O.innerText('#paneJakt')).includes('Älglaget') && (await O.innerText('#paneJakt')).includes('Andra laget'), 'lagen syns under Jakt utan täckning');
+    // Under tiden tas en nål bort i molnet. Sparar appen något (kartan flyttas) skrivs inget tillbaka.
+    delete data.groups[gid].pins[aid][gone];
+    await O.evaluate(() => { document.querySelector('#btnZoomIn').click(); }); await W(O, 600);
+    check((await O.evaluate(() => window.__fbHeld())) === 0, 'utan täckning köas inga skrivningar från kopian');
+    await O.evaluate(() => window.__fbOnline()); await W(O, 900);
+    const on = await O.evaluate(g => { const G = __fk.cloud.groups[g]; return {live:__fk.tcLive(G), edit:__fk.canEditGroup(G)}; }, gid);
+    check(on.live && on.edit && !(await myPins()).includes(gone) && !data.groups[gid].pins[aid][gone], `när molnet svarar ersätts kopian: den borttagna nålen försvinner och kommer inte tillbaka (${JSON.stringify(on)})`);
+    check(await until(async () => { const r = await rec(); return r && r.groups[gid] && !r.groups[gid].pins[aid][gone]; }), 'kopian sparas om med molnets data');
+    // Firebase går inte att ladda alls: kopian visas ändå
+    await O.route('**/*firebase-app-compat*', r => r.abort()); drop(); await O.reload(); await W(O, 900);
+    check((await O.evaluate(() => __fk.cloud.status)) === 'error' && (await st(O)).areas.some(a => a.id === aid) && (await myPins()).length === pins0.length - 1, 'går Firebase inte att ladda visas lagets område och nålar från kopian');
+    await O.unroute('**/*firebase-app-compat*'); drop(); await O.reload(); await W(O, 900);
+    // Utloggning rensar kopian
+    await go(O, 'konto'); await O.click('[data-j="logout"]'); await W(O, 600);
+    check(await until(async () => !(await rec())) && (await O.evaluate(() => localStorage.getItem('jk.teamUid'))) === null && !(await st(O)).areas.some(a => a.gid), 'utloggning rensar kopian och lagets områden');
+    await O.evaluate(() => localStorage.setItem('__fbOffline', '1')); drop(); await O.reload(); await W(O, 900);
+    check(!(await st(O)).areas.some(a => a.gid) && !(await O.evaluate(() => Object.keys(__fk.cloud.groups).length)), 'efter utloggning visas inget från laget vid start');
+    check(!O.errs.length, `offlinekopian: inga JS-fel ${O.errs.slice(0, 2)}`); }
   await browser.close(); server.close();
   console.log(`\n${passes} PASS, ${fails.length} FAIL` + (fails.length ? '\n' + fails.join('\n') : ''));
   process.exitCode = fails.length ? 1 : 0;

@@ -78,8 +78,8 @@ function windAnim(on){
 function windFrame(t){
   wind.raf = 0;
   const d = windCur(), cv = wind.canvas; if(!d || !cv || cv.hidden) return;
-  // Utan sparläge: rita bara om cirka 30 gånger i sekunden (varannan skärmuppdatering)
-  if(!power.on && t - (wind.lastT || 0) < WIND_FRAME_MS - 4){ wind.raf = requestAnimationFrame(windFrame); return; }
+  // Kom skärmuppdateringen för tidigt: vänta på nästa (aldrig tätare än WIND_FRAME_MS)
+  if(t - (wind.lastT || 0) < WIND_FRAME_MS - 4){ wind.raf = requestAnimationFrame(windFrame); return; }
   wind.lastT = t;
   if(!document.hidden){
     const size = map.getSize(), dpr = window.devicePixelRatio || 1;
@@ -111,9 +111,11 @@ function windFrame(t){
     g.restore();
     wind.frames = (wind.frames || 0) + 1;
   }
-  // I sparläget ritas pilarna om cirka tio gånger i sekunden. Med släckt skärm pausar webbläsaren ritandet helt.
-  if(power.on) wind.tmo = setTimeout(() => { wind.tmo = 0; wind.raf = requestAnimationFrame(windFrame); }, POWER_FRAME_MS);
-  else wind.raf = requestAnimationFrame(windFrame);
+  // Pilarna ritas om tio gånger i sekunden, med eller utan sparläge. Nästa bild väntar på skärmuppdateringen
+  // (requestAnimationFrame), därför startas väntan en halv skärmuppdatering tidigare. Med släckt skärm pausar
+  // webbläsaren ritandet helt.
+  const wait = Math.max(0, WIND_FRAME_MS - WIND_RAF_SLACK_MS - (performance.now() - t));
+  wind.tmo = setTimeout(() => { wind.tmo = 0; wind.raf = requestAnimationFrame(windFrame); }, wait);
 }
 map.on('moveend', () => { if(windOn()) windFetch(); });
 $('#popWind').addEventListener('change', e => setWind(e.target.checked));
@@ -276,16 +278,16 @@ setTimeout(diagStart, 0);
 /* ---------- Sparläge ----------
    Slås på när man är incheckad på sitt pass under en pågående jakt och inte har rört skärmen på 30 sekunder,
    och (där webbläsaren berättar det, t.ex. Android) när batteriet är under 20 % och telefonen inte laddas.
-   Då mäter GPS:en mer sällan, positionen skickas mer sällan och vindpilar och kompass ritas om cirka tio gånger
-   i sekunden. Ett tryck på skärmen, att lämna passet eller att peka mot en förbjuden riktning ger full fart direkt. */
+   Då mäter GPS:en mer sällan, positionen skickas mer sällan och kompassen ritas om cirka tio gånger i sekunden
+   (vindpilarna ritas alltid om i den takten). Ett tryck på skärmen, att lämna passet eller att peka mot en förbjuden riktning ger full fart direkt. */
 const power = {on:false, touch:Date.now(), battery:null, reason:''};
 const POWER_IDLE_MS = 30000, POWER_FRAME_MS = 100;
 // Har telefonen pekat mot en förbjuden skjutriktning är det full fart en stund till (annars slog sparläget av och på,
 // med etiketten och GPS:en, varje gång kompassen darrade kring gränsen)
 const POWER_NOFIRE_HOLD_MS = 15000, NOFIRE_HYST = 5;
-// Utan sparläge: vindpilarna ritas om 30 gånger i sekunden och kompassen högst 20 (rörelsen är långsam, så det syns inte,
-// men det halverar arbetet för processorn och grafiken jämfört med skärmens 60).
-const WIND_FRAME_MS = 33, COMPASS_FRAME_MS = 50;
+// Vindpilarna ritas om tio gånger i sekunden för alla, även utan sparläge (de rör sig långsamt, så det syns knappt,
+// men det är en sjättedel av arbetet för processorn och grafiken jämfört med skärmens 60). Kompassen högst 20 gånger.
+const WIND_FRAME_MS = 100, WIND_RAF_SLACK_MS = 8, COMPASS_FRAME_MS = 50;
 const powerAllowed = () => state.settings.powerSave !== false;
 const powerOn = () => power.on;
 function powerReason(){
