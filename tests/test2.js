@@ -734,6 +734,56 @@ async function inviteRevokeAll(){
     await B.click('#plClose'); await W(B, 200);
     await B.evaluate(([g, h, p]) => Promise.all(['drives', 'cur', 'call', 'next'].map(k => firebase.database().ref(`groups/${g}/huntPlan/${h}/${k}`).set(p[k] || null)).concat([firebase.database().ref(`groups/${g}/huntMsg/${h}`).remove()])), [gid, hid, pl0]); await W(C, 600);
     for(const P of [A, B, C]) await P.evaluate(() => { const m = __fk.msgPlain(); for(const k of Object.keys(m)) delete m[k]; }); }
+  // Jaktledaren på kartan: nästa såt och återsamling i passets ruta, och såtens namn går att trycka på
+  { const pl0 = JSON.parse(JSON.stringify(data.groups[gid].huntPlan[hid])), P = () => data.groups[gid].huntPlan[hid];
+    const sq = (la, ln, r) => `${la - r},${ln - r};${la + r},${ln - r};${la + r},${ln + r};${la - r},${ln + r}`;
+    await B.evaluate(([g, h, d]) => Promise.all([
+      firebase.database().ref(`groups/${g}/huntPlan/${h}/drives`).set(d),
+      ...['cur', 'call', 'next', 'meets'].map(k => firebase.database().ref(`groups/${g}/huntPlan/${h}/${k}`).set(null))]), [gid, hid, {
+      k1:{name:'Såt Norr', ring:sq(pa.lat, pa.lng, 0.002), ord:0, pass:{[pA]:{who:'Kalle utan app'}}}, k2:{name:'Såt Syd', ring:sq(pa.lat - 0.001, pa.lng + 0.001, 0.002), ord:1}, k3:{name:'Såt Långt bort', ring:sq(pa.lat + 0.02, pa.lng, 0.001), ord:2}}]); await W(B, 700);
+    const popPin = async Q => { await Q.evaluate(() => __fk.map.closePopup()); await Q.evaluate(k => __fk.gotoPin(k), pA); for(let i = 0; i < 20 && !(await Q.locator('.leaflet-popup .pp').count()); i++) await W(Q, 150); await W(Q, 150); };
+    await popPin(B);
+    const pk = async () => B.evaluate(() => [...document.querySelectorAll('.leaflet-popup [data-pk]')].map(b => b.dataset.pk + (b.dataset.d ? ':' + b.dataset.d : '')).join(','));
+    check(await pk() === 'next:k2,call,meet:k1', `jaktledaren får i passets ruta: nästa såt bland såtarna där passet ligger, återsamling här och samling efter såten (${await pk()})`);
+    await B.screenshot({path:shot('b_pass_lead.png')});
+    await popPin(C);
+    check(await C.locator('.leaflet-popup .pp-lead').count() === 0, 'gästen får inga jaktledarval i passets ruta');
+    await C.evaluate(() => __fk.map.closePopup());
+    await B.click('.leaflet-popup [data-pk="next"][data-d="k2"]'); await W(B, 600);
+    check(P().next === 'k2', 'Nästa såt i passets ruta gör den såten till nästa');
+    await popPin(B);
+    await B.click('.leaflet-popup [data-pk="call"]'); await W(B, 800);
+    const pinName = await B.evaluate(k => __fk.pinById(k).name, pA), ms = Object.entries(P().meets || {});
+    check(ms.length === 1 && ms[0][1].name === pinName && Math.abs(ms[0][1].lat - pa.lat) < 1e-9 && P().call && P().call.mid === ms[0][0] && P().call.name === pinName, `Återsamling här skapar en samlingsplats vid passet och kallar alla dit (${JSON.stringify(P().call)})`);
+    await popPin(B);
+    await B.click('.leaflet-popup [data-pk="meet"][data-d="k2"]'); await W(B, 600);
+    check(P().drives.k2.meet === ms[0][0] && Object.keys(P().meets).length === 1, 'Samling här efter såten väljer passet som samlingsplats efter nästa såt, utan att skapa en till');
+    // Såtens namn på kartan
+    const lbl = (Q, t) => Q.evaluate(t => { let r = null; __fk.planLayer().eachLayer(l => { const e = l.getElement && l.getElement(); if(e && e.classList.contains('plan-lbl') && e.textContent.includes(t)) r = {tap:e.classList.contains('leaflet-interactive')}; }); return r; }, t);
+    const tapLbl = (Q, t) => Q.evaluate(t => { __fk.planLayer().eachLayer(l => { const e = l.getElement && l.getElement(); if(e && e.classList.contains('plan-lbl') && e.textContent.includes(t)) l.fire('click', {latlng:l.getLatLng()}); }); }, t);
+    check((await lbl(B, 'Såt Syd') || {}).tap && !((await lbl(C, 'Såt Syd')) || {tap:true}).tap, 'såtens namn på kartan går att trycka på för jaktledaren, inte för gästen');
+    await tapLbl(B, 'Såt Syd'); await W(B, 300);
+    check(await B.locator('.leaflet-popup .drive-pp [data-dk="start"]').count() === 1 && await B.locator('.leaflet-popup .drive-pp [data-dk="next"]').count() === 0 && await B.inputValue('.leaflet-popup select[data-dk="meet"]') === ms[0][0], 'såtens ruta har Starta såten och visar samlingsplatsen efter den');
+    await B.screenshot({path:shot('b_drive_pop.png')});
+    await B.click('.leaflet-popup [data-dk="start"]'); await W(B, 800);
+    check(P().cur && P().cur.on && P().cur.did === 'k2' && !P().next, 'Starta såten i såtens ruta på kartan');
+    await tapLbl(B, 'Såt Långt bort'); await W(B, 300);
+    check(await B.locator('.leaflet-popup .drive-pp [data-dk="start"]').count() === 0 && await B.locator('.leaflet-popup .drive-pp [data-dk="next"]').count() === 1, 'medan en såt pågår kan en annan bara göras till nästa, inte startas');
+    await B.click('.leaflet-popup [data-dk="next"]'); await W(B, 600);
+    check(P().next === 'k3', 'Gör till nästa såt i såtens ruta');
+    const callT = (P().call || {}).t || 0;   // när såten startade togs den förra återsamlingen bort
+    await tapLbl(B, 'Såt Syd'); await W(B, 300);
+    await B.click('.leaflet-popup [data-dk="stop"]'); await W(B, 150); await B.click('.leaflet-popup [data-dk="stop"]'); await W(B, 900);
+    check(!P().cur.on && P().call && P().call.mid === ms[0][0] && P().call.t > callT, 'Bryt såten i såtens ruta, och alla kallas till samlingsplatsen');
+    // Placera skyttar: alla jaktens pass med full styrka, även utanför den valda såten
+    await B.evaluate(([g, h]) => __fk.planMapStart(__fk.cloud.groups[g], h, 'k3'), [gid, hid]); await W(B, 600);
+    check(await B.evaluate(k => { const e = __fk.map.getContainer(); const m = __fk.findMarker(k); return e.classList.contains('drive-focus') && !!m && m.getElement().classList.contains('pin-in'); }, pA), 'i Placera skyttar syns passen med full styrka även utanför den valda såten');
+    await B.evaluate(() => { const t = __fk.state().types.find(x => x.id === 't-pass'); t.visible = false; __fk.renderAll(); }); await W(B, 400);
+    check(await B.locator('.pm-icon.lone').count() >= 1 && (await B.locator('.pm-icon.lone .pm-lbl').allInnerTexts()).length >= 1, 'är passnålarna avslagna under Kartlager syns de lediga passen ändå i Placera skyttar');
+    await B.evaluate(() => { const t = __fk.state().types.find(x => x.id === 't-pass'); t.visible = true; __fk.renderAll(); }); await W(B, 300);
+    await B.evaluate(() => __fk.planMapStop(false)); await W(B, 300);
+    await B.evaluate(([g, h, p]) => Promise.all(['drives', 'cur', 'call', 'next', 'meets'].map(k => firebase.database().ref(`groups/${g}/huntPlan/${h}/${k}`).set(p[k] || null)).concat([firebase.database().ref(`groups/${g}/huntMsg/${h}`).remove()])), [gid, hid, pl0]); await W(C, 600);
+    for(const Q of [A, B, C]) await Q.evaluate(() => { __fk.map.closePopup(); const m = __fk.msgPlain(); for(const k of Object.keys(m)) delete m[k]; }); }
   await C.context().setGeolocation({latitude:58.72, longitude:14.61, accuracy:12});
   await C.evaluate(() => __fk.showMe(58.72, 14.61, 12)); await W(C, 600);
   // ---- Jag deltar: positionen delas automatiskt ----
