@@ -186,7 +186,11 @@ function myNoFireMask(){
    längre bort än CHECK_OUT (glappet gör att det inte slår av och på när GPS:en hoppar). Det går också för hand.
    Har man själv sagt att man lämnar passet checkas man inte in automatiskt igen förrän man har varit borta från det. */
 const CHECK_IN = 40, CHECK_OUT = 100;
-const checkState = {busy:{}, manualOut:{}};
+const checkState = {busy:{}, manualOut:{}, fail:{}};
+// Nekas en automatisk incheckning görs inget nytt försök på en minut. Förut försökte appen igen vid varje position:
+// skrivningen syntes först på telefonen och togs sedan tillbaka, GPS-intervallet byttes, telefonen gav en ny position,
+// och allt ritades om ungefär tio gånger i sekunden (skärmen blinkade och knapparna gick inte att trycka på).
+const CHECK_RETRY_MS = 60000;
 const checkOf = (g, hid, u) => ((g.huntCheck || {})[hid] || {})[u || myUid()] || null;
 /* Mina pass i pågående jakter: [{g, hid, p}] */
 function myStands(){
@@ -205,17 +209,46 @@ function checkSet(g, hid, pid, inside, manual){
   const p = pinById(pid), key = g.id + '/' + hid;
   if(manual) checkState.manualOut[key] = !inside;
   checkState.busy[key] = Date.now();
-  return fb.db.ref(`groups/${g.id}/huntCheck/${hid}/${myUid()}`).set({pid, in:!!inside, t:Date.now(), name:myName()})
-    .then(() => toast(inside ? `Du är incheckad på ${p ? p.name || 'passet' : 'passet'}.` : `Du har checkat ut från ${p ? p.name || 'passet' : 'passet'}.`, 4000))
-    .catch(() => { if(manual) toast('Kunde inte checka in. Pågår jakten, och är du tilldelad passet?', 5000); })
+  // Har jakten pass per såt står man på passet i såten som gäller: reglerna kontrollerar det mot drives/<did>/pass
+  const plan = planOf(g, hid), f = perDrive(plan) ? planFocus(plan) : null, val = {pid, in:!!inside, t:Date.now(), name:myName()};
+  if(f && f.did) val.did = f.did;
+  return fb.db.ref(`groups/${g.id}/huntCheck/${hid}/${myUid()}`).set(val)
+    .then(() => { delete checkState.fail[key]; toast(inside ? `Du är incheckad på ${p ? p.name || 'passet' : 'passet'}.` : `Du har checkat ut från ${p ? p.name || 'passet' : 'passet'}.`, 4000); })
+    .catch(() => { checkState.fail[key] = Date.now(); diagHit('incheckning nekas'); if(manual) toast('Kunde inte checka in. Pågår jakten, och är du tilldelad passet?', 5000); })
     .finally(() => { checkState.busy[key] = 0; });
 }
+/* Knappen på kartan: Checka in när man är nära sitt pass (inom CHECK_OUT), och Checka ut när man är incheckad.
+   Syns i alla flikar, så att man inte behöver leta upp jaktkortet. Utcheckningen kräver två tryck. */
+function renderCheckChip(){
+  const b = $('#checkChip'); if(!b) return;
+  let show = null;
+  if(fb && cloud.user) for(const {g, hid, p} of myStands()){
+    const c = checkOf(g, hid), isIn = !!(c && c.in && c.pid === p.id), d = myPos ? distM(myPos, p) : Infinity;
+    if(isIn){ show = {g, hid, p, isIn}; break; }
+    if(d <= CHECK_OUT && !show) show = {g, hid, p, isIn};
+  }
+  const hide = !show || drawing || placing;
+  if(b.hidden !== hide) b.hidden = hide;
+  if(hide) return;
+  if(b.classList.contains('armed')) return;   // väntar på andra trycket för att checka ut
+  const txt = show.isIn ? `✓ Incheckad · Checka ut` : `Checka in på ${show.p.name || 'passet'}`;
+  if(b.textContent !== txt) b.textContent = txt;
+  b.classList.toggle('in', show.isIn);
+  b.dataset.g = show.g.id; b.dataset.h = show.hid; b.dataset.p = show.p.id; b.dataset.in = show.isIn ? '1' : '';
+}
+$('#checkChip').addEventListener('click', e => {
+  const b = e.currentTarget, g = cloud.groups[b.dataset.g]; if(!g) return;
+  if(b.dataset.in) confirmClick(b, 'Tryck igen för att checka ut', () => { checkSet(g, b.dataset.h, b.dataset.p, false, true); b.classList.remove('armed'); });
+  else checkSet(g, b.dataset.h, b.dataset.p, true, true);
+});
 /* Körs vid varje ny position, och när jakter och planer ändras. */
 function checkPass(){
+  renderCheckChip();
   if(!fb || !cloud.user || !myPos) return;
   for(const {g, hid, p} of myStands()){
     const key = g.id + '/' + hid, cur = checkOf(g, hid), d = distM(myPos, p);
     if(checkState.busy[key] && Date.now() - checkState.busy[key] < 10000) continue;
+    if(checkState.fail[key] && Date.now() - checkState.fail[key] < CHECK_RETRY_MS) continue;
     if(d > CHECK_OUT) checkState.manualOut[key] = false;   // borta från passet: automatiken gäller igen
     const isIn = !!(cur && cur.in && cur.pid === p.id);
     if(!isIn && d <= CHECK_IN && !checkState.manualOut[key]) checkSet(g, hid, p.id, true, false);
@@ -251,6 +284,7 @@ function checkText(g, hid, p, s){
 /* ---------- Planen på kartan ---------- */
 function renderPlan(){
   diagHit('planen på kartan');
+  renderCheckChip();
   if(!planLayer) planLayer = L.layerGroup().addTo(map);
   planLayer.clearLayers();
   planMine = findMyNoFire();
@@ -342,13 +376,20 @@ function focusPanes(){
    Övriga pass och jakttorn i jaktens områden döljs för alla i jakten. Har planen inget sådant pass döljs inget.
    Inget döljs när Jaktplan är avstängd under Kartlager, och inte i Placera skyttar på kartan.
    Ligger ett pass i flera pågående jakter döljs det bara om ingen av dem visar det. Ger id:n för nålarna som döljs. */
+/* Jaktledaren planerar jakten just nu: planen är öppen, eller en såt eller väg ritas från planen. Då syns alla pass,
+   även lediga under en pågående jakt, så att man kan placera ut skyttar och ändra såtarna. */
+function planEditing(g, hid){
+  if(document.getElementById('planBody') && planUi.gid === g.id && planUi.hid === hid) return true;
+  const c = typeof drawing !== 'undefined' && drawing && drawing.custom;
+  return !!(c && c.plan === g.id + '/' + hid);
+}
 function huntHiddenPasses(){
   const hide = new Set(), keep = new Set();
   if(!planOn()) return hide;
   for(const {g, hid, hunt} of planHunts()){
     if(!huntLive(hunt)) continue;
     const passes = planPasses(g, hunt);
-    if(planMap.on && planMap.gid === g.id && planMap.hid === hid){ for(const p of passes) keep.add(p.id); continue; }
+    if((planMap.on && planMap.gid === g.id && planMap.hid === hid) || planEditing(g, hid)){ for(const p of passes) keep.add(p.id); continue; }
     const plan = planOf(g, hid), st = planStands(plan), used = new Set();
     for(const [pid, s] of Object.entries(st)) if(s.who || s.uid) used.add(pid);
     for(const c of Object.values((g.huntCheck || {})[hid] || {})) if(c && c.in && c.pid) used.add(c.pid);
@@ -513,6 +554,7 @@ function openPlan(g, hid){
     m.addEventListener('toggle', e => { const d = e.target.closest && e.target.closest('details.drive-box'); if(d) planUi.open[d.dataset.d] = d.open; }, true);
     planBodyRender(true);
   });
+  renderMarkers();   // lediga pass under en pågående jakt syns medan planen är öppen
 }
 function planCtx(){ const g = cloud.groups[planUi.gid], hunt = g && (g.hunts || {})[planUi.hid]; return hunt ? {g, hid:planUi.hid, hunt, plan:planOf(g, planUi.hid)} : null; }
 function planBodyRender(force){
@@ -572,6 +614,8 @@ function planBodyRender(force){
       <div class="btnrow">${live ? (st === 'on' ? `<button class="btn sm danger" type="button" data-pl="drive-stop">Bryt såten</button>` : `<button class="btn sm primary" type="button" data-pl="drive-start" data-d="${esc(did)}">Starta såten</button>`) : ''}
         <button class="btn sm" type="button" data-pl="drive-draw" data-d="${esc(did)}">Ändra ytan</button><span class="small muted">${fmtHa(areaHa(parseBorder(d.ring)))}</span>
         <button class="iconbtn" type="button" data-pl="drive-del" data-d="${esc(did)}" aria-label="Ta bort ${esc(driveName(d))}">${ICON_TRASH}</button></div>
+      ${(() => { const ms = Object.entries(plan.meets || {}).filter(([, m]) => m), cur = d.meet && (plan.meets || {})[d.meet] ? d.meet : '';
+        return `<div class="plan-row"><span class="pr-name">Samling efter såten</span>${ms.length ? `<select class="input" data-pl="dmeet" data-d="${esc(did)}" aria-label="Samlingsplats efter ${esc(driveName(d))}"><option value="">Ingen</option>${ms.map(([mid, m]) => `<option value="${esc(mid)}"${mid === cur ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select>` : '<span class="small muted">Lägg till en samlingsplats längst ned först.</span>'}</div>`; })()}
       <div class="lbl">Pass i såten</div>
       ${passes.map(p => { const s = pass[p.id] || {}, tags = passTags(p);
         return `<div class="plan-row"><span class="pr-name">${esc(p.name || 'Pass')}${tags ? `<br><span class="small muted">${esc(tags)}</span>` : ''}</span><select class="input" data-pl="dwho" data-d="${esc(did)}" data-p="${esc(p.id)}" aria-label="Vem står på ${esc(p.name || 'passet')} i ${esc(driveName(d))}">${opts(s.who, s.uid)}</select></div>${warnHtml(g, p, s)}`; }).join('')}
@@ -590,7 +634,7 @@ function planBodyRender(force){
     if(!ds.length) h += `<div class="btnrow"><button class="btn sm" type="button" data-pl="route-draw" data-k="hund">Rita väg för hundförare</button><button class="btn sm" type="button" data-pl="route-draw" data-k="drev">Rita väg för drevkarl</button></div>`;
   }
   // Samlingsplatser
-  h += `<h3 class="sec">Samlingsplatser</h3><p class="note" style="margin-top:0">Efter en bruten såt kan du kalla alla till en samlingsplats. De får en hänvisning att navigera dit.</p>`;
+  h += `<h3 class="sec">Samlingsplatser</h3><p class="note" style="margin-top:0">Efter en bruten såt kan du kalla alla till en samlingsplats. De får en hänvisning att navigera dit. Väljer du en samling efter såten (i såten ovan) kallas alla dit av sig själva när såten bryts, och chatten säger var.</p>`;
   for(const [mid, m] of Object.entries(plan.meets || {}).filter(([, m]) => m)){
     h += `<div class="drive-name-row"><input class="input" data-pl="mname" data-m="${esc(mid)}" maxlength="60" value="${esc(m.name)}" aria-label="Namn på samlingsplatsen">
       <button class="btn sm" type="button" data-pl="meet-move" data-m="${esc(mid)}">Flytta</button>${live && !(f && f.on) ? `<button class="btn sm primary" type="button" data-pl="meet-call" data-m="${esc(mid)}">Kalla hit</button>` : ''}
@@ -638,6 +682,7 @@ function planChange(e){
     if(v) planRef(c.g, c.hid, path).update(k === 'rwho-name' ? {who:v, uid:null} : {who:v, uid:null, ok:null}).then(() => planBodyRender(true)).catch(fail()); else planBodyRender(true);
   }
   else if(k === 'dname'){ const v = t.value.trim().slice(0, 60); if(v) planRef(c.g, c.hid, 'drives/' + t.dataset.d + '/name').set(v).catch(fail()); }
+  else if(k === 'dmeet') planRef(c.g, c.hid, 'drives/' + t.dataset.d + '/meet').set(t.value || null).catch(fail());
   else if(k === 'mname'){ const v = t.value.trim().slice(0, 60); if(v) planRef(c.g, c.hid, 'meets/' + t.dataset.m + '/name').set(v).catch(fail()); }
   else if(k === 'show') planRef(c.g, c.hid, 'show/' + t.dataset.p).set(t.checked ? true : null).catch(fail());
   else if(k === 'easy' || k === 'ammo'){
@@ -997,11 +1042,14 @@ function driveStart(g, hid, did){
   planRef(g, hid).update({cur:{did, on:true, t}, call:null, [`drives/${did}/done`]:null})
     .then(() => { toast(`${driveName(d)} har startat.`); driveSay(g, hid, `${driveName(d)} har startat. Gå till era pass.`); }).catch(fail());
 }
+/* Bryts en såt som har en vald samlingsplats kallas alla dit direkt, och chatten säger var. */
 function driveStop(g, hid){
-  const c = planOf(g, hid).cur; if(!c || !c.on) return;
-  const t = Date.now();
-  planRef(g, hid).update({cur:{did:c.did, on:false, t}, [`drives/${c.did}/done`]:t})
-    .then(() => { toast('Såten är bruten.'); driveSay(g, hid, 'Såten är bruten, patron ur.'); }).catch(fail());
+  const plan = planOf(g, hid), c = plan.cur; if(!c || !c.on) return;
+  const t = Date.now(), d = (plan.drives || {})[c.did] || {}, m = d.meet && (plan.meets || {})[d.meet];
+  const up = {cur:{did:c.did, on:false, t}, [`drives/${c.did}/done`]:t};
+  if(m) up.call = {mid:d.meet, name:m.name, lat:m.lat, lng:m.lng, t};
+  planRef(g, hid).update(up)
+    .then(() => { toast(m ? `Såten är bruten. Samling vid ${m.name}.` : 'Såten är bruten.'); driveSay(g, hid, m ? `Såten är bruten, patron ur. Samling vid ${m.name}.` : 'Såten är bruten, patron ur.'); }).catch(fail());
 }
 function driveCall(g, hid, mid){
   const m = (planOf(g, hid).meets || {})[mid]; if(!m) return;
@@ -1013,7 +1061,7 @@ function planFit(g, hunt){ return planPasses(g, hunt).map(p => [p.lat, p.lng]); 
 function planDrawDrive(g, hid, did){
   const hunt = (g.hunts || {})[hid], plan = planOf(g, hid), d = did && (plan.drives || {})[did];
   const di = driveList(plan).findIndex(([k]) => k === did), c = driveColor(di >= 0 ? di : driveList(plan).length);   // en ny såt får nästa färg
-  startCustomDrawing({poly:true, cls:'border', pts:d ? parseBorder(d.ring) : [], fit:hunt ? planFit(g, hunt) : [], hint:'Tryck på kartan i varje hörn av såten.',
+  startCustomDrawing({plan:g.id + '/' + hid, poly:true, cls:'border', pts:d ? parseBorder(d.ring) : [], fit:hunt ? planFit(g, hunt) : [], hint:'Tryck på kartan i varje hörn av såten.',
     style:p => p.length >= 3 ? [L.polygon(p, Object.assign({interactive:false}, DRIVE_STYLE, {color:c, fillColor:c, weight:3, fillOpacity:.15}))] : p.length === 2 ? [L.polyline(p, {color:c, weight:3, interactive:false})] : [],
     done:pts => {
       // En befintlig såt behåller namn, ordning och pass: bara ytan ändras
@@ -1023,12 +1071,13 @@ function planDrawDrive(g, hid, did){
       openPlan(g, hid);
     },
     cancel:() => openPlan(g, hid)});
+  renderMarkers();   // alla pass syns medan man ritar
 }
 function planDrawRoute(g, hid, kind, rid, did){
   const hunt = (g.hunts || {})[hid], plan = planOf(g, hid), r = rid && (plan.routes || {})[rid];
   kind = r ? r.kind : (ROUTE_KIND[kind] ? kind : 'hund');
   const drive = r ? r.drive : did, dr = drive && (plan.drives || {})[drive];
-  startCustomDrawing({poly:false, cls:'path', pts:r ? parseBorder(r.pts) : [], fit:dr ? parseBorder(dr.ring) : hunt ? planFit(g, hunt) : [], hint:`Tryck på kartan där ${kind === 'hund' ? 'hundföraren' : 'drevkarlen'} ska gå${dr ? ' i ' + driveName(dr) : ''}.`,
+  startCustomDrawing({plan:g.id + '/' + hid, poly:false, cls:'path', pts:r ? parseBorder(r.pts) : [], fit:dr ? parseBorder(dr.ring) : hunt ? planFit(g, hunt) : [], hint:`Tryck på kartan där ${kind === 'hund' ? 'hundföraren' : 'drevkarlen'} ska gå${dr ? ' i ' + driveName(dr) : ''}.`,
     style:p => p.length >= 2 ? routeStyle(kind, p) : [],
     done:pts => {
       const id = rid || 'r-' + uid(), v = {kind, pts:fmtBorder(pts)};
@@ -1039,6 +1088,7 @@ function planDrawRoute(g, hid, kind, rid, did){
       openPlan(g, hid);
     },
     cancel:() => openPlan(g, hid)});
+  renderMarkers();   // alla pass syns medan man ritar
 }
 
 /* Förbjudna skjutriktningar: tryck på riktningarna i kompassrosen.

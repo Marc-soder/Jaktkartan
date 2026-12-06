@@ -88,10 +88,12 @@ a{color:var(--accent)}
 /* Kontroller på kartan */
 /* --cs och --cg (knappstorlek och mellanrum) sätts av fitCtrls() så att alla knappar ryms i en kolumn när panelen är nedfälld. */
 .ctrls{position:fixed;z-index:900;top:calc(12px + var(--sat));right:calc(12px + var(--sar));display:flex;flex-direction:column;gap:var(--cg,8px)}
-/* + och − hänger ihop: − ligger alltid direkt under +, även när knapparna fortsätter i en kolumn till. */
-.ctrl-zoom{display:flex;flex-direction:column;gap:var(--cg,8px)}
+/* + och − hänger ihop: − ligger alltid direkt under +, i högerkanten precis ovanför plusknappen, hur många kolumner de andra knapparna än behöver. */
+.ctrl-zoom{display:flex;flex-direction:column;gap:var(--cg,8px);position:fixed;z-index:900;right:calc(12px + var(--sar));bottom:calc(var(--sheet-b) + 78px);transition:bottom .25s ease}
+@media (min-width:860px){.ctrl-zoom{bottom:92px}}
 /* Knapparna ska sluta ovanför plusknappen och panelen. Räcker inte höjden fortsätter de i en kolumn till vänster. */
-.ctrls{flex-wrap:wrap-reverse;align-content:flex-end;max-height:max(150px,calc(100vh - var(--sheet-b) - var(--sat) - 96px));max-height:max(150px,calc(100dvh - var(--sheet-b) - var(--sat) - 96px))}
+/* + och − ligger för sig, fast i högerkanten ovanför plusknappen (.ctrl-zoom). De andra knapparna slutar ovanför dem. */
+.ctrls{flex-wrap:wrap-reverse;align-content:flex-end;max-height:max(150px,calc(100vh - var(--sheet-b) - var(--sat) - 96px - 2 * var(--cs,44px) - 2 * var(--cg,8px)));max-height:max(150px,calc(100dvh - var(--sheet-b) - var(--sat) - 96px - 2 * var(--cs,44px) - 2 * var(--cg,8px)))}
 .ctrl.bell{position:relative}.ctrl.bell.on{color:var(--danger)}
 .ctrl.bell .bell-n{position:absolute;top:-5px;right:-5px;min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:var(--danger);color:#fff;font:700 11px/19px var(--font-body);display:none}
 .ctrl.bell.on .bell-n{display:block}
@@ -405,6 +407,12 @@ details.fc-box .fc-tab{background:var(--surface)}
 .wind-chip{position:fixed;z-index:900;left:calc(14px + var(--sal));bottom:calc(var(--sheet-b) + 14px);display:flex;align-items:center;gap:6px;padding:8px 12px 8px 8px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--fg);box-shadow:0 2px 10px rgba(0,0,0,.18);font:500 14px/1 var(--font-body)}
 .wind-chip svg{width:22px;height:22px;color:#1a73e8;flex:none}
 @media (min-width:860px){.wind-chip{left:calc(var(--panel-w) + 14px)}}
+/* Checka in / Checka ut på passet: ovanför vinden */
+.check-chip{position:fixed;z-index:905;left:calc(14px + var(--sal));bottom:calc(var(--sheet-b) + 66px);padding:11px 16px;border-radius:999px;border:0;background:var(--accent);color:var(--accent-fg);box-shadow:0 2px 10px rgba(0,0,0,.25);font:700 15px/1 var(--font-body);max-width:calc(100vw - 110px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.check-chip.in{background:#15803d;color:#fff}
+.check-chip.armed{background:#b91c1c;color:#fff}
+.check-chip[hidden]{display:none}
+@media (min-width:860px){.check-chip{left:calc(var(--panel-w) + 14px)}}
 .wind-arrows{position:absolute;left:0;top:0;pointer-events:none;opacity:.55}
 .pancross{position:absolute;z-index:820;width:0;height:0;pointer-events:none}
 .pc-x{position:absolute;left:-15px;top:-15px;width:30px;height:30px}
@@ -793,6 +801,7 @@ input[type=color].color-opt::-webkit-color-swatch{border:0;border-radius:50%}
 </button>
 
 <button class="wind-chip" id="windChip" type="button" hidden></button>
+<button class="check-chip" id="checkChip" type="button" hidden></button>
 <div class="obs-menu" id="obsMenu" role="menu" hidden><button type="button" role="menuitem" data-obs-kind="obs"><span class="obs-dot sm">👁</span>Viltobservation</button><button type="button" role="menuitem" data-obs-kind="kill"><span class="obs-dot sm kill">✕</span>Fällt vilt</button></div>
 <button class="powerchip" id="powerChip" type="button" hidden>Sparläge</button>
 <div class="diagbox" id="diagBox" hidden aria-hidden="true"></div>
@@ -1483,7 +1492,7 @@ function fitCtrls(){
   const n = [...box.querySelectorAll('.ctrl')].filter(b => !b.hidden).length;
   const avail = window.innerHeight - box.getBoundingClientRect().top - peekH() - safeBottom() - 96;
   let cs = 36, cg = 6;
-  for(let c = 44; c >= 36; c--){ const g = c >= 44 ? 8 : 6; if(n * c + n * g + 4 <= avail){ cs = c; cg = g; break; } }
+  for(let c = 44; c >= 36; c--){ const g = c >= 44 ? 8 : 6; if(n * c + n * g + 10 <= avail){ cs = c; cg = g; break; } }
   if(st.getPropertyValue('--cs') !== cs + 'px') st.setProperty('--cs', cs + 'px');
   if(st.getPropertyValue('--cg') !== cg + 'px') st.setProperty('--cg', cg + 'px');
 }
@@ -1890,7 +1899,12 @@ function modalSwipe(m){
     }
   });
 }
-function closeModal(){ if(modalEl){ modalEl.remove(); modalEl = null; if(lastFocus && lastFocus.focus) try{ lastFocus.focus(); }catch(e){} } }
+function closeModal(){
+  if(!modalEl) return;
+  const plan = !!modalEl.querySelector('#planBody');   // planen stängs: lediga pass under en pågående jakt döljs igen
+  modalEl.remove(); modalEl = null; if(lastFocus && lastFocus.focus) try{ lastFocus.focus(); }catch(e){}
+  if(plan) renderMarkers();
+}
 document.addEventListener('keydown', e => { if(e.key === 'Escape'){ if(!$('#drawer').hidden){ drawerOpen(false); return; } if(modalEl) closeModal(); else if(!$('#layerPop').hidden) toggleLayerPop(false); else if(placing) endPlacing(); } });
 
 function areaOptions(sel){
@@ -2555,7 +2569,7 @@ document.addEventListener('focusout', () => setTimeout(unscroll, 50));
 window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { setSheet(sheet, true); map.invalidateSize(); }, 120); });
 
 /* Testkrok */
-window.__fk = {scheduleRender, diagStart, MR, mrMsgs, mrMapNodes, mrSend, mrUnread, mrTo, pbEnc, pbDec, msgHtml, chatBarHtml, huntHiddenPasses, gotoPin, openHuntInfo, huntUi, driveSets, lblLook, setLblLook, fc, fcGet, fcSum, fcHours, fcMapWind, wmoText, windCur, LM, lmPick, lmPickBounds, lmCred, lmKeys, lmCount, lmGet, lmTile, lmSources, openOffline, openMeshBox, MESH, meshUrl, meshFit, meshSosText, meshMeText, meshOn, meshVia, utf8Len, stopSharing, loc, locFix, locStop, locate, photoShrink, photoSet, photoGet, photoMem, pinNoNow, pinNo:p => pinNo(p), noOf:(s, p) => noOf(s, p), openDirs, ppMini, fromSweref99, parseBorderFile, simplifyRing, pinLook, pinGeom, setPinLook, pinSvg, areaAt, setLastArea:v => { lastAreaId = v; }, driveFocus, passMatrixHtml, planMap, planMapStart, planMapStop, pocket, pocketOn, pocketOff, posLost, gpsPos, webHide, posMarkers:() => posMarkers, calIcs, icsFold, calGcalUrl, natQ, natUpdAsk, NAT, natTok, natId, natGpsStart, checkedIn, huntInvitesCheck, calInvites, joinByCode, renderPositions, follow, posFocus, pinVisible, renderAreaView, nav, setTab, openTeam, navBack, drawerOpen, docsPdf, docs, openDocs, docsLock, docsRemind, planStands, planFocus, driveList, lottery, passIssues, renderDriveBar, driveBarHide:() => driveBar.hide, swUpd, openCal, calHunts, startHunt, isoWeek, huntState, passNeighbors, pinById, roseSvg, neighborList, sosOthers, renderSos, power, powerUpdate, gpsMode:() => ({watch:cloud.watchId != null, timer:!!cloud.gpsTimer}), checkPass, sunTimes, msgPlain:() => msgPlain, msgPeopleFor:(gid, hid) => msgPeople(cloud.groups[gid], hid), compassState:() => ({heading:compass.heading, rot:compass.rot}), planHunts, maskRuns, maskDirs, openPlan, planLayer:() => planLayer, meRings:() => meRings.radii.slice(), meRingRadii, setMeRings, forgetMe, fmtDist, panLine:() => pan.line, renumberPlan, renumberNext, passRest, passNum, passName, openRenumber, undoRenumber, heat, heatPoints, zoomToArea, startCompass, compass, renderObs, wind, pan, measure:() => measure, distM, bearingDeg, crossLatLng, crossPoint, panToCross, setSheet, sheet:() => sheet, renderAll, drawingPts:() => drawing && drawing.pts, shots:() => shots, shotImgToLatLng, loupe, trail, showMe, personColor, areaHa, parseBorder, parseRing, startDrawing, openAreaForm, roads, cloud, VILT, viltLawful, viltRows, parseCfg, state:() => state, toSweref99TM, parseKML, parseGPX, parseCSV, parseGeoJSON, map, gbif, setSvampMode, loadGbifInView, fitAll, startPlacing, openPinForm};
+window.__fk = {scheduleRender, diagStart, checkState, MR, mrMsgs, mrMapNodes, mrSend, mrUnread, mrTo, pbEnc, pbDec, msgHtml, chatBarHtml, huntHiddenPasses, gotoPin, openHuntInfo, huntUi, driveSets, lblLook, setLblLook, fc, fcGet, fcSum, fcHours, fcMapWind, wmoText, windCur, LM, lmPick, lmPickBounds, lmCred, lmKeys, lmCount, lmGet, lmTile, lmSources, openOffline, openMeshBox, MESH, meshUrl, meshFit, meshSosText, meshMeText, meshOn, meshVia, utf8Len, stopSharing, loc, locFix, locStop, locate, photoShrink, photoSet, photoGet, photoMem, pinNoNow, pinNo:p => pinNo(p), noOf:(s, p) => noOf(s, p), openDirs, ppMini, fromSweref99, parseBorderFile, simplifyRing, pinLook, pinGeom, setPinLook, pinSvg, areaAt, setLastArea:v => { lastAreaId = v; }, driveFocus, passMatrixHtml, planMap, planMapStart, planMapStop, pocket, pocketOn, pocketOff, posLost, gpsPos, webHide, posMarkers:() => posMarkers, calIcs, icsFold, calGcalUrl, natQ, natUpdAsk, NAT, natTok, natId, natGpsStart, checkedIn, huntInvitesCheck, calInvites, joinByCode, renderPositions, follow, posFocus, pinVisible, renderAreaView, nav, setTab, openTeam, navBack, drawerOpen, docsPdf, docs, openDocs, docsLock, docsRemind, planStands, planFocus, driveList, lottery, passIssues, renderDriveBar, driveBarHide:() => driveBar.hide, swUpd, openCal, calHunts, startHunt, isoWeek, huntState, passNeighbors, pinById, roseSvg, neighborList, sosOthers, renderSos, power, powerUpdate, gpsMode:() => ({watch:cloud.watchId != null, timer:!!cloud.gpsTimer}), checkPass, sunTimes, msgPlain:() => msgPlain, msgPeopleFor:(gid, hid) => msgPeople(cloud.groups[gid], hid), compassState:() => ({heading:compass.heading, rot:compass.rot}), planHunts, maskRuns, maskDirs, openPlan, planLayer:() => planLayer, meRings:() => meRings.radii.slice(), meRingRadii, setMeRings, forgetMe, fmtDist, panLine:() => pan.line, renumberPlan, renumberNext, passRest, passNum, passName, openRenumber, undoRenumber, heat, heatPoints, zoomToArea, startCompass, compass, renderObs, wind, pan, measure:() => measure, distM, bearingDeg, crossLatLng, crossPoint, panToCross, setSheet, sheet:() => sheet, renderAll, drawingPts:() => drawing && drawing.pts, shots:() => shots, shotImgToLatLng, loupe, trail, showMe, personColor, areaHa, parseBorder, parseRing, startDrawing, openAreaForm, roads, cloud, VILT, viltLawful, viltRows, parseCfg, state:() => state, toSweref99TM, parseKML, parseGPX, parseCSV, parseGeoJSON, map, gbif, setSvampMode, loadGbifInView, fitAll, startPlacing, openPinForm};
 })();
 </script>
 </body>
