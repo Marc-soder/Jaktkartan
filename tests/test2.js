@@ -482,10 +482,13 @@ async function inviteRevokeAll(){
     check(await onMap(B, P3), 'i Placera skyttar på kartan syns alla pass, även lediga');
     await B.click('#pmDone'); await W(B, 400);
     check(!(await onMap(B, P3)), 'när man är klar döljs det lediga passet igen');
-    await B.check(`#planBody input[data-pl="show"][data-p="${P3}"]`); await W(B, 600);
-    check(plan().show && plan().show[P3] === true && await onMap(C, P3) && await onMap(B, P3), 'jaktledaren väljer att visa ett ledigt pass: det syns för alla i jakten');
-    await B.uncheck(`#planBody input[data-pl="show"][data-p="${P3}"]`); await W(B, 600);
-    check(!(plan().show || {})[P3] && !(await onMap(C, P3)), 'ur kryssat döljs passet igen');
+    // Vänta tills ändringen nått alla (högst 5 s), i stället för en fast väntan som kan bli för kort på en långsam dator
+    const showState = async () => ({db:(plan().show || {})[P3] === true, b:await B.isChecked(`#planBody input[data-pl="show"][data-p="${P3}"]`), mapB:await onMap(B, P3), mapC:await onMap(C, P3)});
+    const showWait = async want => { let s = await showState(); for(let i = 0; i < 25 && !(s.db === want && s.mapB === want && s.mapC === want); i++){ await W(B, 200); s = await showState(); } return s; };
+    await B.check(`#planBody input[data-pl="show"][data-p="${P3}"]`);
+    { const s = await showWait(true); check(s.db && s.b && s.mapB && s.mapC, `jaktledaren väljer att visa ett ledigt pass: det syns för alla i jakten (${JSON.stringify(s)})`); }
+    await B.uncheck(`#planBody input[data-pl="show"][data-p="${P3}"]`);
+    { const s = await showWait(false); check(!s.db && !s.b && !s.mapB && !s.mapC, `ur kryssat döljs passet igen (${JSON.stringify(s)})`); }
     await B.click('#plClose'); await W(B, 200);
     check(await C.evaluate(([g, h, k]) => firebase.database().ref(`groups/${g}/huntPlan/${h}/show/${k}`).set(true).then(() => 'ok', () => 'denied'), [gid, hid, P3]) === 'denied', 'gästen kan inte välja vilka pass som syns');
     // Jaktplan avstängd under Kartlager: alla pass syns
@@ -793,6 +796,16 @@ async function inviteRevokeAll(){
   await C.evaluate(() => { document.documentElement.style.removeProperty('--safe-area-inset-bottom'); document.documentElement.style.removeProperty('--safe-area-inset-top'); }); await W(C, 300);
   await C.fill(`#chatText-${gid}-${hid}`, 'Jag är på plats'); await C.click('.chat-bar [data-j="chat-send"]'); await W(C, 900); await W(A, 600);
   check(msgs().some(m => m.all && m.from === 'anon-carl') && (await A.innerText('#paneJakt')).includes('Jag är på plats') && (await C.inputValue(`#chatText-${gid}-${hid}`)) === '', 'Skicka i chatten går till alla i jakten, och fältet töms');
+  // Medan Carl skriver ritas chatten om (nytt meddelande, omritning): skrivfältet byts inte ut, så tangentbordet tappar inget
+  { const ta = `#chatText-${gid}-${hid}`;
+    await C.click(ta); await C.keyboard.type('Hej'); await C.evaluate(t => { const e = document.querySelector(t); window.__ta = e; e.setSelectionRange(1, 1); }, ta);
+    await B.click(`[data-j="msg-new"][data-h="${hid}"]`); await W(B, 200); await B.fill('#msgText', 'Vi går om fem minuter'); await B.click('#msgSend'); await W(B, 900); await W(C, 700);
+    await C.evaluate(() => { for(let i = 0; i < 5; i++) __fk.renderAll(); }); await W(C, 200);
+    const r = await C.evaluate(t => { const e = window.__ta; return {same:document.querySelector(t) === e, live:e.isConnected, focus:document.activeElement === e, v:e.value, s:e.selectionStart, n:document.querySelectorAll('#paneJakt .chat-bar').length}; }, ta);
+    check(r.same && r.live && r.focus && r.v === 'Hej' && r.s === 1 && r.n === 1 && (await C.innerText('#paneJakt')).includes('Vi går om fem minuter'), `skrivfältet ligger kvar med text, markör och fokus när chatten ritas om, och det nya meddelandet syns (${JSON.stringify(r)})`);
+    await C.keyboard.type('X');
+    check((await C.inputValue(ta)) === 'HXej', 'man kan fortsätta skriva där markören stod');
+    await C.fill(ta, ''); await C.evaluate(() => document.activeElement.blur()); }
   // ---- Meshtastic: meddelanden, position och nödlarm via Meshtastic-appen ----
   await C.evaluate(() => { window.__mesh = []; document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('a'); if(a && a.href.startsWith('meshtastic:')){ e.preventDefault(); window.__mesh.push(a.href); } }, true);
     window.__toasts = []; const t = document.getElementById('toast'); new MutationObserver(() => window.__toasts.push(t.textContent)).observe(t, {childList:true, characterData:true, subtree:true}); });

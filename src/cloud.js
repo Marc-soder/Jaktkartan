@@ -59,7 +59,8 @@ function scheduleRender(){
   renderTimer = setTimeout(() => {
     const ae = document.activeElement, keep = ae && ae.id && $('#panel').contains(ae) && 'value' in ae ? {id:ae.id, v:ae.value} : null;
     renderAll();
-    if(keep){ const n = document.getElementById(keep.id); if(n && n.type !== 'checkbox'){ n.value = keep.v; n.focus(); } }
+    // Fick fältet ett nytt element läggs texten tillbaka. Är det samma element (chatten) lämnas det orört.
+    if(keep){ const n = document.getElementById(keep.id); if(n && n !== ae && n.type !== 'checkbox'){ n.value = keep.v; n.focus(); } }
   }, 30);
 }
 
@@ -971,6 +972,20 @@ function teamTabs(g){
   return Object.assign({jakt:'Jakt'}, nav.team === g.id && nav.sub === 'plan' ? {plan:'Planera'} : {}, {chat:'Chatt', omr:'Områden', med:'Medlemmar'});
 }
 /* Chatt-fliken: meddelandena i lagets pågående jakter. */
+/* Ritar om chatten runt skrivraden där man skriver (ta), utan att röra den. Går det inte (annan uppbyggnad) returneras false. */
+function chatPatch(pane, html, ta){
+  const tmp = document.createElement('div'); tmp.innerHTML = html;
+  const oc = pane.firstElementChild, nc = tmp.firstElementChild, bar = ta.closest('.chat-bar');
+  if(pane.children.length !== 1 || tmp.children.length !== 1 || !oc || !nc || !oc.classList.contains('chat') || !nc.classList.contains('chat') || !bar || bar.parentElement !== oc) return false;
+  const nt = [...nc.querySelectorAll('.chat-bar textarea')].find(t => t.id === ta.id), nb = nt && nt.closest('.chat-bar');
+  if(!nb || nb.parentElement !== nc) return false;
+  const kids = [...nc.childNodes], i = kids.indexOf(nb);
+  while(oc.firstChild !== bar) oc.removeChild(oc.firstChild);
+  while(bar.nextSibling) oc.removeChild(bar.nextSibling);
+  kids.slice(0, i).forEach(n => oc.insertBefore(n, bar));
+  kids.slice(i + 1).forEach(n => oc.appendChild(n));
+  return true;
+}
 function chatHtml(g){
   const live = liveHunts(g);
   if(!live.length) return '<div class="empty">Chatten finns medan en jakt pågår.</div>';
@@ -1020,7 +1035,10 @@ function renderJakt(){
   const body = $('#pBody'), chatNow = nav.tab === 'jakt' && nav.sub === 'chat' && !!nav.team;
   // Chatten: längst ned när den öppnas, efter att man skickat, och när något nytt kommer om man redan var längst ned
   if(chatNow) chatStick = chatStick === 'send' || !pane.querySelector('.chat') || !body || body.scrollHeight - body.scrollTop - body.clientHeight <= 80;
-  pane.innerHTML = html;
+  // Skriver man i chatten byts bara meddelandena: skrivfältet lämnas orört. Byts det ut tappar telefonens tangentbord
+  // det man håller på att skriva (bokstäver försvinner och markören hoppar), även om texten läggs tillbaka.
+  const ae = document.activeElement;
+  if(!(chatNow && ae && ae.tagName === 'TEXTAREA' && pane.contains(ae) && chatPatch(pane, html, ae))) pane.innerHTML = html;
   if(chatNow) pane.querySelectorAll('.chat-bar textarea').forEach(t => { if(t.value) chatGrow(t); });
   if(chatNow && chatStick && body) body.scrollTop = body.scrollHeight;
   if(st === 'in' && nav.team && cloud.groups[nav.team] && chatOpen(cloud.groups[nav.team])) msgMarkRead(cloud.groups[nav.team]);
