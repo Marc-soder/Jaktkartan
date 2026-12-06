@@ -26,7 +26,7 @@ Efter merge klistrar du in den nya filen i Firebase-konsolen under Realtime Data
 | `database.rules.json` | Säkerhetsregler för Firebase, byggda från `src/rules.js`. Ändra inte direkt. |
 | `src/src.html` | Sidans HTML, CSS och huvudsakliga JavaScript. |
 | `src/vilt.js` | Jakttider per art och län. |
-| `src/cloud.js` | Jaktlag, inbjudningar, gäster, positioner, spår och synk mot Firebase. |
+| `src/cloud.js` | Jaktlag, inbjudningar, gäster, positioner, spår och synk mot Firebase. En kopia av lagens områden, nålar, typer, jakter och jaktplaner sparas i IndexedDB per inloggad användare och visas vid start, även utan täckning, tills molnet svarar. Kopian rensas vid utloggning. |
 | `src/border.js` | Gränser för jaktmarken, skogsvägar och egna vägar, stigar och bäckar. |
 | `src/loupe.js` | Förstoringsglas som visas när man placerar eller drar en punkt. |
 | `src/tools.js` | Vindriktning, kryss med avståndsringar och mätning av avstånd. |

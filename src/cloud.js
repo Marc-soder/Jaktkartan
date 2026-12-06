@@ -35,9 +35,10 @@ async function cloudInit(){
 const myUid = () => cloud.user ? cloud.user.uid : null;
 const myName = () => (lsGet(NAMEKEY) || (cloud.user && cloud.user.displayName) || 'Jägare').slice(0, 60);
 const myRole = g => g.kind === 'member' ? ((g.members[myUid()] || {}).role || null) : null;
-const canEditGroup = g => ['admin','leader','editor'].includes(myRole(g));
-const canLeadGroup = g => ['admin','leader'].includes(myRole(g));
-const isAdminGroup = g => myRole(g) === 'admin';
+/* Ett lag som bara visas från den sparade kopian (tcLive) går inte att ändra förrän molnet har svarat */
+const canEditGroup = g => tcLive(g) && ['admin','leader','editor'].includes(myRole(g));
+const canLeadGroup = g => tcLive(g) && ['admin','leader'].includes(myRole(g));
+const isAdminGroup = g => tcLive(g) && myRole(g) === 'admin';
 const groupOfArea = a => a && a.gid ? cloud.groups[a.gid] : null;
 function canEditArea(a){ if(!a || !a.gid) return true; const g = cloud.groups[a.gid]; return !!g && canEditGroup(g); }
 function canEditPin(p){ return canEditArea(p.areaId ? areaById(p.areaId) : null); }
@@ -73,7 +74,7 @@ function scheduleRender(){
 }
 
 function onAuth(user){
-  for(const gid of Object.keys(cloud.groups)) dropGroup(gid);
+  for(const gid of Object.keys(cloud.groups)) dropGroup(gid, true);
   for(const gid of Object.keys(cloud.pend)) pendStop(gid);
   if(cloud.ugRef){ cloud.ugRef.off(); cloud.ugRef = null; }
   if(cloud.ownRef){ cloud.ownRef.off(); cloud.ownRef = null; }
@@ -102,6 +103,7 @@ function onAuth(user){
     if(!user.isAnonymous) fb.db.ref('creators/' + user.uid).get().then(s => { cloud.creator = s.val() === true; scheduleRender(); }).catch(() => {});
     if(cloud.pending){ const c = cloud.pending; cloud.pending = null; joinByCode(c); }
   }
+  tcAuth(user);
   scheduleRender();
 }
 function purgeLocal(gid){
@@ -109,15 +111,24 @@ function purgeLocal(gid){
   state.pins = state.pins.filter(p => !ids.has(p.areaId));
   state.areas = state.areas.filter(a => a.gid !== gid);
 }
-function dropGroup(gid){
+/* keep: laget släpps bara för att inloggningen ändras (onAuth), inte för att man lämnat det: kopian ändras inte */
+function dropGroup(gid, keep){
   const g = cloud.groups[gid]; if(!g) return;
   g.refs.forEach(r => r.off()); Object.values(g.posRefs).forEach(r => r.off()); Object.values(g.trailRefs).forEach(r => r.off()); Object.values(g.obsRefs).forEach(r => r.off()); Object.values(g.msgRefs).forEach(r => r.off()); Object.values(g.checkRefs).forEach(r => r.off()); Object.values(g.phoneRefs).forEach(r => r.off()); delete cloud.groups[gid];
   purgeLocal(gid); scheduleRender(); renderPositions();
+  if(!keep) tcSave();   // lämnat laget eller tagits bort: bort ur kopian direkt
 }
 function forgetGroup(gid){ if(fb && cloud.user) fb.db.ref('userGroups/' + myUid() + '/' + gid).remove().catch(() => {}); dropGroup(gid); }
+function newGroup(gid, kind){
+  const g = {id:gid, kind, meta:null, members:{}, areas:{}, pins:{}, types:{}, hunts:{}, guests:{}, guest:null, refs:[], areaRefs:{}, huntRef:null, posRefs:{}, huntPos:{}, trailRefs:{}, huntTrail:{}, obsRefs:{}, huntObs:{}, huntPlan:{}, phoneRefs:{}, huntPhone:{}, huntRsvp:{}, msgRefs:{}, huntMsg:{}, msgKeys:{}, checkRefs:{}, huntCheck:{}, sos:{}, disc:{}, live:{}};
+  tcFill(g);
+  return g;
+}
 function subGroup(gid, kind){
-  const g = cloud.groups[gid] = {id:gid, kind, meta:null, members:{}, areas:{}, pins:{}, types:{}, hunts:{}, guests:{}, guest:null, refs:[], areaRefs:{}, huntRef:null, posRefs:{}, huntPos:{}, trailRefs:{}, huntTrail:{}, obsRefs:{}, huntObs:{}, huntPlan:{}, phoneRefs:{}, huntPhone:{}, huntRsvp:{}, msgRefs:{}, huntMsg:{}, msgKeys:{}, checkRefs:{}, huntCheck:{}, sos:{}, disc:{}};
-  const on = (path, fn) => { const r = fb.db.ref('groups/' + gid + '/' + path); r.on('value', s => { diagHit('moln: ' + path); if(cloud.groups[gid] === g) fn(s.val()); }, () => { if(cloud.groups[gid] === g) fn(null, true); }); g.refs.push(r); return r; };
+  const g = cloud.groups[gid] = newGroup(gid, kind);
+  // Svar från molnet (även ett nekat) ersätter den sparade kopian för den delen (g.live), och kopian sparas om
+  const got = path => { if(g.kind !== 'member' || !TC_PATHS.includes(path)) return; g.live[path] = true; tcDirty(); };
+  const on = (path, fn) => { const r = fb.db.ref('groups/' + gid + '/' + path); r.on('value', s => { diagHit('moln: ' + path); if(cloud.groups[gid] === g){ got(path); fn(s.val()); } }, () => { if(cloud.groups[gid] === g){ got(path); fn(null, true); } }); g.refs.push(r); return r; };
   on('meta', v => { g.meta = v; if(!v){ forgetGroup(gid); toast('Du har inte längre åtkomst till ett jaktlag eller en jakt.'); return; } scheduleRender(); });
   on('types', v => { g.types = v || {}; applyRemote(gid); });
   on('msgKeys', v => { g.msgKeys = v || {}; msgPublish(g); scheduleRender(); });
@@ -165,6 +176,7 @@ function subGroup(gid, kind){
       subHunt();
     });
   }
+  if(g.cached) applyRemote(gid);
 }
 function applyRemote(gid){
   const g = cloud.groups[gid]; if(!g) return;
@@ -238,6 +250,86 @@ function refetch(g){
   const get = p => fb.db.ref('groups/' + g.id + '/' + p).get().then(s => s.val() || {}).catch(() => ({}));
   Promise.all([get('areas'), get('pins'), get('types')]).then(([a, p, t]) => { if(cloud.groups[g.id] !== g) return; g.areas = a; g.pins = p; g.types = t; applyRemote(g.id); });
 }
+
+/* ---------- Lagens data offline ----------
+   Realtime Database på webben sparar inget mellan sessioner, så utan täckning syntes inga gränser, pass eller jakter
+   från laget. Därför sparas en kopia av varje lag man är medlem i (namn, medlemmar, områden, nålar, typer, jakter och
+   jaktplaner) i IndexedDB, per inloggad användare. Den visas direkt vid start, även innan Firebase har laddats, och
+   ersätts del för del när molnet svarar (g.live). Gäster (en enda jakt via jaktkod) och delad jaktdata (positioner,
+   spår, observationer, meddelanden, incheckningar, svar) sparas inte.
+   Kopian rensas när man loggar ut, och ett lag tas bort ur den när man lämnar laget eller tas bort ur det.
+   Så länge något av laget bara kommer från kopian går laget inte att ändra (canEditGroup med flera): då kan inget som
+   tagits bort i molnet skrivas tillbaka av cloudSync, och kopian skriver aldrig något till molnet. */
+const TC_PATHS = ['meta', 'members', 'areas', 'pins', 'types', 'hunts', 'huntPlan'], TC_UID = 'jk.teamUid', TC_DB = 'jk-team', TC_STORE = 'teams', TC_SAVE_MS = 1500;
+const tc = {uid:null, data:null, q:Promise.resolve(), timer:null, db:null, saves:0};
+/* Laget visar något som bara kommer från kopian */
+const tcLive = g => !g || !g.cached || TC_PATHS.every(p => g.live && g.live[p]);
+function tcOpen(){
+  if(!tc.db) tc.db = new Promise((res, rej) => {
+    const r = indexedDB.open(TC_DB, 1);
+    r.onupgradeneeded = () => { if(!r.result.objectStoreNames.contains(TC_STORE)) r.result.createObjectStore(TC_STORE); };
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); r.onblocked = () => rej(new Error('blocked'));
+  }).catch(e => { tc.db = null; throw e; });
+  return tc.db;
+}
+/* Alla läsningar och skrivningar i tur och ordning, så att en rensning vid utloggning aldrig följs av en äldre sparning */
+function tcOp(mode, fn){
+  const run = () => tcOpen().then(db => new Promise(res => {
+    const tx = db.transaction(TC_STORE, mode), r = fn(tx.objectStore(TC_STORE));
+    tx.oncomplete = () => res(r && 'result' in r ? r.result : null); tx.onerror = tx.onabort = () => res(null);
+  })).catch(() => null);
+  return (tc.q = tc.q.then(run, run));
+}
+const tcClone = v => v == null ? v : JSON.parse(JSON.stringify(v));
+/* Fyll ett nytt lag från kopian (bara medlemslag, och bara kopian för den som är inloggad) */
+function tcFill(g){
+  const d = g.kind === 'member' && tc.data && tc.data[g.id];
+  if(!d || (cloud.user && cloud.user.uid !== tc.uid)) return;
+  for(const k of TC_PATHS) if(d[k] != null) g[k] = tcClone(d[k]);
+  g.cached = true;
+}
+function tcDirty(){ if(!tc.uid || tc.timer) return; tc.timer = setTimeout(tcSave, TC_SAVE_MS); }
+function tcSave(){
+  clearTimeout(tc.timer); tc.timer = null;
+  const uid = tc.uid; if(!uid || !cloud.user || cloud.user.uid !== uid || typeof indexedDB === 'undefined') return;
+  const groups = {};
+  for(const g of Object.values(cloud.groups)){
+    if(g.kind !== 'member' || !g.meta) continue;
+    const d = groups[g.id] = {}; for(const k of TC_PATHS) d[k] = tcClone(g[k]);
+  }
+  tc.data = groups; tc.saves++;
+  return tcOp('readwrite', st => st.put({uid, t:Date.now(), groups}, uid));
+}
+function tcClear(){
+  const uid = tc.uid; clearTimeout(tc.timer); tc.timer = null; tc.uid = null; tc.data = null;
+  try { localStorage.removeItem(TC_UID); } catch(e){}
+  if(typeof indexedDB === 'undefined') return Promise.resolve();
+  return tcOp('readwrite', st => uid ? st.delete(uid) : st.clear());
+}
+/* Inloggningen är känd: annan eller ingen användare rensar kopian, samma användare visar lagen från kopian tills
+   molnet svarar (även utan täckning, då userGroups aldrig kommer). */
+function tcAuth(user){
+  tc.ready.then(() => {
+    if(cloud.user !== user) return;
+    if(!user || (tc.uid && tc.uid !== user.uid)) tcClear();
+    if(!user) return;
+    tc.uid = user.uid; lsSet(TC_UID, user.uid); tc.data = tc.data || {};
+    for(const gid of Object.keys(tc.data)) if(!cloud.groups[gid]) subGroup(gid, 'member');
+  });
+}
+/* Vid start: visa kopian för den som senast var inloggad, innan Firebase har svarat */
+tc.ready = (() => {
+  const uid = lsGet(TC_UID);
+  if(!uid || typeof indexedDB === 'undefined') return Promise.resolve();
+  return tcOp('readonly', st => st.get(uid)).then(rec => {
+    if(!rec || !rec.groups || lsGet(TC_UID) !== uid) return;
+    tc.uid = uid; tc.data = rec.groups;
+    if(cloud.status === 'in' || cloud.status === 'out') return;   // inloggningen är redan känd: tcAuth tar hand om den
+    for(const gid of Object.keys(tc.data)) if(!cloud.groups[gid]){ cloud.groups[gid] = newGroup(gid, 'member'); applyRemote(gid); }
+  });
+})();
+// Appen kan stängas när som helst i bakgrunden: spara det som väntar direkt
+document.addEventListener('visibilitychange', () => { if(document.hidden && tc.timer) tcSave(); });
 
 /* Positioner */
 const posLayer = L.layerGroup().addTo(map);
@@ -624,10 +716,26 @@ function startSharing(){
   renderJakt();
 }
 /* GPS: i vanligt läge följs positionen hela tiden. I sparläget görs en mätning var 30:e sekund (fortfarande med hög
-   noggrannhet, så att utcheckningen från passet blir rätt). Positionen skickas var 8:e sekund. Incheckad på passet och
-   i sparläget skickas den varje minut, eller direkt om man har rört sig mer än 40 m (mindre än så är oftast GPS:en
-   som hoppar). I appen mäter telefonen själv var 10:e sekund, och varje mätning skickas (se natGpsWant). */
-const GPS_SAVE_MS = 30000, SEND_MS = 8000, SEND_SAVE_MS = 60000, SEND_MOVE_M = 40, SEND_BG_MS = 20000;
+   noggrannhet, så att utcheckningen från passet blir rätt). Positionen skickas var 8:e sekund, och var 20:e när man
+   står still (gpsStill). Incheckad på passet och i sparläget skickas den varje minut, eller direkt om man har rört sig
+   mer än 40 m (mindre än så är oftast GPS:en som hoppar). I appen mäter telefonen själv var 10:e sekund, var 20:e när
+   man står still, och varje mätning skickas (se natGpsWant). */
+const GPS_SAVE_MS = 30000, SEND_MS = 8000, SEND_STILL_MS = 20000, SEND_SAVE_MS = 60000, SEND_MOVE_M = 40, SEND_BG_MS = 20000;
+/* Står man still? Ja när positionen har legat inom 25 m (eller inom noggrannheten, högst 50 m, när GPS:en är osäker)
+   från samma punkt i minst 30 s. Så fort en mätning hamnar längre bort räknas man som i rörelse igen, och GPS:en och
+   sändningen går tillbaka till full fart direkt. */
+const STILL_M = 25, STILL_MAX_M = 50, STILL_AFTER_MS = 30000;
+const still = {at:null, t:0, on:false};
+const gpsStill = () => still.on;
+function stillReset(){ still.at = null; still.t = 0; still.on = false; }
+function stillTrack(la, lo, ac){
+  const now = Date.now(), p = {lat:la, lng:lo};
+  if(!still.at || distM(still.at, p) > Math.max(STILL_M, Math.min(ac || 0, STILL_MAX_M))){
+    if(still.on) diagHit('i rörelse');
+    still.at = p; still.t = now; still.on = false; return;
+  }
+  if(!still.on && now - still.t >= STILL_AFTER_MS){ still.on = true; diagHit('står still'); }
+}
 /* Äldre appar (BackgroundGeolocation, en mätning i sekunden): med släckt skärm skickas positionen var 20:e sekund,
    eller direkt när man rört sig 40 m (men högst var 8:e sekund). */
 function gpsPos(pos){
@@ -636,10 +744,12 @@ function gpsPos(pos){
   // Med släckt skärm i appen: bara det som behövs (spår, incheckning på passet, nödlarmets position), inte kartan
   if(!pocket.on && (!document.hidden || !NAT.on)) showMe(la, lo, ac);
   else { myPos = {lat:la, lng:lo, acc:ac}; renderDirty = true; trailAdd(la, lo, ac); if(typeof checkPass === 'function') checkPass(); if(typeof sosTrack === 'function') sosTrack(); }
+  stillTrack(la, lo, ac);
   natGpsMode();
   if(!cloud.sharing) return;   // bara spårinspelning (appen), ingen delning
   const save = powerOn() || (typeof checkedIn === 'function' && checkedIn()), bg = NAT.on && document.hidden && !NAT.gps;
-  const moved = cloud.sentAt && myPos ? distM(cloud.sentAt, myPos) : Infinity, every = save ? SEND_SAVE_MS : bg ? SEND_BG_MS : SEND_MS;
+  // Står man still skickas positionen var 20:e sekund. I appen bestämmer mätintervallet takten (varje mätning skickas).
+  const moved = cloud.sentAt && myPos ? distM(cloud.sentAt, myPos) : Infinity, every = save ? SEND_SAVE_MS : bg ? SEND_BG_MS : still.on && !NAT.gps ? SEND_STILL_MS : SEND_MS;
   if(Date.now() - cloud.lastSent < every && !((save || bg) && moved > SEND_MOVE_M && Date.now() - cloud.lastSent >= SEND_MS)) return;
   cloud.lastSent = Date.now(); cloud.sentAt = myPos ? {lat:myPos.lat, lng:myPos.lng} : null; sendPos();
 }
@@ -655,7 +765,7 @@ function gpsStop(){
   if(cloud.gpsTimer){ clearInterval(cloud.gpsTimer); cloud.gpsTimer = null; }
 }
 function gpsStart(save){
-  gpsStop(); cloud.gpsSave = !!save;
+  gpsStop(); cloud.gpsSave = !!save; stillReset();
   if(NAT.on){ natGpsStart(); return; }
   const opt = {enableHighAccuracy:true, maximumAge:5000, timeout:30000};
   if(!save){ cloud.watchId = navigator.geolocation.watchPosition(gpsPos, gpsErr, opt); return; }
@@ -1356,7 +1466,7 @@ function jaktClick(e){
   else if(act === 'login-google' && NAT.on) natGoogleLogin();
   else if(act === 'login-google') fb.auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(err => toast(err && err.code === 'auth/unauthorized-domain' ? 'Webbadressen är inte godkänd i Firebase. Lägg till den under Authentication, Settings, Authorized domains.' : 'Inloggningen avbröts.', 6000));
   else if(act === 'login-guest'){ const n = $('#gName').value.trim(), c = $('#gCode').value.trim(); if(!n || !c){ toast('Fyll i namn och jaktkod.'); return; } lsSet(NAMEKEY, n); cloud.pending = c.toUpperCase(); fb.auth.signInAnonymously().catch(() => toast('Gästinloggning är inte påslagen i Firebase (Anonym).', 6000)); }
-  else if(act === 'logout'){ stopSharing(); natLogout(); fb.auth.signOut(); }
+  else if(act === 'logout'){ stopSharing(); natLogout(); tcClear(); fb.auth.signOut(); }
   else if(act === 'name') askText('Byt namn', 'Namn som syns för andra', myName(), 'Spara', v => { lsSet(NAMEKEY, v); for(const gr of Object.values(cloud.groups)){ if(gr.kind === 'member'){ fb.db.ref(`groups/${gr.id}/members/${myUid()}/name`).set(v).catch(() => {}); for(const [h, r] of Object.entries(gr.huntRsvp || {})) if(r && r[myUid()]) fb.db.ref(`groups/${gr.id}/huntRsvp/${h}/${myUid()}/name`).set(v).catch(() => {}); } else fb.db.ref(`groups/${gr.id}/guests/${myUid()}/name`).set(v).catch(() => {}); msgPublish(gr); } renderJakt(); }, 40);
   else if(act === 'notif' && NAT.on) natNotifPerm();
   else if(act === 'app-update') natUpdateGo();
