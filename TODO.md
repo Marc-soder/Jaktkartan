@@ -1,5 +1,104 @@
 # Att göra
 
+## Granskning december 2026: förbättringar
+
+Genomgång av kod, säkerhet, användarvänlighet, effektivitet och energiförbrukning.
+Prioritet: **H** = bör fixas snart, **M** = värt att göra, **L** = när tid finns. Bocka av med `[x]`.
+
+### Säkerhet
+
+- [x] **H – Positioner, spår, incheckningar och meddelanden syns för medlemmar som inte deltar.** *Klart: `huntPart` i reglerna.*
+  Läsregeln för `huntPos`, `huntTrail`, `huntCheck` och `huntMsg` kräver bara `isMember`. Det betyder att en medlem som inte är
+  inbjuden, eller som har svarat att den inte deltar, kan läsa allt medan jakten pågår. Appen lovar att positionerna
+  "syns bara för deltagarna".
+  Åtgärd: kräv samma villkor som `huntPhone`, alltså jaktledare, eller inbjuden (`invitedOk`) med svaret "Jag deltar",
+  eller jaktens gäst. Lägg till regeltester i `tests/test2.js`.
+- [x] **H – Positioner och spår saknar storleksgränser i reglerna.** *Klart: högst en spårpunkt per 4 s via `last`.*
+  `huntPos/$uid` och `huntTrail/$uid/$pt` kontrollerar bara att `lat`, `lng` och `t` är tal. Det saknas `$other: false`,
+  gränser för lat och lng, längdgräns på namnet och (för `huntPos`) `t <= now + 60000`. Antalet spårpunkter per person är obegränsat,
+  så en trasig eller illasinnad klient kan fylla databasen.
+  Åtgärd: lägg till validering som för `huntObs` och begränsa spåret, till exempel genom att bara tillåta nycklar från de senaste timmarna.
+- [x] **M – Nålar, områden och typer saknar storleksgränser.** *Klart.*
+  Namn, anteckningar och gränslinjer har ingen maxlängd, och okända fält stoppas inte (`$other`).
+  Åtgärd: maxlängd på text, maxantal punkter i en gräns och `$other: false`.
+- [x] **M – Jaktdata städas bara när en jaktledare öppnar appen.** *Klart: alla medlemmar städar en timme efter sluttiden.*
+  Positioner, spår och meddelanden tas bort tidigast en timme efter jakten (`cloud.cleanAfter`), och bara av en jaktledares klient.
+  Öppnar ingen jaktledare appen ligger de kvar. Reglerna stoppar läsning efter jakten, men data ligger kvar i onödan.
+  Åtgärd: låt vilken deltagare som helst ta bort en avslutad jakts delade data, eller använd en schemalagd Cloud Function.
+- [ ] **M – Ingen Firebase App Check.** *Koden är klar och jaktkoder kräver 8 tecken. Kvar: nyckeln och Kräv i Firebase (README, App Check).*
+  Konfigurationen är publik och anonym inloggning är på, så vem som helst kan skapa konton och prova jaktkoder.
+  Åtgärd: slå på App Check (reCAPTCHA Enterprise på webben, Play Integrity i appen). Höj kravet i reglerna från minst 6 till minst 8 tecken
+  för jaktkoder, eftersom appen alltid skapar 8.
+- [x] **M – Android-appen har `android:allowBackup="true"`.** *Klart (gäller från nästa app-version).*
+  Då följer webbinnehållets lagring med i säkerhetskopior: Firebase-inloggning och Lantmäteriets lösenord.
+  Åtgärd: sätt `allowBackup="false"`, eller utelämna webbdatan med `dataExtractionRules`.
+- [ ] **M – Appen laddar webbplatsen från GitHub Pages och har tillgång till inbyggda funktioner.** *Kvar för ägaren: tvåfaktorsinloggning och grenskydd (README, Skydda main).*
+  Den som tar över GitHub-kontot kan köra kod med appens behörigheter (bakgrundsposition, Bluetooth).
+  Capacitor släpper redan bara in den egna domänen i appen, så risken ligger i GitHub-kontot och `main`.
+  Åtgärd: tvåfaktorsinloggning på GitHub och grenskydd på `main` (kräv PR och grönt CI).
+- [x] **L – Ingen Content-Security-Policy, och Firebase-skripten laddas utan SRI.** *Klart: CSP, och Firebase ligger på egen domän (SRI behövs inte).*
+  Åtgärd: lägg till en CSP via `<meta>` och `integrity` på skripten från gstatic, eller bunta Firebase i `index.html`.
+- [x] **L – Lantmäteriets användarnamn och lösenord sparas i klartext i webbläsaren.** *Delvis: Lantmäteriets öppna karta har ingen separat API-nyckel, så appen säger nu tydligt hur lösenordet sparas, och Android-backupen är av.*
+  Åtgärd: använd en separat API-nyckel för kartan i stället för det personliga kontot, och skriv i appen var den sparas.
+- [x] **L – Anonyma gästkonton blir kvar i Firebase Auth.** *Gästen tar bort sitt konto när hen lämnar. Kvar för ägaren: automatisk rensning (README).*
+  Åtgärd: slå på automatisk rensning av anonyma konton i Firebase-konsolen (Identity Platform), eller städa med en schemalagd funktion.
+
+### Användarvänlighet
+
+- [ ] **H – Lagets data finns inte offline.**
+  `save()` sparar bara egna områden och nålar lokalt, och Realtime Database på webben sparar inget mellan sessioner.
+  Startar man appen utan täckning i skogen syns inga gränser, pass eller planer från laget.
+  Åtgärd: spara en kopia av lagets områden, nålar, typer och jaktplan i IndexedDB och visa den tills molnet svarar.
+- [ ] **M – Ingen hjälp för nya medlemmar och gäster.**
+  Åtgärd: en kort introduktion första gången (dela position, hitta passet, checka in, skicka meddelande) och en hjälpsida i menyn.
+- [ ] **M – Små texter och knappar.**
+  Omkring 26 ställen använder 10–11 px text, och flera knappar är 30–36 px. Det är svårt att träffa med handskar och läsa i gryningen.
+  Åtgärd: minst 12–13 px text och 44 px tryckyta.
+- [ ] **M – Jaktkortet är mycket långt.**
+  Åtgärd: dela upp det i fällbara delar (Deltagare, Såtar, Meddelanden), och visa det viktigaste för pågående jakt överst.
+- [ ] **L – Vindpilarna är på från start.**
+  De tar plats på kartan och drar batteri. Åtgärd: av från start, eller bara den gula vindrutan utan animerade pilar.
+- [ ] **L – Inget nattläge eller rödljusläge** för gryning och skymning. Åtgärd: mörkt tema med dämpade, röda färger.
+- [ ] **L – Ingen iPhone-app.** På iPhone fungerar bara webben, utan position i bakgrunden.
+  Åtgärd: tydlig hjälptext om att hålla skärmen på (wake lock) och fickläge, eller bygg iOS-skalet med Capacitor.
+
+### Effektivitet
+
+- [ ] **M – Hela kartan ritas om vid varje molnhändelse.**
+  `renderAll` körs vid varje uppdatering, och `renderPlan` tömmer lagret och bygger om allt.
+  Åtgärd: jämför en signatur per lager och rita bara om det som ändrats, som positionsmarkörerna redan gör.
+- [ ] **M – Alla spår ritas om för varje ny punkt.**
+  `huntTrail/<jakt>` lyssnas på med `value`, så hela jaktens spår laddas och ritas om vid varje ny punkt från någon.
+  Åtgärd: lyssna med `child_added` per person och lägg till punkten på befintlig linje.
+- [ ] **L – Det egna spåret sparas i sin helhet vid varje ny punkt.**
+  `trailAdd` skriver upp till 5000 punkter som JSON till `localStorage` varje gång. Åtgärd: spara med fördröjning (till exempel var 30:e sekund)
+  eller lägg punkterna i IndexedDB.
+- [ ] **L – Stor sida.** `index.html` är omkring 955 kB (274 kB komprimerad), inte minifierad, med reglerna inbäddade (44 kB).
+  Firebase compat-SDK 10.12.2 är tungt. Åtgärd: minifiera i bygget, hämta reglerna bara i Diagnostik, och byt till det modulära SDK:t.
+
+### Energispar
+
+- [ ] **M – Vindanimationen drar batteri.** Den ritar 30 bilder i sekunden hela tiden som den visas. Sparläget sänker till 10,
+  men slår bara till under 20 % batteri eller när man är incheckad på passet.
+  Åtgärd: 10 bilder i sekunden som standard (rörelsen är långsam) och av från start (se ovan).
+- [ ] **M – GPS:en går lika tätt när man står still.**
+  Android-tjänsten frågar var 10:e sekund när man inte är incheckad (60 s när man är incheckad). På webben körs `watchPosition`
+  med hög noggrannhet hela tiden medan positionen delas.
+  Åtgärd: anpassa intervallet efter rörelse (till exempel 30–60 s när man stått still några minuter), och använd lägre noggrannhet då.
+- [ ] **L – Kompassen stängs aldrig av.** Lyssnarna på `deviceorientation` läggs till men tas aldrig bort.
+  Åtgärd: stäng av dem när kompassen inte visas, eller när skärmen är släckt och appen ligger i bakgrunden.
+
+### Kod och tester
+
+- [ ] **M – Ingen lintning.** Omkring 10 000 rader delar samma globala namnrymd.
+  Åtgärd: ESLint med `no-undef` och `no-unused-vars` i `npm run check`.
+- [ ] **M – Testerna är nära tidsgränsen i CI.** Alla sviter körs efter varandra i ett jobb med 20 minuters gräns.
+  Åtgärd: kör sviterna som parallella jobb (matris) i `.github/workflows/ci.yml`.
+- [ ] **L – Många fasta väntetider (`W()`) i testerna.** De gör sviterna långsamma och ibland ostabila.
+  Åtgärd: en `waitFor`-hjälpare som väntar på ett villkor.
+- [ ] **L – `tests/test2.js` är ett enda långt scenario.** Ett fel tidigt följer med till många senare tester.
+  Åtgärd: dela upp det i fristående delar som var och en sätter upp sitt läge.
+
 ## Garmin-pejlar live under jakten (väntar)
 
 Målet är att se hundarnas positioner från Garmins hundpejlar (Alpha eller Astro med halsband) i Jaktkartan medan jakten pågår.
