@@ -88,10 +88,12 @@ a{color:var(--accent)}
 /* Kontroller på kartan */
 /* --cs och --cg (knappstorlek och mellanrum) sätts av fitCtrls() så att alla knappar ryms i en kolumn när panelen är nedfälld. */
 .ctrls{position:fixed;z-index:900;top:calc(12px + var(--sat));right:calc(12px + var(--sar));display:flex;flex-direction:column;gap:var(--cg,8px)}
-/* + och − hänger ihop: − ligger alltid direkt under +, även när knapparna fortsätter i en kolumn till. */
-.ctrl-zoom{display:flex;flex-direction:column;gap:var(--cg,8px)}
+/* + och − hänger ihop: − ligger alltid direkt under +, i högerkanten precis ovanför plusknappen, hur många kolumner de andra knapparna än behöver. */
+.ctrl-zoom{display:flex;flex-direction:column;gap:var(--cg,8px);position:fixed;z-index:900;right:calc(12px + var(--sar));bottom:calc(var(--sheet-b) + 78px);transition:bottom .25s ease}
+@media (min-width:860px){.ctrl-zoom{bottom:92px}}
 /* Knapparna ska sluta ovanför plusknappen och panelen. Räcker inte höjden fortsätter de i en kolumn till vänster. */
-.ctrls{flex-wrap:wrap-reverse;align-content:flex-end;max-height:max(150px,calc(100vh - var(--sheet-b) - var(--sat) - 96px));max-height:max(150px,calc(100dvh - var(--sheet-b) - var(--sat) - 96px))}
+/* + och − ligger för sig, fast i högerkanten ovanför plusknappen (.ctrl-zoom). De andra knapparna slutar ovanför dem. */
+.ctrls{flex-wrap:wrap-reverse;align-content:flex-end;max-height:max(150px,calc(100vh - var(--sheet-b) - var(--sat) - 96px - 2 * var(--cs,44px) - 2 * var(--cg,8px)));max-height:max(150px,calc(100dvh - var(--sheet-b) - var(--sat) - 96px - 2 * var(--cs,44px) - 2 * var(--cg,8px)))}
 .ctrl.bell{position:relative}.ctrl.bell.on{color:var(--danger)}
 .ctrl.bell .bell-n{position:absolute;top:-5px;right:-5px;min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:var(--danger);color:#fff;font:700 11px/19px var(--font-body);display:none}
 .ctrl.bell.on .bell-n{display:block}
@@ -1490,7 +1492,7 @@ function fitCtrls(){
   const n = [...box.querySelectorAll('.ctrl')].filter(b => !b.hidden).length;
   const avail = window.innerHeight - box.getBoundingClientRect().top - peekH() - safeBottom() - 96;
   let cs = 36, cg = 6;
-  for(let c = 44; c >= 36; c--){ const g = c >= 44 ? 8 : 6; if(n * c + n * g + 4 <= avail){ cs = c; cg = g; break; } }
+  for(let c = 44; c >= 36; c--){ const g = c >= 44 ? 8 : 6; if(n * c + n * g + 10 <= avail){ cs = c; cg = g; break; } }
   if(st.getPropertyValue('--cs') !== cs + 'px') st.setProperty('--cs', cs + 'px');
   if(st.getPropertyValue('--cg') !== cg + 'px') st.setProperty('--cg', cg + 'px');
 }
