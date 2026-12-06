@@ -978,6 +978,7 @@ body.loupe-on .compass,body.loupe-on .mode-chip,body.loupe-on .powerchip{visibil
 .mesh-nodes{display:grid;gap:2px;max-height:40vh;overflow:auto}
 .chat-bar.mesh textarea.input{border-color:var(--mesh)}
 .iconbtn.mesh-tg.on{background:var(--mesh);border-color:var(--mesh);color:var(--mesh-bg)}
+.pos-icon.mesh-node .mesh-dot{background:var(--mesh);border-radius:9px;font-size:10px;letter-spacing:-.02em}
 #btnMesh{position:relative}#btnMesh.mesh-live{color:var(--mesh)}
 #btnMesh.mesh-new::after{content:'';position:absolute;top:4px;right:4px;width:10px;height:10px;border-radius:50%;background:var(--danger)}
 .tab.has-news::after{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);margin-left:4px;vertical-align:top}
@@ -3967,6 +3968,7 @@ function renderPositions(){
   followChip();
   const el = $('#posCount'); if(el) el.textContent = posCountText();
   renderTrails();
+  mrMapRender();   // Meshtastic-radioenheterna (meshradio.js)
 }
 /* ---------- Visa och följ en deltagare ----------
    Knapparna under Dela min position centrerar kartan på en person och öppnar hens ruta. Följ i rutan håller kartan
@@ -8059,12 +8061,14 @@ function meshKontoHtml(){
   return `<h3 class="sec">Meshtastic</h3>
     <label class="checkline"><input type="checkbox" id="meshOn"${c.on ? ' checked' : ''}><span>Jag har en Meshtastic-radio<br><span class="small muted">Då kan du välja att skicka meddelanden, nödlarm och din position via radion, till exempel där det saknas täckning.</span></span></label>
     ${c.on ? `${mrKontoHtml()}<label class="field"><span>Kanal i Meshtastic</span><select class="input" id="meshCh">${[0, 1, 2, 3, 4, 5, 6, 7].filter(i => !mrOn() || MR.chans[i] || i === +c.ch).map(i => `<option value="${i}"${i === +c.ch ? ' selected' : ''}>${esc(mrOn() ? mrChName(i) : meshChName(i))}</option>`).join('')}</select></label>
+    <label class="checkline"><input type="checkbox" id="meshMap"${c.map !== false ? ' checked' : ''}><span>Visa radioenheternas positioner på kartan<br><span class="small muted">Radioenheter med GPS skickar sin position själva. De visas blågröna, med kortnamnet.</span></span></label>
     <div class="btnrow"><button class="btn sm" type="button" data-mesh="pos">Skicka min position via Meshtastic</button></div>
     <p class="note" style="margin-top:4px">Alla i laget som ska få meddelandena behöver en radio på samma kanal. Högst ${MESH_MAX} byte per meddelande: å, ä och ö räknas som två.</p>` : ''}`;
 }
 $('#paneKonto').addEventListener('change', e => {
-  if(e.target.id === 'meshOn'){ meshSet({on:e.target.checked}); if(!e.target.checked) mrClose(true); else if(mrDev() && typeof NAT !== 'undefined' && NAT.has('BluetoothLe')) mrConnect(); renderJakt(); renderSos(); meshRender(); }
+  if(e.target.id === 'meshOn'){ meshSet({on:e.target.checked}); mrMapRender(); if(!e.target.checked) mrClose(true); else if(mrDev() && typeof NAT !== 'undefined' && NAT.has('BluetoothLe')) mrConnect(); renderJakt(); renderSos(); meshRender(); }
   else if(e.target.id === 'meshCh'){ meshSet({ch:+e.target.value || 0}); renderJakt(); }
+  else if(e.target.id === 'meshMap'){ meshSet({map:e.target.checked}); mrMapRender(); }
 });
 $('#paneKonto').addEventListener('click', e => {
   const b = e.target.closest('[data-mesh]'); if(!b) return;
@@ -8153,7 +8157,7 @@ $('#btnMesh').addEventListener('click', openMeshBox);
    - och Data.request_id = textens id. Routing.error_reason 0 betyder levererat. */
 const MR_SVC = '6ba1b218-15a8-461f-9fa8-5dcae273eafd', MR_TO = 'f75c76d2-129e-4dad-a1dd-7866124401e7',
   MR_FROM = '2c55e69e-4993-11ed-b878-0242ac120002', MR_NUM = 'ed9da18c-a800-4f66-a670-aa7547e34453';
-const MR_ALL = 0xffffffff, PORT_TEXT = 1, PORT_NODEINFO = 4, PORT_ROUTING = 5;
+const MR_ALL = 0xffffffff, PORT_TEXT = 1, PORT_POSITION = 3, PORT_NODEINFO = 4, PORT_ROUTING = 5;
 const MR_KEEP = 300, MR_ACK_MS = 90000, MR_HB_MS = 240000;
 const MR = {st:'off', err:'', tr:null, dev:null, me:0, nodes:{}, chans:{}, cfg:0, reading:false, again:false, retry:null, tries:0, hb:null, msgs:null, user:false};
 
@@ -8336,8 +8340,18 @@ function mrFrom(u8){
 function mrNodeInfo(n){
   const num = pb1(n, 1, 0) >>> 0; if(!num) return;
   const u = n[2] ? pbDec(n[2][0]) : {}, old = MR.nodes[num] || {};
+  const heard = (pb1(n, 5, 0) || 0) * 1000 || old.heard || 0, pos = n[3] ? mrPosOf(pbDec(n[3][0]), heard) : null;
   MR.nodes[num] = {num, id:pbStr(pb1(u, 1)) || old.id || '', long:pbStr(pb1(u, 2)) || old.long || '', short:pbStr(pb1(u, 3)) || old.short || '',
-    heard:(pb1(n, 5, 0) || 0) * 1000 || old.heard || 0, ch:pb1(n, 7, 0)};
+    heard, ch:pb1(n, 7, 0), pos:pos || old.pos || null};
+}
+/* Position (protobuf) till {lat, lng, t, acc}. latitude_i och longitude_i är grader gånger 10^7 (sfixed32).
+   precision_bits under 32 betyder att kanalen avrundar positionen: 13 bitar är ungefär ±2,9 km, 16 bitar ±360 m. */
+function mrPosOf(p, t){
+  const la = pb1(p, 1), lo = pb1(p, 2); if(la == null || lo == null) return null;
+  const lat = (la | 0) / 1e7, lng = (lo | 0) / 1e7;
+  if((!lat && !lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  const pt = (pb1(p, 4, 0) || 0) * 1000, bits = pb1(p, 23, 0);
+  return {lat, lng, t:Math.min(pt && Math.abs(pt - Date.now()) < 7 * 864e5 ? pt : t || Date.now(), Date.now()), acc:bits > 0 && bits < 32 ? Math.round(23300 * Math.pow(2, 10 - bits)) : 0};
 }
 function mrPacket(p){
   const from = pb1(p, 1, 0) >>> 0, to = pb1(p, 2, 0) >>> 0, ch = pb1(p, 3, 0), id = pb1(p, 6, 0) >>> 0;
@@ -8345,6 +8359,12 @@ function mrPacket(p){
   const d = pbDec(p[4][0]), port = pb1(d, 1, 0), pay = pb1(d, 2) || new Uint8Array(0);
   if(from && MR.nodes[from]) MR.nodes[from].heard = Date.now();
   if(port === PORT_ROUTING){ mrAck(pb1(d, 6, 0) >>> 0, pb1(pbDec(pay), 3, 0), from); return; }
+  if(port === PORT_POSITION && from && from !== MR.me){
+    const ps = mrPosOf(pbDec(pay), Date.now()); if(!ps) return;
+    ps.t = Date.now();   // tiden i paketet kommer från avsändarens klocka. Det som räknas är när den hördes.
+    (MR.nodes[from] = MR.nodes[from] || {num:from, id:'', long:'', short:'', heard:Date.now(), ch}).pos = ps;
+    mrMapRender(); return;
+  }
   if(port === PORT_NODEINFO && from){ const u = pbDec(pay); mrNodeInfo({1:[from], 2:[pbEnc([[1, 's', pbStr(pb1(u, 1))], [2, 's', pbStr(pb1(u, 2))], [3, 's', pbStr(pb1(u, 3))]])]}); MR.nodes[from].heard = Date.now(); return; }
   if(port !== PORT_TEXT || !from || from === MR.me) return;
   if(to !== MR_ALL && to !== MR.me) return;
@@ -8431,6 +8451,7 @@ function mrIncoming(m){
 /* Ritar om det som visar radion: Mitt konto, chatten, rutan Meshtastic och knappen på kartan. */
 function mrPaint(){
   scheduleRender();   // ritar om panelen och behåller det man skriver i chatten
+  mrMapRender();
   meshBoxRender();
   meshRender();
 }
@@ -8513,6 +8534,35 @@ function mrKontoHtml(){
     <div class="btnrow">${!on && !busy ? `<button class="btn sm primary" type="button" data-mesh="conn">${d ? 'Anslut' : 'Anslut radion'}</button>` : ''}${d ? `<button class="btn sm" type="button" data-mesh="pick">Välj en annan radio</button><button class="btn sm ghost" type="button" data-mesh="off">Koppla från</button>` : ''}</div>
     <p class="note" style="margin-top:4px">Med radion ansluten skickas och läses meddelandena här i Jaktkartan, i chatten och med knappen Meshtastic på kartan. De sparas bara på den här enheten. Radion kan bara vara ansluten till en app i taget: när Jaktkartan är ansluten kopplas Meshtastic-appen bort. Tryck Koppla från för att använda Meshtastic-appen igen. Utan ansluten radio öppnas Meshtastic-appen med texten ifylld.</p>`;
 }
+
+/* ---------- Radioenheternas positioner på kartan ----------
+   Radioenheter med GPS skickar sin position i nätet av sig själva (POSITION_APP), även de som inte har någon telefon.
+   Radion lämnar också de senast kända positionerna när Jaktkartan ansluter. De visas som blågröna markörer med
+   kortnamnet, så att de inte blandas ihop med jaktlagets positioner i appen. Positioner äldre än ett dygn visas inte.
+   Hörd för mer än 30 minuter sedan: markören bleknar och visar hur gammal den är. Kan stängas av under Mitt konto.
+   Positionerna finns bara i minnet, de sparas inte och skickas aldrig till Firebase. */
+const MR_POS_MAX = 864e5, MR_POS_OLD = 30 * 60e3;
+var mrLayer = null;   // var: renderPositions kan anropa mrMapRender innan den här filen har körts
+const mrMapOn = () => meshOn() && meshCfg().map !== false;
+const mrMapNodes = () => mrMapOn() ? Object.values(MR.nodes).filter(n => n.pos && n.num !== MR.me && Date.now() - n.pos.t < MR_POS_MAX) : [];
+const mrAgo = t => { const m = Math.max(0, Math.round((Date.now() - t) / 60000)); return m < 60 ? m + ' min' : Math.round(m / 60) + ' h'; };
+function mrMapRender(){
+  if(!mrLayer) return;
+  if(noDraw()){ renderDirty = true; return; }
+  mrLayer.clearLayers();
+  for(const n of mrMapNodes()){
+    const old = Date.now() - n.pos.t > MR_POS_OLD, name = mrNodeName(n.num), short = n.short || name.slice(0, 4);
+    const m = L.marker([n.pos.lat, n.pos.lng], {icon:L.divIcon({className:'pos-icon mesh-node' + (old ? ' lost' : ''), html:`<span class="pos-dot mesh-dot">${esc(Array.from(short).slice(0, 4).join(''))}</span><span class="pos-name">📡 ${esc(name)}${old ? ` · ${mrAgo(n.pos.t)}` : ''}</span>`, iconSize:[32,32], iconAnchor:[16,16], popupAnchor:[0,-14]}), zIndexOffset:old ? 300 : 450});
+    m.bindPopup(() => {
+      const el = h(`<div class="pp"><h4>📡 ${esc(name)}${n.short ? ` <span class="muted">${esc(n.short)}</span>` : ''}</h4><div class="pnote">Radioenhet i Meshtastic. Position ${esc(ago(n.pos.t))}${n.pos.acc ? `, ungefärlig (±${esc(fmtDist(n.pos.acc))}): kanalen avrundar positionerna` : ''}.${myPos ? `<br>${fmtDist(distM(myPos, n.pos))} bort` : ''}</div>
+        <div class="pbtns"><a class="navbtn" href="${navUrl(n.pos.lat, n.pos.lng)}" target="_blank" rel="noopener">${ICON_NAV}Navigera</a><button class="btn sm" type="button" data-mr-to>Skriv till</button></div></div>`);
+      el.querySelector('[data-mr-to]').addEventListener('click', () => { MESH.to = {nodes:[n.num]}; map.closePopup(); openMeshBox(); });
+      return el; }, {maxWidth:260});
+    m.addTo(mrLayer);
+  }
+}
+mrLayer = L.layerGroup().addTo(map);
+setInterval(mrMapRender, 60000);   // markörerna bleknar när positionen blir gammal
 
 /* ---------- Kartor offline: Lantmäteriets Topografiska webbkarta ----------
    Kartan (Topografisk webbkarta Visning, cache) är öppna data från Lantmäteriet, men tjänsten kräver inloggning:
@@ -9489,7 +9539,7 @@ document.addEventListener('focusout', () => setTimeout(unscroll, 50));
 window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { setSheet(sheet, true); map.invalidateSize(); }, 120); });
 
 /* Testkrok */
-window.__fk = {MR, mrMsgs, mrSend, mrUnread, mrTo, pbEnc, pbDec, msgHtml, chatBarHtml, huntHiddenPasses, gotoPin, openHuntInfo, huntUi, driveSets, lblLook, setLblLook, fc, fcGet, fcSum, fcHours, fcMapWind, wmoText, windCur, LM, lmPick, lmPickBounds, lmCred, lmKeys, lmCount, lmGet, lmTile, lmSources, openOffline, openMeshBox, MESH, meshUrl, meshFit, meshSosText, meshMeText, meshOn, meshVia, utf8Len, stopSharing, loc, locFix, locStop, locate, photoShrink, photoSet, photoGet, photoMem, pinNoNow, pinNo:p => pinNo(p), noOf:(s, p) => noOf(s, p), openDirs, ppMini, fromSweref99, parseBorderFile, simplifyRing, pinLook, pinGeom, setPinLook, pinSvg, areaAt, setLastArea:v => { lastAreaId = v; }, driveFocus, passMatrixHtml, planMap, planMapStart, planMapStop, pocket, pocketOn, pocketOff, posLost, gpsPos, webHide, posMarkers:() => posMarkers, calIcs, icsFold, calGcalUrl, natQ, natUpdAsk, NAT, natTok, natId, natGpsStart, checkedIn, huntInvitesCheck, calInvites, joinByCode, renderPositions, follow, posFocus, pinVisible, renderAreaView, nav, setTab, openTeam, navBack, drawerOpen, docsPdf, docs, openDocs, docsLock, docsRemind, planStands, planFocus, driveList, lottery, passIssues, renderDriveBar, driveBarHide:() => driveBar.hide, swUpd, openCal, calHunts, startHunt, isoWeek, huntState, passNeighbors, pinById, roseSvg, neighborList, sosOthers, renderSos, power, powerUpdate, gpsMode:() => ({watch:cloud.watchId != null, timer:!!cloud.gpsTimer}), checkPass, sunTimes, msgPlain:() => msgPlain, msgPeopleFor:(gid, hid) => msgPeople(cloud.groups[gid], hid), compassState:() => ({heading:compass.heading, rot:compass.rot}), planHunts, maskRuns, maskDirs, openPlan, planLayer:() => planLayer, meRings:() => meRings.radii.slice(), meRingRadii, setMeRings, forgetMe, fmtDist, panLine:() => pan.line, renumberPlan, renumberNext, passRest, passNum, passName, openRenumber, undoRenumber, heat, heatPoints, zoomToArea, startCompass, compass, renderObs, wind, pan, measure:() => measure, distM, bearingDeg, crossLatLng, crossPoint, panToCross, setSheet, sheet:() => sheet, renderAll, drawingPts:() => drawing && drawing.pts, shots:() => shots, shotImgToLatLng, loupe, trail, showMe, personColor, areaHa, parseBorder, parseRing, startDrawing, openAreaForm, roads, cloud, VILT, viltLawful, viltRows, parseCfg, state:() => state, toSweref99TM, parseKML, parseGPX, parseCSV, parseGeoJSON, map, gbif, setSvampMode, loadGbifInView, fitAll, startPlacing, openPinForm};
+window.__fk = {MR, mrMsgs, mrMapNodes, mrSend, mrUnread, mrTo, pbEnc, pbDec, msgHtml, chatBarHtml, huntHiddenPasses, gotoPin, openHuntInfo, huntUi, driveSets, lblLook, setLblLook, fc, fcGet, fcSum, fcHours, fcMapWind, wmoText, windCur, LM, lmPick, lmPickBounds, lmCred, lmKeys, lmCount, lmGet, lmTile, lmSources, openOffline, openMeshBox, MESH, meshUrl, meshFit, meshSosText, meshMeText, meshOn, meshVia, utf8Len, stopSharing, loc, locFix, locStop, locate, photoShrink, photoSet, photoGet, photoMem, pinNoNow, pinNo:p => pinNo(p), noOf:(s, p) => noOf(s, p), openDirs, ppMini, fromSweref99, parseBorderFile, simplifyRing, pinLook, pinGeom, setPinLook, pinSvg, areaAt, setLastArea:v => { lastAreaId = v; }, driveFocus, passMatrixHtml, planMap, planMapStart, planMapStop, pocket, pocketOn, pocketOff, posLost, gpsPos, webHide, posMarkers:() => posMarkers, calIcs, icsFold, calGcalUrl, natQ, natUpdAsk, NAT, natTok, natId, natGpsStart, checkedIn, huntInvitesCheck, calInvites, joinByCode, renderPositions, follow, posFocus, pinVisible, renderAreaView, nav, setTab, openTeam, navBack, drawerOpen, docsPdf, docs, openDocs, docsLock, docsRemind, planStands, planFocus, driveList, lottery, passIssues, renderDriveBar, driveBarHide:() => driveBar.hide, swUpd, openCal, calHunts, startHunt, isoWeek, huntState, passNeighbors, pinById, roseSvg, neighborList, sosOthers, renderSos, power, powerUpdate, gpsMode:() => ({watch:cloud.watchId != null, timer:!!cloud.gpsTimer}), checkPass, sunTimes, msgPlain:() => msgPlain, msgPeopleFor:(gid, hid) => msgPeople(cloud.groups[gid], hid), compassState:() => ({heading:compass.heading, rot:compass.rot}), planHunts, maskRuns, maskDirs, openPlan, planLayer:() => planLayer, meRings:() => meRings.radii.slice(), meRingRadii, setMeRings, forgetMe, fmtDist, panLine:() => pan.line, renumberPlan, renumberNext, passRest, passNum, passName, openRenumber, undoRenumber, heat, heatPoints, zoomToArea, startCompass, compass, renderObs, wind, pan, measure:() => measure, distM, bearingDeg, crossLatLng, crossPoint, panToCross, setSheet, sheet:() => sheet, renderAll, drawingPts:() => drawing && drawing.pts, shots:() => shots, shotImgToLatLng, loupe, trail, showMe, personColor, areaHa, parseBorder, parseRing, startDrawing, openAreaForm, roads, cloud, VILT, viltLawful, viltRows, parseCfg, state:() => state, toSweref99TM, parseKML, parseGPX, parseCSV, parseGeoJSON, map, gbif, setSvampMode, loadGbifInView, fitAll, startPlacing, openPinForm};
 })();
 </script>
 </body>

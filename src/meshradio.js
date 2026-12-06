@@ -18,7 +18,7 @@
    - och Data.request_id = textens id. Routing.error_reason 0 betyder levererat. */
 const MR_SVC = '6ba1b218-15a8-461f-9fa8-5dcae273eafd', MR_TO = 'f75c76d2-129e-4dad-a1dd-7866124401e7',
   MR_FROM = '2c55e69e-4993-11ed-b878-0242ac120002', MR_NUM = 'ed9da18c-a800-4f66-a670-aa7547e34453';
-const MR_ALL = 0xffffffff, PORT_TEXT = 1, PORT_NODEINFO = 4, PORT_ROUTING = 5;
+const MR_ALL = 0xffffffff, PORT_TEXT = 1, PORT_POSITION = 3, PORT_NODEINFO = 4, PORT_ROUTING = 5;
 const MR_KEEP = 300, MR_ACK_MS = 90000, MR_HB_MS = 240000;
 const MR = {st:'off', err:'', tr:null, dev:null, me:0, nodes:{}, chans:{}, cfg:0, reading:false, again:false, retry:null, tries:0, hb:null, msgs:null, user:false};
 
@@ -201,8 +201,18 @@ function mrFrom(u8){
 function mrNodeInfo(n){
   const num = pb1(n, 1, 0) >>> 0; if(!num) return;
   const u = n[2] ? pbDec(n[2][0]) : {}, old = MR.nodes[num] || {};
+  const heard = (pb1(n, 5, 0) || 0) * 1000 || old.heard || 0, pos = n[3] ? mrPosOf(pbDec(n[3][0]), heard) : null;
   MR.nodes[num] = {num, id:pbStr(pb1(u, 1)) || old.id || '', long:pbStr(pb1(u, 2)) || old.long || '', short:pbStr(pb1(u, 3)) || old.short || '',
-    heard:(pb1(n, 5, 0) || 0) * 1000 || old.heard || 0, ch:pb1(n, 7, 0)};
+    heard, ch:pb1(n, 7, 0), pos:pos || old.pos || null};
+}
+/* Position (protobuf) till {lat, lng, t, acc}. latitude_i och longitude_i är grader gånger 10^7 (sfixed32).
+   precision_bits under 32 betyder att kanalen avrundar positionen: 13 bitar är ungefär ±2,9 km, 16 bitar ±360 m. */
+function mrPosOf(p, t){
+  const la = pb1(p, 1), lo = pb1(p, 2); if(la == null || lo == null) return null;
+  const lat = (la | 0) / 1e7, lng = (lo | 0) / 1e7;
+  if((!lat && !lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  const pt = (pb1(p, 4, 0) || 0) * 1000, bits = pb1(p, 23, 0);
+  return {lat, lng, t:Math.min(pt && Math.abs(pt - Date.now()) < 7 * 864e5 ? pt : t || Date.now(), Date.now()), acc:bits > 0 && bits < 32 ? Math.round(23300 * Math.pow(2, 10 - bits)) : 0};
 }
 function mrPacket(p){
   const from = pb1(p, 1, 0) >>> 0, to = pb1(p, 2, 0) >>> 0, ch = pb1(p, 3, 0), id = pb1(p, 6, 0) >>> 0;
@@ -210,6 +220,12 @@ function mrPacket(p){
   const d = pbDec(p[4][0]), port = pb1(d, 1, 0), pay = pb1(d, 2) || new Uint8Array(0);
   if(from && MR.nodes[from]) MR.nodes[from].heard = Date.now();
   if(port === PORT_ROUTING){ mrAck(pb1(d, 6, 0) >>> 0, pb1(pbDec(pay), 3, 0), from); return; }
+  if(port === PORT_POSITION && from && from !== MR.me){
+    const ps = mrPosOf(pbDec(pay), Date.now()); if(!ps) return;
+    ps.t = Date.now();   // tiden i paketet kommer från avsändarens klocka. Det som räknas är när den hördes.
+    (MR.nodes[from] = MR.nodes[from] || {num:from, id:'', long:'', short:'', heard:Date.now(), ch}).pos = ps;
+    mrMapRender(); return;
+  }
   if(port === PORT_NODEINFO && from){ const u = pbDec(pay); mrNodeInfo({1:[from], 2:[pbEnc([[1, 's', pbStr(pb1(u, 1))], [2, 's', pbStr(pb1(u, 2))], [3, 's', pbStr(pb1(u, 3))]])]}); MR.nodes[from].heard = Date.now(); return; }
   if(port !== PORT_TEXT || !from || from === MR.me) return;
   if(to !== MR_ALL && to !== MR.me) return;
@@ -296,6 +312,7 @@ function mrIncoming(m){
 /* Ritar om det som visar radion: Mitt konto, chatten, rutan Meshtastic och knappen på kartan. */
 function mrPaint(){
   scheduleRender();   // ritar om panelen och behåller det man skriver i chatten
+  mrMapRender();
   meshBoxRender();
   meshRender();
 }
@@ -378,3 +395,32 @@ function mrKontoHtml(){
     <div class="btnrow">${!on && !busy ? `<button class="btn sm primary" type="button" data-mesh="conn">${d ? 'Anslut' : 'Anslut radion'}</button>` : ''}${d ? `<button class="btn sm" type="button" data-mesh="pick">Välj en annan radio</button><button class="btn sm ghost" type="button" data-mesh="off">Koppla från</button>` : ''}</div>
     <p class="note" style="margin-top:4px">Med radion ansluten skickas och läses meddelandena här i Jaktkartan, i chatten och med knappen Meshtastic på kartan. De sparas bara på den här enheten. Radion kan bara vara ansluten till en app i taget: när Jaktkartan är ansluten kopplas Meshtastic-appen bort. Tryck Koppla från för att använda Meshtastic-appen igen. Utan ansluten radio öppnas Meshtastic-appen med texten ifylld.</p>`;
 }
+
+/* ---------- Radioenheternas positioner på kartan ----------
+   Radioenheter med GPS skickar sin position i nätet av sig själva (POSITION_APP), även de som inte har någon telefon.
+   Radion lämnar också de senast kända positionerna när Jaktkartan ansluter. De visas som blågröna markörer med
+   kortnamnet, så att de inte blandas ihop med jaktlagets positioner i appen. Positioner äldre än ett dygn visas inte.
+   Hörd för mer än 30 minuter sedan: markören bleknar och visar hur gammal den är. Kan stängas av under Mitt konto.
+   Positionerna finns bara i minnet, de sparas inte och skickas aldrig till Firebase. */
+const MR_POS_MAX = 864e5, MR_POS_OLD = 30 * 60e3;
+var mrLayer = null;   // var: renderPositions kan anropa mrMapRender innan den här filen har körts
+const mrMapOn = () => meshOn() && meshCfg().map !== false;
+const mrMapNodes = () => mrMapOn() ? Object.values(MR.nodes).filter(n => n.pos && n.num !== MR.me && Date.now() - n.pos.t < MR_POS_MAX) : [];
+const mrAgo = t => { const m = Math.max(0, Math.round((Date.now() - t) / 60000)); return m < 60 ? m + ' min' : Math.round(m / 60) + ' h'; };
+function mrMapRender(){
+  if(!mrLayer) return;
+  if(noDraw()){ renderDirty = true; return; }
+  mrLayer.clearLayers();
+  for(const n of mrMapNodes()){
+    const old = Date.now() - n.pos.t > MR_POS_OLD, name = mrNodeName(n.num), short = n.short || name.slice(0, 4);
+    const m = L.marker([n.pos.lat, n.pos.lng], {icon:L.divIcon({className:'pos-icon mesh-node' + (old ? ' lost' : ''), html:`<span class="pos-dot mesh-dot">${esc(Array.from(short).slice(0, 4).join(''))}</span><span class="pos-name">📡 ${esc(name)}${old ? ` · ${mrAgo(n.pos.t)}` : ''}</span>`, iconSize:[32,32], iconAnchor:[16,16], popupAnchor:[0,-14]}), zIndexOffset:old ? 300 : 450});
+    m.bindPopup(() => {
+      const el = h(`<div class="pp"><h4>📡 ${esc(name)}${n.short ? ` <span class="muted">${esc(n.short)}</span>` : ''}</h4><div class="pnote">Radioenhet i Meshtastic. Position ${esc(ago(n.pos.t))}${n.pos.acc ? `, ungefärlig (±${esc(fmtDist(n.pos.acc))}): kanalen avrundar positionerna` : ''}.${myPos ? `<br>${fmtDist(distM(myPos, n.pos))} bort` : ''}</div>
+        <div class="pbtns"><a class="navbtn" href="${navUrl(n.pos.lat, n.pos.lng)}" target="_blank" rel="noopener">${ICON_NAV}Navigera</a><button class="btn sm" type="button" data-mr-to>Skriv till</button></div></div>`);
+      el.querySelector('[data-mr-to]').addEventListener('click', () => { MESH.to = {nodes:[n.num]}; map.closePopup(); openMeshBox(); });
+      return el; }, {maxWidth:260});
+    m.addTo(mrLayer);
+  }
+}
+mrLayer = L.layerGroup().addTo(map);
+setInterval(mrMapRender, 60000);   // markörerna bleknar när positionen blir gammal

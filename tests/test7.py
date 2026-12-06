@@ -51,20 +51,24 @@ RADIO = r"""
   const hex = a => a.map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
   const unhex = s => { const o = []; for(let i = 0; i < s.length; i += 2) o.push(parseInt(s.substr(i, 2), 16)); return o; };
   const R = window.__radio = {me:0x1a2b3c4d, q:[], sent:[], log:[], conn:false, ack:0, ackFrom:null, lis:{}, n:0, cfgs:0,
-    nodes:[{num:0x2a2a0001, long:'Älgpasset', short:'ÄLG1', heard:1700000000, ch:0}, {num:0xbada5502, long:'Bobs radio', short:'BOB2', heard:1700000500, ch:0}],
+    nodes:[{num:0x2a2a0001, long:'Älgpasset', short:'ÄLG1', heard:1700000000, ch:0, pos:[58.7215, 14.6075, Math.floor(Date.now() / 1000) - 7200]}, {num:0xbada5502, long:'Bobs radio', short:'BOB2', heard:1700000500, ch:0}],
     chans:[{i:0, name:'', role:1}, {i:1, name:'Jaktlag', role:2}, {i:2, name:'', role:0}]};
   const from = fs => R.q.push(enc(fs));
   const notify = () => { for(const l of Object.values(R.lis)) if(l.ev === `notification|${DEV}|${SVC}|${NUM}`) l.cb({value:'01000000'}); };
   const packet = (fromN, toN, ch, port, payload, id, extra) => from([[2, 'b', enc([[1, 'f', fromN], [2, 'f', toN], [3, 'v', ch], [4, 'b', enc([[1, 'v', port], [2, 'b', payload]].concat(extra || []))], [6, 'f', id], [7, 'f', Math.floor(Date.now() / 1000)]])]]);
   R.rx = (fromN, toN, ch, text, id) => { packet(fromN, toN, ch, 1, Array.from(new TextEncoder().encode(text)), id || (++R.n + 5000)); notify(); };
+  /* Position: latitude_i och longitude_i (sfixed32, grader * 10^7), time, precision_bits */
+  const posEnc = (lat, lng, t, bits) => enc([[1, 'f', (Math.round(lat * 1e7) >>> 0)], [2, 'f', (Math.round(lng * 1e7) >>> 0)], [4, 'f', t], [23, 'v', bits]]);
+  R.pos = (fromN, lat, lng, bits) => { packet(fromN, ALL, 0, 3, posEnc(lat, lng, Math.floor(Date.now() / 1000), bits), ++R.n + 7000); notify(); };
   R.drop = () => { R.conn = false; for(const l of Object.values(R.lis)) if(l.ev === 'disconnected|' + DEV) l.cb({}); };
   R.dec = dec;
   function write(bytes){
     const t = dec(bytes); R.log.push(t);
     if(t[3]){ R.cfgs++; const id = t[3][0];
       from([[3, 'b', enc([[1, 'v', R.me]])]]);
-      from([[4, 'b', enc([[1, 'v', R.me], [2, 'b', enc([[1, 's', '!1a2b3c4d'], [2, 's', 'Min radio'], [3, 's', 'MIN1']])]])]]);
-      for(const n of R.nodes) from([[4, 'b', enc([[1, 'v', n.num], [2, 'b', enc([[1, 's', '!' + n.num.toString(16)], [2, 's', n.long], [3, 's', n.short]])], [5, 'f', n.heard], [7, 'v', n.ch]])]]);
+      // Påhittade positioner i Tiveden. Min egen radio har också en position, men den ska inte visas som en annan radio.
+      from([[4, 'b', enc([[1, 'v', R.me], [2, 'b', enc([[1, 's', '!1a2b3c4d'], [2, 's', 'Min radio'], [3, 's', 'MIN1']])], [3, 'b', posEnc(58.72, 14.61, Math.floor(Date.now() / 1000), 32)]])]]);
+      for(const n of R.nodes) from([[4, 'b', enc([[1, 'v', n.num], [2, 'b', enc([[1, 's', '!' + n.num.toString(16)], [2, 's', n.long], [3, 's', n.short]])]].concat(n.pos ? [[3, 'b', posEnc(n.pos[0], n.pos[1], n.pos[2], 32)]] : []).concat([[5, 'f', n.heard], [7, 'v', n.ch]]))]]);
       for(const c of R.chans) from([[10, 'b', enc([[1, 'v', c.i], [2, 'b', enc([[3, 's', c.name]])], [3, 'v', c.role]])]]);
       from([[7, 'v', id]]);
     }
@@ -204,6 +208,33 @@ with sync_playwright() as p:
     pg.click('#btnBell'); W(300)
     check(pg.is_visible('#meshBox') and pg.evaluate('__fk.mrUnread()') == 0 and not pg.is_visible('#btnBell'), 'utan pågående jakt öppnar klockan rutan Meshtastic, och då är meddelandena lästa')
     pg.click('#meshClose'); W(150)
+
+    # ---------- Radioenheternas positioner på kartan ----------
+    R("R.pos(0xbada5502, 58.7231, 14.6142, 32)"); W(400)
+    nodes = pg.evaluate("__fk.mrMapNodes().map(n => [n.short, n.pos.lat, n.pos.lng, n.pos.acc]).sort()")
+    icons = pg.evaluate("Array.from(document.querySelectorAll('.pos-icon.mesh-node'), e => [e.innerText.replace(/\\s+/g, ' '), e.classList.contains('lost')]).sort()")
+    check(nodes == [['BOB2', 58.7231, 14.6142, 0], ['ÄLG1', 58.7215, 14.6075, 0]], f'radioenheternas positioner kommer från radion när den ansluter och från positionspaket i nätet, men inte min egen radio ({nodes})')
+    check(len(icons) == 2 and icons[0][0].startswith('BOB2 📡 Bobs radio') and not icons[0][1] and icons[1][0].startswith('ÄLG1 📡 Älgpasset · 2 h') and icons[1][1],
+          f'de syns på kartan med kortnamn och namn. En position som är två timmar gammal bleknar och visar åldern ({icons})')
+    pg.evaluate("__fk.setSheet('peek'); __fk.map.setView([58.7231, 14.6142], 15)"); W(300)
+    pg.evaluate("document.querySelector('.pos-icon.mesh-node:not(.lost)').click()"); W(300)
+    pp = pg.inner_text('.leaflet-popup')
+    check('Bobs radio' in pp and 'Radioenhet i Meshtastic' in pp and 'ungefärlig' not in pp and pg.locator('.leaflet-popup a.navbtn').count() == 1, f'rutan visar radioenheten, hur gammal positionen är och Navigera ({pp!r})')
+    pg.screenshot(path=os.path.join(SHOTS, 'mesh_radio_map.png'))
+    pg.click('.leaflet-popup [data-mr-to]'); W(300)
+    check(pg.is_visible('#meshBox') and pg.inner_text('#meshToBtn') == 'BOB2', 'Skriv till öppnar rutan Meshtastic med radioenheten som mottagare')
+    pg.click('#meshClose'); W(150); pg.evaluate('__fk.MESH.to = null')
+    R("R.pos(0x2a2a0001, 58.7302, 14.6201, 13)"); W(400)
+    n1 = pg.evaluate("__fk.mrMapNodes().find(n => n.short === 'ÄLG1').pos")
+    pg.evaluate("document.querySelectorAll('.pos-icon.mesh-node').forEach(e => { if(e.innerText.includes('ÄLG1')) e.click(); })"); W(300)
+    pp = pg.inner_text('.leaflet-popup')
+    check(n1['acc'] == 2913 and 'ungefärlig' in pp and pg.locator('.pos-icon.mesh-node.lost').count() == 0, f'en ny position gör markören aktuell igen, och en avrundad position (13 bitar) visas som ungefärlig ({n1["acc"]} m)')
+    pg.evaluate('__fk.map.closePopup()')
+    pg.click('#btnMenu'); W(100); pg.click('#tab-konto'); W(200)
+    pg.uncheck('#meshMap'); W(200)
+    off = pg.locator('.pos-icon.mesh-node').count()
+    pg.check('#meshMap'); W(200)
+    check(off == 0 and pg.locator('.pos-icon.mesh-node').count() == 2, 'radioenheterna på kartan går att stänga av under Mitt konto')
 
     # ---------- I chatten under en jakt ----------
     chat = pg.evaluate("""(() => { const g = {id:'g1', hunts:{h1:{name:'Jakt', starts:Date.now() - 3600e3, expires:Date.now() + 3600e3}}, huntMsg:{}};

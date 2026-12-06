@@ -70,12 +70,14 @@ function meshKontoHtml(){
   return `<h3 class="sec">Meshtastic</h3>
     <label class="checkline"><input type="checkbox" id="meshOn"${c.on ? ' checked' : ''}><span>Jag har en Meshtastic-radio<br><span class="small muted">Då kan du välja att skicka meddelanden, nödlarm och din position via radion, till exempel där det saknas täckning.</span></span></label>
     ${c.on ? `${mrKontoHtml()}<label class="field"><span>Kanal i Meshtastic</span><select class="input" id="meshCh">${[0, 1, 2, 3, 4, 5, 6, 7].filter(i => !mrOn() || MR.chans[i] || i === +c.ch).map(i => `<option value="${i}"${i === +c.ch ? ' selected' : ''}>${esc(mrOn() ? mrChName(i) : meshChName(i))}</option>`).join('')}</select></label>
+    <label class="checkline"><input type="checkbox" id="meshMap"${c.map !== false ? ' checked' : ''}><span>Visa radioenheternas positioner på kartan<br><span class="small muted">Radioenheter med GPS skickar sin position själva. De visas blågröna, med kortnamnet.</span></span></label>
     <div class="btnrow"><button class="btn sm" type="button" data-mesh="pos">Skicka min position via Meshtastic</button></div>
     <p class="note" style="margin-top:4px">Alla i laget som ska få meddelandena behöver en radio på samma kanal. Högst ${MESH_MAX} byte per meddelande: å, ä och ö räknas som två.</p>` : ''}`;
 }
 $('#paneKonto').addEventListener('change', e => {
-  if(e.target.id === 'meshOn'){ meshSet({on:e.target.checked}); if(!e.target.checked) mrClose(true); else if(mrDev() && typeof NAT !== 'undefined' && NAT.has('BluetoothLe')) mrConnect(); renderJakt(); renderSos(); meshRender(); }
+  if(e.target.id === 'meshOn'){ meshSet({on:e.target.checked}); mrMapRender(); if(!e.target.checked) mrClose(true); else if(mrDev() && typeof NAT !== 'undefined' && NAT.has('BluetoothLe')) mrConnect(); renderJakt(); renderSos(); meshRender(); }
   else if(e.target.id === 'meshCh'){ meshSet({ch:+e.target.value || 0}); renderJakt(); }
+  else if(e.target.id === 'meshMap'){ meshSet({map:e.target.checked}); mrMapRender(); }
 });
 $('#paneKonto').addEventListener('click', e => {
   const b = e.target.closest('[data-mesh]'); if(!b) return;

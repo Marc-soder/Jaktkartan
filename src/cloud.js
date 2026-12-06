@@ -356,6 +356,7 @@ function renderPositions(){
   followChip();
   const el = $('#posCount'); if(el) el.textContent = posCountText();
   renderTrails();
+  mrMapRender();   // Meshtastic-radioenheterna (meshradio.js)
 }
 /* ---------- Visa och följ en deltagare ----------
    Knapparna under Dela min position centrerar kartan på en person och öppnar hens ruta. Följ i rutan håller kartan
