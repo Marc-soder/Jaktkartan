@@ -245,6 +245,34 @@ map.whenReady(() => setTimeout(() => { pan.ready = true; if(windOn()) setWind(tr
    (på iPhone krävs ett tryck för att få tillåtelse att läsa kompassen). */
 const compass = {on:false, heading:null, raf:0, rot:0, timer:null, mask:0, bad:false, last:0};
 
+/* ---------- Felsökning ----------
+   Under Kartlager: en ruta som räknar vad appen gör (omritningar, ändringar från molnet, GPS, kompass, sparläge,
+   Meshtastic, långa uppgifter som låser skärmen). Visar senaste hela tiosekundersperioden och den som pågår.
+   För att hitta vad som får skärmen att flimra på en riktig telefon. Inget skickas någonstans. */
+function diagHit(k){ const d = window.__diag; if(d) d.c[k] = (d.c[k] || 0) + 1; }
+function diagOn(){ return lsGet('jk.diag') === '1'; }
+function diagStart(){
+  const old = window.__diag; if(old){ clearInterval(old.t); if(old.po) try { old.po.disconnect(); } catch(e){} }
+  const box = $('#diagBox'), on = diagOn();
+  window.__diag = null; if(box) box.hidden = !on;
+  const cb = $('#popDiag'); if(cb) cb.checked = on;
+  if(!on) return;
+  const d = window.__diag = {c:{}, prev:null, t0:Date.now(), t:0, po:null};
+  try { d.po = new PerformanceObserver(l => { for(const e of l.getEntries()){ diagHit('lång uppgift'); d.c['lång uppgift, ms'] = (d.c['lång uppgift, ms'] || 0) + Math.round(e.duration); } }); d.po.observe({type:'longtask', buffered:false}); } catch(e){ d.po = null; }
+  const paint = () => {
+    if(Date.now() - d.t0 >= 10000){ d.prev = d.c; d.c = {}; d.t0 = Date.now(); }
+    const keys = [...new Set([...Object.keys(d.prev || {}), ...Object.keys(d.c)])].sort();
+    const row = k => `${k}: ${(d.prev || {})[k] || 0} | ${d.c[k] || 0}`;
+    box.textContent = `Felsökning (senaste 10 s | nu ${Math.round((Date.now() - d.t0) / 1000)} s)\nsparläge ${power.on ? 'PÅ (' + power.reason + ')' : 'av'}\n` + (keys.length ? keys.map(row).join('\n') : 'inget ännu');
+  };
+  paint(); d.t = setInterval(paint, 1000);
+}
+function diagSet(on){ lsSet('jk.diag', on ? '1' : ''); diagStart(); }
+window.addEventListener('resize', () => diagHit('fönstret ändrar storlek'));
+document.addEventListener('visibilitychange', () => diagHit(document.hidden ? 'appen dold' : 'appen synlig'));
+$('#popDiag').addEventListener('change', e => diagSet(e.target.checked));
+setTimeout(diagStart, 0);
+
 /* ---------- Sparläge ----------
    Slås på när man är incheckad på sitt pass under en pågående jakt och inte har rört skärmen på 30 sekunder,
    och (där webbläsaren berättar det, t.ex. Android) när batteriet är under 20 % och telefonen inte laddas.
@@ -270,7 +298,7 @@ function powerReason(){
 function powerUpdate(){
   const r = powerReason(), on = !!r;
   power.reason = r;
-  if(on !== power.on){ power.on = on; if(typeof gpsSync === 'function') gpsSync(); }
+  if(on !== power.on){ power.on = on; diagHit(on ? 'sparläge på' : 'sparläge av'); if(typeof gpsSync === 'function') gpsSync(); }
   const chip = $('#powerChip'), txt = r === 'battery' ? 'Sparläge · lågt batteri' : 'Sparläge';
   if(chip){ if(chip.hidden !== !on) chip.hidden = !on; if(chip.textContent !== txt) chip.textContent = txt; }
 }
@@ -287,6 +315,7 @@ function onOrient(e){
   if(typeof e.webkitCompassHeading === 'number' && e.webkitCompassHeading >= 0) hd = e.webkitCompassHeading;   // iPhone: medsols från norr
   else if(e.absolute && typeof e.alpha === 'number') hd = 360 - e.alpha;                                            // Android: moturs från norr
   if(hd == null) return;
+  diagHit('kompass');
   compass.heading = ((hd + screenAngle()) % 360 + 360) % 360;
   if(compass.raf || (typeof pocket !== 'undefined' && pocket.on)) return;
   // Kompassen ritas om högst 20 gånger i sekunden, i sparläget högst tio

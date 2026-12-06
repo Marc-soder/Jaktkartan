@@ -185,6 +185,7 @@ async function mrDrain(){
 
 /* ---------- Det radion skickar (FromRadio) ---------- */
 function mrFrom(u8){
+  diagHit('Meshtastic-paket');
   const f = pbDec(u8);
   if(f[3]){ const mi = pbDec(f[3][0]); MR.me = pb1(mi, 1, 0) >>> 0; }
   if(f[4]) mrNodeInfo(pbDec(f[4][0]));
@@ -311,6 +312,7 @@ function mrIncoming(m){
 
 /* Ritar om det som visar radion: Mitt konto, chatten, rutan Meshtastic och knappen på kartan. */
 function mrPaint(){
+  diagHit('Meshtastic ritar om');
   scheduleRender();   // ritar om panelen och behåller det man skriver i chatten
   mrMapRender();
   meshBoxRender();
