@@ -45,47 +45,47 @@ Prioritet: **H** = bör fixas snart, **M** = värt att göra, **L** = när tid f
 
 ### Användarvänlighet
 
-- [ ] **H – Lagets data finns inte offline.**
+- [x] **H – Lagets data finns inte offline.** *Klart: en kopia per användare i IndexedDB visas tills molnet svarar.*
   `save()` sparar bara egna områden och nålar lokalt, och Realtime Database på webben sparar inget mellan sessioner.
   Startar man appen utan täckning i skogen syns inga gränser, pass eller planer från laget.
   Åtgärd: spara en kopia av lagets områden, nålar, typer och jaktplan i IndexedDB och visa den tills molnet svarar.
-- [ ] **M – Ingen hjälp för nya medlemmar och gäster.**
+- [x] **M – Ingen hjälp för nya medlemmar och gäster.** *Klart: Introduktion i sidomenyn, visas av sig själv första gången.*
   Åtgärd: en kort introduktion första gången (dela position, hitta passet, checka in, skicka meddelande) och en hjälpsida i menyn.
 - [ ] **M – Små texter och knappar.**
   Omkring 26 ställen använder 10–11 px text, och flera knappar är 30–36 px. Det är svårt att träffa med handskar och läsa i gryningen.
   Åtgärd: minst 12–13 px text och 44 px tryckyta.
-- [ ] **M – Jaktkortet är mycket långt.**
+- [x] **M – Jaktkortet är mycket långt.** *Klart: fällbara delar, det viktigaste överst.*
   Åtgärd: dela upp det i fällbara delar (Deltagare, Såtar, Meddelanden), och visa det viktigaste för pågående jakt överst.
-- [ ] **L – Vindpilarna är på från start.**
+- [ ] **L – Vindpilarna är på från start.** *Delvis: de ritas tio gånger i sekunden. Fortfarande på från start.*
   De tar plats på kartan och drar batteri. Åtgärd: av från start, eller bara den gula vindrutan utan animerade pilar.
-- [ ] **L – Inget nattläge eller rödljusläge** för gryning och skymning. Åtgärd: mörkt tema med dämpade, röda färger.
+- [x] **L – Inget nattläge eller rödljusläge** för gryning och skymning. *Klart: Kartlager → Nattläge.* Åtgärd: mörkt tema med dämpade, röda färger.
 - [ ] **L – Ingen iPhone-app.** På iPhone fungerar bara webben, utan position i bakgrunden.
   Åtgärd: tydlig hjälptext om att hålla skärmen på (wake lock) och fickläge, eller bygg iOS-skalet med Capacitor.
 
 ### Effektivitet
 
-- [ ] **M – Hela kartan ritas om vid varje molnhändelse.**
+- [x] **M – Hela kartan ritas om vid varje molnhändelse.** *Klart: jaktplanen på kartan byggs bara om när det den ritas från har ändrats (nålar, positioner, observationer och linjer jämförde redan).*
   `renderAll` körs vid varje uppdatering, och `renderPlan` tömmer lagret och bygger om allt.
   Åtgärd: jämför en signatur per lager och rita bara om det som ändrats, som positionsmarkörerna redan gör.
-- [ ] **M – Alla spår ritas om för varje ny punkt.**
+- [x] **M – Alla spår ritas om för varje ny punkt.** *Klart: varje persons spår har ett eget lager som bara ritas om när just det spåret ändras. (Firebase skickar redan bara ändringarna över nätet.)*
   `huntTrail/<jakt>` lyssnas på med `value`, så hela jaktens spår laddas och ritas om vid varje ny punkt från någon.
   Åtgärd: lyssna med `child_added` per person och lägg till punkten på befintlig linje.
-- [ ] **L – Det egna spåret sparas i sin helhet vid varje ny punkt.**
+- [x] **L – Det egna spåret sparas i sin helhet vid varje ny punkt.** *Klart: sparas högst var 30:e sekund, och när appen göms eller stängs.*
   `trailAdd` skriver upp till 5000 punkter som JSON till `localStorage` varje gång. Åtgärd: spara med fördröjning (till exempel var 30:e sekund)
   eller lägg punkterna i IndexedDB.
-- [ ] **L – Stor sida.** `index.html` är omkring 955 kB (274 kB komprimerad), inte minifierad, med reglerna inbäddade (44 kB).
+- [x] **L – Stor sida.** *Klart: sidans skript minifieras i bygget (terser) och reglerna hämtas bara när man kopierar dem: 1 004 kB blev 709 kB (286 kB komprimerad blev 218 kB). Det modulära Firebase-SDK:t är inte infört.* `index.html` är omkring 955 kB (274 kB komprimerad), inte minifierad, med reglerna inbäddade (44 kB).
   Firebase compat-SDK 10.12.2 är tungt. Åtgärd: minifiera i bygget, hämta reglerna bara i Diagnostik, och byt till det modulära SDK:t.
 
 ### Energispar
 
-- [ ] **M – Vindanimationen drar batteri.** Den ritar 30 bilder i sekunden hela tiden som den visas. Sparläget sänker till 10,
+- [x] **M – Vindanimationen drar batteri.** *Klart: tio bilder i sekunden för alla.* Den ritar 30 bilder i sekunden hela tiden som den visas. Sparläget sänker till 10,
   men slår bara till under 20 % batteri eller när man är incheckad på passet.
   Åtgärd: 10 bilder i sekunden som standard (rörelsen är långsam) och av från start (se ovan).
-- [ ] **M – GPS:en går lika tätt när man står still.**
+- [x] **M – GPS:en går lika tätt när man står still.** *Klart: positionen skickas var 20:e sekund när man står still, och appens GPS-tjänst frågar lika sällan.*
   Android-tjänsten frågar var 10:e sekund när man inte är incheckad (60 s när man är incheckad). På webben körs `watchPosition`
   med hög noggrannhet hela tiden medan positionen delas.
   Åtgärd: anpassa intervallet efter rörelse (till exempel 30–60 s när man stått still några minuter), och använd lägre noggrannhet då.
-- [ ] **L – Kompassen stängs aldrig av.** Lyssnarna på `deviceorientation` läggs till men tas aldrig bort.
+- [x] **L – Kompassen stängs aldrig av.** *Klart: lyssnarna tas bort när appen ligger i bakgrunden eller skärmen är släckt.* Lyssnarna på `deviceorientation` läggs till men tas aldrig bort.
   Åtgärd: stäng av dem när kompassen inte visas, eller när skärmen är släckt och appen ligger i bakgrunden.
 
 ### Kod och tester

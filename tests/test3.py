@@ -232,6 +232,17 @@ with sync_playwright() as p:
         pg.evaluate("(() => { __fk.trail.nat = true; __fk.showMe(58.712, 14.592, 10); __fk.showMe(58.713, 14.594, 10); __fk.trail.nat = false; })()"); pg.wait_for_timeout(400)
         own=lambda: pg.evaluate("(() => { let n=0; __fk.map.eachLayer(l => { if(l instanceof L.Polyline && !(l instanceof L.Polygon) && l.options.color === '#1a73e8') n++; }); return n; })()")
         check(own()==1 and len(pg.evaluate('__fk.trail.own'))==4, f'{name}: eget spår visas, de senaste 30 minuterna ({own()} linje)')
+        # spåret ritas bara om när det ändras, och sparas med fördröjning
+        mark="(() => { let n=0; __fk.map.eachLayer(l => { if(l instanceof L.Polyline && !(l instanceof L.Polygon) && l.options.color === '#1a73e8'){ if(l._jk) n++; l._jk = 1; } }); return n; })()"
+        pg.evaluate(mark); pg.evaluate('__fk.renderTrails()'); pg.wait_for_timeout(300)
+        check(pg.evaluate(mark)==1, f'{name}: oförändrat spår ritas inte om')
+        saved=lambda: len(pg.evaluate("JSON.parse(localStorage.getItem('faltkartan.trail') || '[]')"))
+        s0=saved()
+        pg.evaluate("(() => { __fk.trail.nat = true; __fk.showMe(58.714, 14.596, 10); __fk.trail.nat = false; })()"); pg.wait_for_timeout(400)
+        check(pg.evaluate(mark)==0 and own()==1, f'{name}: en ny punkt ritar om det egna spåret')
+        check(saved()==s0 and len(pg.evaluate('__fk.trail.own'))==5, f'{name}: en ny punkt skrivs inte direkt till lagringen ({s0} sparade)')
+        pg.evaluate("window.dispatchEvent(new Event('pagehide'))")
+        check(saved()==5, f'{name}: spåret sparas när sidan stängs ({saved()})')
         pg.click('#btnLayers'); pg.wait_for_timeout(200)
         pg.evaluate("(() => { const r = document.getElementById('trailMin'); r.value = 60; r.dispatchEvent(new Event('input', {bubbles:true})); r.dispatchEvent(new Event('change', {bubbles:true})); })()"); pg.wait_for_timeout(400)
         check(own()==2 and pg.inner_text('#trailMinTxt')=='1 h', f'{name}: med 1 h syns även den äldre sträckan, som ett eget stycke efter glappet ({own()})')

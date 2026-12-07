@@ -304,6 +304,14 @@ setInterval(powerUpdate, 5000);
 try { if(navigator.getBattery) navigator.getBattery().then(b => { power.battery = b; b.addEventListener('levelchange', powerUpdate); b.addEventListener('chargingchange', powerUpdate); powerUpdate(); }).catch(() => {}); } catch(e){}
 $('#popPower').addEventListener('change', e => { state.settings.powerSave = e.target.checked; save(); powerUpdate(); });
 $('#powerChip').addEventListener('click', () => toast(power.reason === 'battery' ? 'Sparläge: batteriet är under 20 %. GPS, sändning och animationer går långsammare. Tryck på skärmen för full fart en stund.' : 'Sparläge på passet: GPS och sändning går mer sällan och animationer långsammare. Lämnar du passet eller rör skärmen blir det full fart igen.', 6000));
+/* Nattläge: se CSS för :root[data-theme="night"]. Sparas i den här enheten. */
+const nightOn = () => !!state.settings.night;
+function nightApply(){
+  const r = document.documentElement;
+  if(nightOn()) r.dataset.theme = 'night'; else if(r.dataset.theme === 'night') delete r.dataset.theme;
+}
+nightApply();
+$('#popNight').addEventListener('change', e => { state.settings.night = e.target.checked; save(); nightApply(); });
 const compassOn = () => state.settings.compass !== false;
 const isTouch = () => !!(window.matchMedia && window.matchMedia('(pointer:coarse)').matches);
 const screenAngle = () => (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle : (typeof window.orientation === 'number' ? window.orientation : 0);
@@ -359,14 +367,25 @@ function renderHeading(){
   if(compass.heading == null){ cone.setAttribute('hidden', ''); return; }
   cone.removeAttribute('hidden'); cone.style.transform = `rotate(${compass.heading}deg)`;
 }
+/* Lyssnarna på telefonens riktning tas bort när appen ligger i bakgrunden eller skärmen är släckt, och läggs tillbaka
+   när den syns igen. Då tar kompassen ingen ström medan ingen tittar. */
+const onOrientAny = e => { if(typeof e.webkitCompassHeading === 'number' || e.absolute) onOrient(e); };
+function compassListen(on){
+  if(on === !!compass.listening) return;
+  compass.listening = on;
+  const f = on ? 'addEventListener' : 'removeEventListener';
+  window[f]('deviceorientationabsolute', onOrient);
+  window[f]('deviceorientation', onOrientAny);
+  diagHit(on ? 'kompassen lyssnar' : 'kompassen vilar');
+}
+document.addEventListener('visibilitychange', () => { if(compass.on) compassListen(!document.hidden); });
 function startCompass(){
   if(compass.on) return;
   const go = () => {
     compass.on = true; renderCompass();
     clearTimeout(compass.timer);
     compass.timer = setTimeout(() => { if(compass.heading == null && compassOn() && isTouch()) toast('Telefonen ger ingen kompassriktning. Kontrollera att sidan får använda rörelse och orientering i webbläsarens inställningar.', 6000); }, 4000);
-    window.addEventListener('deviceorientationabsolute', onOrient);
-    window.addEventListener('deviceorientation', e => { if(typeof e.webkitCompassHeading === 'number' || e.absolute) onOrient(e); });
+    compassListen(!document.hidden);
   };
   try {
     if(typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') DeviceOrientationEvent.requestPermission().then(r => { if(r === 'granted') go(); }).catch(() => {});

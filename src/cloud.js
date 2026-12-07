@@ -1,7 +1,6 @@
 /* ---------- Moln: jaktlag, rättigheter, jakter och positioner (Firebase Realtime Database) ---------- */
 const FB_VER = '10.12.2', FBKEY = 'faltkartan.fb', NAMEKEY = 'faltkartan.name';
 const BAKED_CFG = {apiKey:"AIzaSyDlhnsDFs3HxuMmGPYBUm-3e0ZBmVsCiq0", authDomain:"jaktkartan-daa0a.firebaseapp.com", databaseURL:"https://jaktkartan-daa0a-default-rtdb.europe-west1.firebasedatabase.app", projectId:"jaktkartan-daa0a", storageBucket:"jaktkartan-daa0a.firebasestorage.app", messagingSenderId:"813258995773", appId:"1:813258995773:web:00660a1eb536eaa85cd254"};
-const RULES_TEXT = /*RULES_JSON*/'';
 const ROLES = {admin:'Admin', leader:'Jaktledare', editor:'Medlem', viewer:'Läsare'};
 const ROLE_HELP = {admin:'Allt, även medlemmar och rättigheter', leader:'Skapa jakter, ändra nålar', editor:'Lägga till och ändra nålar', viewer:'Bara titta'};
 let fb = null;
@@ -648,9 +647,17 @@ function trailAdd(lat, lng, acc){
   if(last && now - last.t < 60000 && distM(last, {lat, lng}) < 5) return;
   trail.own.push({lat:+lat.toFixed(6), lng:+lng.toFixed(6), t:now});
   trail.own = trail.own.filter(p => now - p.t < TRAIL_KEEP).slice(-5000);
-  lsSet(TRAIL_KEY, JSON.stringify(trail.own));
+  trailSave();
   renderTrails();
 }
+/* Det egna spåret (upp till 5000 punkter) skrivs till localStorage högst var 30:e sekund, och direkt när appen göms eller stängs. */
+let trailSaveTimer = null;
+function trailSave(now){
+  if(now){ clearTimeout(trailSaveTimer); trailSaveTimer = null; lsSet(TRAIL_KEY, JSON.stringify(trail.own)); return; }
+  if(!trailSaveTimer) trailSaveTimer = setTimeout(() => trailSave(true), 30000);
+}
+document.addEventListener('visibilitychange', () => { if(document.hidden && trailSaveTimer) trailSave(true); });
+window.addEventListener('pagehide', () => { if(trailSaveTimer) trailSave(true); });
 /* Delar upp punkterna i sträckor där det inte är för långt glapp i tid. */
 function trailSegments(pts, since){
   const segs = []; let cur = [], prev = null;
@@ -662,25 +669,39 @@ function trailSegments(pts, since){
   if(cur.length > 1) segs.push(cur);
   return segs;
 }
+/* Varje persons spår (och det egna, nyckeln '') har ett eget lager som bara byggs om när just det spåret har ändrats:
+   en ny punkt från en deltagare ritar inte om de andras spår. */
+const trailDrawn = new Map();   // nyckel -> {sig, layer}
 function renderTrails(){
   clearTimeout(trail.timer);
   trail.timer = setTimeout(() => {
-    trailLayer.clearLayers();
-    const min = trailMinutes(); if(!min) return;
-    const since = Date.now() - min * 60000;
-    const draw = (segs, color) => { for(const seg of segs){
-      L.polyline(seg, {color:'#ffffff', weight:6, opacity:.75, interactive:false}).addTo(trailLayer);
-      L.polyline(seg, {color, weight:3.5, opacity:.95, interactive:false, lineCap:'round', lineJoin:'round'}).addTo(trailLayer); } };
-    draw(trailSegments(trail.own, since), '#1a73e8');
-    const people = {};
-    for(const g of Object.values(cloud.groups)){
-      for(const pts of Object.values(g.huntTrail || {})) for(const [u, list] of Object.entries(pts || {})){
-        if(u === myUid() || !list) continue;
-        (people[u] = people[u] || []).push(...Object.values(list).filter(p => p && typeof p.lat === 'number' && typeof p.lng === 'number' && typeof p.t === 'number'));
+    const min = trailMinutes(), since = Date.now() - min * 60000, seen = new Set();
+    const draw = (key, segs, color) => {
+      seen.add(key);
+      const n = segs.reduce((a, s) => a + s.length, 0), sig = n ? [color, n, segs[0][0], segs[segs.length - 1][segs[segs.length - 1].length - 1]].join() : '';
+      const cur = trailDrawn.get(key);
+      if(cur && cur.sig === sig) return;
+      if(cur) trailLayer.removeLayer(cur.layer);
+      const layer = L.layerGroup();
+      for(const seg of segs){
+        L.polyline(seg, {color:'#ffffff', weight:6, opacity:.75, interactive:false}).addTo(layer);
+        L.polyline(seg, {color, weight:3.5, opacity:.95, interactive:false, lineCap:'round', lineJoin:'round'}).addTo(layer);
       }
-      for(const pos of Object.values(g.huntPos || {})) for(const [u, p] of Object.entries(pos || {})) if(u !== myUid() && people[u] && p && typeof p.lat === 'number') people[u].push({lat:p.lat, lng:p.lng, t:p.t});
+      trailDrawn.set(key, {sig, layer}); layer.addTo(trailLayer);
+    };
+    if(min){
+      draw('', trailSegments(trail.own, since), '#1a73e8');
+      const people = {};
+      for(const g of Object.values(cloud.groups)){
+        for(const pts of Object.values(g.huntTrail || {})) for(const [u, list] of Object.entries(pts || {})){
+          if(u === myUid() || !list) continue;
+          (people[u] = people[u] || []).push(...Object.values(list).filter(p => p && typeof p.lat === 'number' && typeof p.lng === 'number' && typeof p.t === 'number'));
+        }
+        for(const pos of Object.values(g.huntPos || {})) for(const [u, p] of Object.entries(pos || {})) if(u !== myUid() && people[u] && p && typeof p.lat === 'number') people[u].push({lat:p.lat, lng:p.lng, t:p.t});
+      }
+      for(const [u, list] of Object.entries(people)) draw(u, trailSegments(list.sort((a, b) => a.t - b.t), since), personColor(u));
     }
-    for(const [u, list] of Object.entries(people)) draw(trailSegments(list.sort((a, b) => a.t - b.t), since), personColor(u));
+    for(const [k, cur] of trailDrawn) if(!seen.has(k)){ trailLayer.removeLayer(cur.layer); trailDrawn.delete(k); }
   }, 150);
 }
 setInterval(renderTrails, 60000);
@@ -1502,7 +1523,8 @@ function jaktClick(e){
   else if(act === 'team') openTeam(b.dataset.g);
   else if(act === 'team-up' || act === 'team-down') teamMove(b.dataset.g, act === 'team-up' ? -1 : 1);
   else if(act === 'team-sub'){ nav.sub = b.dataset.s; renderJakt(); $('#pBody').scrollTop = 0; }
-  else if(act === 'copy-rules') copyText(RULES_TEXT, 'Reglerna är kopierade');
+  else if(act === 'copy-rules') fetch('database.rules.json', {cache:'no-cache'}).then(r => { if(!r.ok) throw new Error(r.status); return r.text(); })
+    .then(t => copyText(t, 'Reglerna är kopierade'), () => toast('Kunde inte hämta reglerna. Kontrollera täckningen.'));   // ligger bredvid index.html
   else if(act === 'cfg-save'){ const cfg = parseCfg($('#fbCfg').value); if(!cfg){ toast('Hittade inte apiKey, databaseURL och projectId i texten.', 5000); return; } lsSet(FBKEY, JSON.stringify(cfg)); cloudInit(); }
   else if(act === 'cfg-reset') confirmClick(b, 'Tryck igen för att byta', () => { try { localStorage.removeItem(FBKEY); } catch(e){} location.reload(); });
   else if(act === 'login-google' && NAT.on) natGoogleLogin();

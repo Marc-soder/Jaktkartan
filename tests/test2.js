@@ -831,6 +831,14 @@ async function inviteRevokeAll(){
     // Såtens namn på kartan
     const lbl = (Q, t) => Q.evaluate(t => { let r = null; __fk.planLayer().eachLayer(l => { const e = l.getElement && l.getElement(); if(e && e.classList.contains('plan-lbl') && e.textContent.includes(t)) r = {tap:e.classList.contains('leaflet-interactive')}; }); return r; }, t);
     const tapLbl = (Q, t) => Q.evaluate(t => { __fk.planLayer().eachLayer(l => { const e = l.getElement && l.getElement(); if(e && e.classList.contains('plan-lbl') && e.textContent.includes(t)) l.fire('click', {latlng:l.getLatLng()}); }); }, t);
+    // Planlagret byggs inte om när inget i planen har ändrats, men direkt när planen ändras
+    { const mark = () => B.evaluate(() => { let n = 0, all = 0; __fk.planLayer().eachLayer(l => { all++; if(l._jk) n++; l._jk = 1; }); return [n, all]; });
+      const [, all0] = await mark(); await B.evaluate(() => __fk.renderAll()); await W(B, 100);
+      const [kept] = await mark();
+      await B.evaluate(([g, h]) => firebase.database().ref(`groups/${g}/huntPlan/${h}/show/zz`).set(true), [gid, hid]); await W(B, 400);
+      const [kept2] = await mark();
+      await B.evaluate(([g, h]) => firebase.database().ref(`groups/${g}/huntPlan/${h}/show/zz`).remove(), [gid, hid]); await W(B, 400);
+      check(all0 > 0 && kept === all0 && kept2 === 0, `planen på kartan ritas bara om när planen ändras (${all0} lager, ${kept} kvar efter omritning, ${kept2} kvar efter ändring)`); }
     check((await lbl(B, 'Såt Syd') || {}).tap && !((await lbl(C, 'Såt Syd')) || {tap:true}).tap, 'såtens namn på kartan går att trycka på för jaktledaren, inte för gästen');
     await tapLbl(B, 'Såt Syd'); await W(B, 300);
     check(await B.locator('.leaflet-popup .drive-pp [data-dk="start"]').count() === 1 && await B.locator('.leaflet-popup .drive-pp [data-dk="next"]').count() === 0 && await B.inputValue('.leaflet-popup select[data-dk="meet"]') === ms[0][0], 'såtens ruta har Starta såten och visar samlingsplatsen efter den');
