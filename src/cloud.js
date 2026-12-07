@@ -210,7 +210,7 @@ function applyRemote(gid){
     if(!a) continue;
     const clash = state.areas.find(x => x.id === aid); // privat område med samma id: ge det ett nytt
     if(clash){ const nid = 'a-' + uid(); state.pins.forEach(p => { if(p.areaId === aid) p.areaId = nid; }); clash.id = nid; }
-    { const na = {id:aid, name:a.name || 'Område', gid, visible:!hidden[aid], updated:a.updated || 0}; if(typeof a.border === 'string' && a.border) na.border = a.border; if(a.lines && typeof a.lines === 'object') na.lines = JSON.parse(JSON.stringify(a.lines)); state.areas.push(na); }
+    { const na = {id:aid, name:a.name || 'Område', gid, visible:!hidden[aid], updated:a.updated || 0}; if(typeof a.border === 'string' && a.border) na.border = a.border; if(a.lines && typeof a.lines === 'object') na.lines = JSON.parse(JSON.stringify(a.lines)); if(a.texts && typeof a.texts === 'object') na.texts = JSON.parse(JSON.stringify(a.texts)); state.areas.push(na); }
     for(const [pid, p] of Object.entries(g.pins[aid] || {})){
       if(p && typeof p.lat === 'number' && typeof p.lng === 'number'){
         const np = {id:pid, areaId:aid, name:p.name || '', note:p.note || '', typeId:p.typeId, lat:p.lat, lng:p.lng, created:p.created || 0, updated:p.updated || 0, by:p.by || ''};
@@ -244,7 +244,7 @@ function cloudSync(){
     if(g.kind !== 'member' || !canEditGroup(g)) continue;
     const up = {}, want = {};
     for(const a of state.areas){ if(a.gid !== g.id) continue;
-      const aj = {name:a.name, updated:a.updated || 0}; if(a.border) aj.border = a.border; if(a.lines && Object.keys(a.lines).length) aj.lines = JSON.parse(JSON.stringify(a.lines));
+      const aj = {name:a.name, updated:a.updated || 0}; if(a.border) aj.border = a.border; if(a.lines && Object.keys(a.lines).length) aj.lines = JSON.parse(JSON.stringify(a.lines)); if(a.texts && Object.keys(a.texts).length) aj.texts = JSON.parse(JSON.stringify(a.texts));
       if(!g.areas[a.id] || canon(g.areas[a.id]) !== canon(aj)){ up['areas/' + a.id] = aj; g.areas[a.id] = aj; }
       want[a.id] = {};
     }

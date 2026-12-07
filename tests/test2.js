@@ -158,6 +158,9 @@ async function mkPage(browser, who, hash, opts){
   return page;
 }
 const W = (p, ms) => p.waitForTimeout(ms || 350);
+// Stänger öppna rutor. Kopieringen kan öppna en ruta en stund efteråt (när urklipp inte är tillåtet),
+// så vänta tills ingen ruta har varit öppen på 0,6 s.
+const closeModals = async P => { for(let i = 0, calm = 0; i < 40 && calm < 3; i++){ if(await P.locator('.modal-back').first().isVisible()){ calm = 0; await P.keyboard.press('Escape'); } else calm++; await W(P, 200); } };
 /* Väntar tills villkoret är sant (eller tiden gått ut) i stället för en fast väntetid. Svarar true om villkoret uppfylldes. */
 const waitFor = async (cond, ms = 5000, step = 100) => { const end = Date.now() + ms;
   for(;;){ if(await cond()) return true; if(Date.now() >= end) return false; await new Promise(r => setTimeout(r, step)); } };
@@ -214,6 +217,10 @@ async function inviteRevokeAll(){
   check(((data.groups[gid].areas[aid].lines || {})['l-1'] || {}).n === 'Stigen till tornet', 'egen stig i delat område sparas i laget');
   await A.evaluate(a => { const ar = __fk.state().areas.find(x => x.id === a); delete ar.lines['l-1']; ar.lines['l-2'] = {k:'road', p:'58.72000,14.60000;58.72300,14.60800'}; ar.updated = Date.now(); document.querySelector('#btnZoomOut').click(); }, aid); await W(A, 600);
   check(JSON.stringify(Object.keys(data.groups[gid].areas[aid].lines || {})) === '["l-2"]', 'ändrade vägar i delat område synkas (borttagen stig försvinner)');
+  await A.evaluate(a => { const ar = __fk.state().areas.find(x => x.id === a); ar.texts = {'x-1': {t:'Gamla tallen', lat:58.7225, lng:14.6075, s:24, c:'#1d4ed8', o:0.7}}; ar.updated = Date.now(); document.querySelector('#btnZoomIn').click(); }, aid); await W(A, 600);
+  const tx1 = (data.groups[gid].areas[aid].texts || {})['x-1'] || {}, tx1s = JSON.stringify(Object.keys(tx1).sort().map(k => [k, tx1[k]]));
+  check(tx1s === JSON.stringify([['c', '#1d4ed8'], ['lat', 58.7225], ['lng', 14.6075], ['o', 0.7], ['s', 24], ['t', 'Gamla tallen']]), `text på kartan i delat område sparas i laget, med storlek, färg och synlighet (${tx1s})`);
+  await A.click('#btnZoomOut'); await W(A, 400);   // samma zoom som förut för resten av testet
   // ---- Inbjudan ----
   await team(A, 'omr');
   check((await A.innerText('#paneJakt')).includes('Exempel: Jaktmarken') && await A.locator(`#paneJakt [data-act="area-edit"][data-id="${aid}"]`).count() === 1, 'fliken Områden visar lagets delade område');
@@ -247,7 +254,7 @@ async function inviteRevokeAll(){
   check(data.groups[gid].members.bob && data.groups[gid].members.bob.role === 'editor' && !rq() && data.userGroups.bob[gid] === 'member', 'Alice godkänner: Bob blev medlem med rätt roll');
   check((await B.innerText('#toast')).includes('godkänd') && !(await B.innerText('#paneJakt')).toLowerCase().includes('väntar på godkännande'), 'Bob får besked om att han är godkänd');
   // Kod som flera kan använda, utan godkännande: återkallas när en medlem som använt den tas bort
-  await A.click('[data-j="invite"]'); await A.selectOption('#ivRole', 'viewer'); await A.uncheck('#ivOnce'); await A.uncheck('#ivApprove'); await A.click('#ivOk'); await W(A, 400); await A.keyboard.press('Escape');
+  await A.click('[data-j="invite"]'); await A.selectOption('#ivRole', 'viewer'); await A.uncheck('#ivOnce'); await A.uncheck('#ivApprove'); await A.click('#ivOk'); await W(A, 400); await closeModals(A);
   const inv2 = Object.keys(data.invites).find(c => c !== inv);
   await E.evaluate(c => __fk.joinByCode(c), inv2); await W(E, 600);
   check(data.groups[gid].members.eve && data.groups[gid].members.eve.role === 'viewer' && !data.invites[inv2].usedBy, 'en kod för flera utan godkännande ger medlemskap direkt, som förut');
@@ -257,7 +264,7 @@ async function inviteRevokeAll(){
   check(!data.groups[gid].members.eve && (await E.innerText('#toast')).includes('hittades inte'), 'den borttagna kan inte gå med igen med samma kod');
   // Återkalla en inbjudan, och neka en förfrågan
   { const n = Object.keys(data.invites || {}).length;   // vänta tills inbjudan är sparad (rutan stängs och koden kopieras då)
-    await A.click('[data-j="invite"]'); await A.click('#ivOk'); await waitFor(() => Object.keys(data.invites || {}).length > n, 4000); await W(A, 400); await A.keyboard.press('Escape'); await W(A, 200); }
+    await A.click('[data-j="invite"]'); await A.click('#ivOk'); await waitFor(() => Object.keys(data.invites || {}).length > n, 4000); await W(A, 400); await closeModals(A); }
   const inv3 = Object.keys(data.invites).find(c => c !== inv);
   await team(A, 'med'); await A.click(`[data-j="inv-del"][data-c="${inv3}"]`); await A.click(`[data-j="inv-del"][data-c="${inv3}"]`); await W(A, 500);
   await E.evaluate(c => __fk.joinByCode(c), inv3); await W(E, 500);
@@ -274,6 +281,7 @@ async function inviteRevokeAll(){
   let sb = await st(B);
   check((sb.areas.find(a => a.id === aid) || {}).border === data.groups[gid].areas[aid].border && await B.evaluate(() => { let n = 0; __fk.map.eachLayer(l => { if(l instanceof L.Polygon && l.options.className !== 'wind-sector') n++; }); return n; }) === 2, 'Bob ser lagets gräns på kartan');
   check((((sb.areas.find(a => a.id === aid) || {}).lines || {})['l-2'] || {}).k === 'road' && await B.evaluate(() => { let n = 0; __fk.map.eachLayer(l => { if(l instanceof L.Polyline && !(l instanceof L.Polygon) && l.options.color === '#8a4b12') n++; }); return n; }) === 1, 'Bob ser lagets egna väg på kartan');
+  check(await B.evaluate(() => { const e = document.querySelector('.map-text.user-text span'); return e && e.textContent === 'Gamla tallen' && getComputedStyle(e).fontSize === '24px' && getComputedStyle(e).opacity === '0.7'; }), 'Bob ser lagets text på kartan i samma storlek och synlighet');
   check(sb.pins.length === 13 && sb.areas.length === 3, `Bob ser sina 8 egna + 5 delade nålar (${sb.pins.length}) och 3 områden`);
   // Bob lägger till en nål i det delade området
   await B.evaluate(a => __fk.openPinForm({lat:58.73, lng:14.6, areaId:a}), aid); await W(B, 200);
@@ -1620,20 +1628,20 @@ async function inviteRevokeAll(){
   // Kommande jakt: delningen startar själv när jakten startar och slutar när den är slut
   const h2 = 'h2kvall', t2 = Date.now();
   await B.evaluate(() => { __fk.cloud.cleanAfter = 3000; });   // i appen: en timme efter sluttiden
-  await B.evaluate(([g, h, t]) => firebase.database().ref().update({[`groups/${g}/hunts/${h}`]: {name:'Kvällsjakt', day:'2026-11-14', starts:t + 5000, expires:t + 16000, code:'KVALL234', by:'bob', created:t, areas:{}, species:{}}, 'huntCodes/KVALL234': {gid:g, hid:h, expires:t + 16000}}), [gid, h2, t2]); await W(A, 500);
+  await B.evaluate(([g, h, t]) => firebase.database().ref().update({[`groups/${g}/hunts/${h}`]: {name:'Kvällsjakt', day:'2026-11-14', starts:t + 9000, expires:t + 20000, code:'KVALL234', by:'bob', created:t, areas:{}, species:{}}, 'huntCodes/KVALL234': {gid:g, hid:h, expires:t + 20000}}), [gid, h2, t2]); await W(A, 500);
   check((await A.innerText('#paneJakt')).includes('Kvällsjakt') && (await A.innerText('#paneJakt')).includes('startar automatiskt'), 'Alice ser den kommande jakten under fliken Jakt');
   await team(A, 'plan');
   check((await A.innerText('#paneJakt')).includes('Kvällsjakt') && (await A.innerText('#paneJakt')).includes('KOMMANDE'), 'och med kort och svarsknappar under Planera');
   await A.click(`[data-j="rsvp"][data-h="${h2}"]`); await W(A, 600); await team(A, 'jakt');
   const hp2 = () => ((data.groups[gid].huntPos || {})[h2] || {});
   check(((data.groups[gid].huntRsvp || {})[h2] || {}).alice && !(await A.isChecked('#shareToggle')) && !hp2().alice, 'Alice deltar i kvällsjakten, men inget delas innan den startar');
-  await A.waitForTimeout(Math.max(0, t2 + 5000 - Date.now()) + 1800);
+  await A.waitForTimeout(Math.max(0, t2 + 9000 - Date.now()) + 1800);
   check(await A.isChecked('#shareToggle') && hp2().alice && !hp().alice, 'när kvällsjakten startar delas Alices position automatiskt, bara i den jakten');
-  await A.waitForTimeout(Math.max(0, t2 + 16000 - Date.now()) + 1800);
+  await A.waitForTimeout(Math.max(0, t2 + 20000 - Date.now()) + 1800);
   check(!(await A.isChecked('#shareToggle')) && (await A.evaluate(() => __fk.cloud.sharing)) === false, 'när kvällsjakten är slut slutar delningen av sig själv');
   await team(B, 'jakt');
   check(!!data.groups[gid].hunts[h2] && (await B.innerText('#paneJakt')).includes('Tas bort automatiskt'), 'en jakt som passerat sluttiden finns kvar en stund, med besked om när den tas bort');
-  await B.waitForTimeout(Math.max(0, t2 + 16000 + 3000 - Date.now()) + 2500);
+  await B.waitForTimeout(Math.max(0, t2 + 20000 + 3000 - Date.now()) + 2500);
   check(!data.groups[gid].hunts[h2] && !(data.groups[gid].huntRsvp || {})[h2] && !(data.groups[gid].huntPos || {})[h2] && !(data.huntCodes || {})['KVALL234'], 'kvällsjakten städas bort av sig själv efter sluttiden, med kod, svar och positioner');
   await B.evaluate(() => { __fk.cloud.cleanAfter = 3600000; });
   // Ingen jaktledare öppnar appen: en vanlig medlem tar bort jaktens delade data en timme efter sluttiden

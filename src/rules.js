@@ -134,6 +134,17 @@ const rules = { rules: {
           n: {'.validate': 'newData.isString() && newData.val().length <= 80'},
           '$other': {'.validate': false}
         }},
+        // Egen text på kartan: t text, var den står, s storlek i pixlar, c färg och o synlighet (0,1–1)
+        texts: {'$xid': {
+          '.validate': `${KEY('$xid')} && newData.hasChildren(['t','lat','lng'])`,
+          t: {'.validate': 'newData.isString() && newData.val().length >= 1 && newData.val().length <= 80'},
+          lat: {'.validate': 'newData.isNumber() && newData.val() >= -90 && newData.val() <= 90'},
+          lng: {'.validate': 'newData.isNumber() && newData.val() >= -180 && newData.val() <= 180'},
+          s: {'.validate': 'newData.isNumber() && newData.val() >= 10 && newData.val() <= 72'},
+          c: {'.validate': 'newData.isString() && newData.val().matches(/^#[0-9a-f]{6}$/)'},
+          o: {'.validate': 'newData.isNumber() && newData.val() >= 0.1 && newData.val() <= 1'},
+          '$other': {'.validate': false}
+        }},
         '$other': {'.validate': false} }
     },
     pins: {

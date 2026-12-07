@@ -26,7 +26,7 @@ function renderBorders(){
       L.polygon(pts, {color:'#d9520e', weight:3, fillColor:'#d9520e', fillOpacity:.06, dashArray:'10 6', interactive:false}).addTo(borderLayer);
     });
   }
-  renderLines();
+  renderLines(); renderTexts();
 }
 
 /* Alla punkter som hör till ett område: gränsdelar, egna vägar och nålar */
@@ -91,6 +91,126 @@ function deleteLine(areaId, lid){
   const name = a.lines[lid].n || LINE_KIND[a.lines[lid].k];
   delete a.lines[lid]; if(!Object.keys(a.lines).length) delete a.lines;
   a.updated = Date.now(); save(); renderAll(); toast(`${name} är borttagen.`);
+}
+/* ---------- Namn på jaktmarker och egen text på kartan ----------
+   Områdets namn kan visas mitt i varje gränsdel (val under Kartlager, sparas på enheten).
+   Egen text sparas per område som a.texts = {id: {t:'text', lat, lng, s:storlek i px, c:'#rrggbb', o:synlighet 0,1–1}}
+   och delas med jaktlaget tillsammans med området, precis som egna vägar. */
+map.createPane('textPane').style.zIndex = 450;   // över gränser och vägar, under nålarna
+const textLayer = L.layerGroup().addTo(map);
+const TEXT_COLORS = [['#111827', 'Svart'], ['#ffffff', 'Vit'], ['#d9520e', 'Orange'], ['#c81e1e', 'Röd'], ['#facc15', 'Gul'], ['#15803d', 'Grön'], ['#1d4ed8', 'Blå'], ['#7a2e8f', 'Lila']];
+const TEXT_MIN = 10, TEXT_MAX = 72;
+const areaNamesOn = () => !!state.settings.areaNames;
+const textOk = x => x && typeof x.t === 'string' && x.t.trim() && typeof x.lat === 'number' && typeof x.lng === 'number';
+const areaTexts = a => Object.entries(a && a.texts && typeof a.texts === 'object' ? a.texts : {}).filter(([, x]) => textOk(x));
+/* Storlek, färg och synlighet inom tillåtna gränser. Utan värde: det man använde senast. */
+function textLook(x){
+  const last = state.settings.textLast || {}, num = (v, d) => typeof v === 'number' && isFinite(v) ? v : d;
+  const c = typeof (x && x.c) === 'string' && /^#[0-9a-f]{6}$/.test(x.c) ? x.c : /^#[0-9a-f]{6}$/.test(last.c || '') ? last.c : '#111827';
+  return {s:Math.round(Math.min(TEXT_MAX, Math.max(TEXT_MIN, num(x && x.s, num(last.s, 18))))), c, o:Math.round(Math.min(1, Math.max(.1, num(x && x.o, num(last.o, 1)))) * 10) / 10};
+}
+/* En kant i motsatt ljushet gör texten läsbar mot både karta och satellitbild */
+function textHalo(c){
+  const n = parseInt(c.slice(1), 16), l = .299 * (n >> 16) + .587 * (n >> 8 & 255) + .114 * (n & 255), k = l > 150 ? '0,0,0' : '255,255,255';
+  return `0 0 2px rgba(${k},.95),0 0 2px rgba(${k},.95),0 0 4px rgba(${k},.8)`;
+}
+const textStyle = x => { const v = textLook(x); return `font-size:${v.s}px;color:${v.c};opacity:${v.o};text-shadow:${textHalo(v.c)}`; };
+/* En punkt mitt i gränsdelen: tyngdpunkten om den ligger innanför, annars mitten av den bredaste biten på samma breddgrad */
+function ringLabelPt(r){
+  let A = 0, x = 0, y = 0;
+  for(let i = 0; i < r.length; i++){ const [y0, x0] = r[i], [y1, x1] = r[(i + 1) % r.length], f = x0 * y1 - x1 * y0; A += f; x += (x0 + x1) * f; y += (y0 + y1) * f; }
+  const c = Math.abs(A) > 1e-14 ? [y / (3 * A), x / (3 * A)] : [r.reduce((s, p) => s + p[0], 0) / r.length, r.reduce((s, p) => s + p[1], 0) / r.length];
+  if(inRing({lat:c[0], lng:c[1]}, r)) return c;
+  const xs = [];
+  for(let i = 0; i < r.length; i++){ const [y0, x0] = r[i], [y1, x1] = r[(i + 1) % r.length]; if((y0 > c[0]) !== (y1 > c[0])) xs.push(x0 + (c[0] - y0) / (y1 - y0) * (x1 - x0)); }
+  xs.sort((a, b) => a - b);
+  let best = null; for(let i = 0; i + 1 < xs.length; i += 2) if(!best || xs[i + 1] - xs[i] > best[1] - best[0]) best = [xs[i], xs[i + 1]];
+  return best ? [c[0], (best[0] + best[1]) / 2] : r[0];
+}
+const mapTextIcon = (cls, html) => L.divIcon({className:'map-text ' + cls, html, iconSize:[0, 0]});
+let textSig = null;
+function renderTexts(){
+  const live = !drawing && !placing;
+  const sig = JSON.stringify([areaNamesOn(), live, state.areas.filter(a => a.visible !== false).map(a => [a.id, a.name, areaNamesOn() ? a.border || '' : '', a.texts || null])]);
+  if(sig === textSig) return;
+  textSig = sig;
+  textLayer.clearLayers();
+  for(const a of state.areas){
+    if(a.visible === false) continue;
+    if(areaNamesOn()) for(const r of areaRings(a)) L.marker(ringLabelPt(r), {pane:'textPane', interactive:false, keyboard:false, icon:mapTextIcon('area-name', `<span>${esc(a.name)}</span>`)}).addTo(textLayer);
+    for(const [xid, x] of areaTexts(a)){
+      const m = L.marker([x.lat, x.lng], {pane:'textPane', interactive:live, keyboard:false, bubblingMouseEvents:false, title:x.t, icon:mapTextIcon('user-text', `<span data-xid="${esc(xid)}" style="${textStyle(x)}">${esc(x.t)}</span>`)});
+      if(live) m.bindPopup(() => {
+        const el = h(`<div class="pp"><h4>${esc(x.t)}</h4><div class="pnote">Text på kartan · ${esc(a.name)}</div>${canEditArea(a) ? '<div class="pbtns"><button class="btn sm" type="button" data-x="edit">Ändra</button><button class="btn sm" type="button" data-x="move">Flytta</button><button class="btn sm danger" type="button" data-x="del">Ta bort</button></div>' : ''}</div>`);
+        const ed = el.querySelector('[data-x="edit"]'), mv = el.querySelector('[data-x="move"]'), del = el.querySelector('[data-x="del"]');
+        if(ed) ed.addEventListener('click', () => { map.closePopup(); openTextForm({areaId:a.id, xid}); });
+        if(mv) mv.addEventListener('click', () => { map.closePopup(); moveText(a.id, xid); });
+        if(del) del.addEventListener('click', () => confirmClick(del, 'Bekräfta', () => { map.closePopup(); deleteText(a.id, xid); }));
+        return el;
+      }, {offset:[0, -4]});
+      m.addTo(textLayer);
+    }
+  }
+}
+function deleteText(areaId, xid){
+  const a = areaById(areaId); if(!a || !a.texts || !a.texts[xid]) return;
+  delete a.texts[xid]; if(!Object.keys(a.texts).length) delete a.texts;
+  a.updated = Date.now(); save(); renderAll(); toast('Texten är borttagen.');
+}
+function moveText(areaId, xid){
+  const a = areaById(areaId), x = a && a.texts && a.texts[xid]; if(!x) return;
+  if(!isDesktop()) setSheet('min');
+  map.setView([x.lat, x.lng], Math.max(map.getZoom(), 15), {animate:false});
+  startPlacing({text:'Flytta kartan så att korset hamnar där texten ska stå.', ok:'Flytta hit', done:ll => {
+    const b = areaById(areaId), y = b && b.texts && b.texts[xid]; if(!y) return;
+    y.lat = +ll.lat.toFixed(6); y.lng = +ll.lng.toFixed(6); b.updated = Date.now(); save(); renderAll(); toast('Texten flyttades.');
+  }});
+}
+/* Ny text: välj plats med korset först, sedan text och utseende */
+function startText(){
+  if(!state.areas.some(a => canEditArea(a))){ toast('Skapa ett område under Filter först. Texten sparas i ett område.', 5000); return; }
+  closeModal(); map.closePopup();
+  startPlacing({text:'Flytta kartan så att korset hamnar där texten ska stå.', ok:'Texten ska stå här', done:ll => openTextForm({lat:ll.lat, lng:ll.lng})});
+}
+$('#popAddText').addEventListener('click', () => { toggleLayerPop(false); startText(); });
+/* Formulär för en ny eller befintlig text. opts: {lat, lng} för en ny, {areaId, xid} för en befintlig. */
+function openTextForm(opts){
+  const editable = state.areas.filter(a => canEditArea(a));
+  if(!editable.length){ toast('Skapa ett område under Filter först. Texten sparas i ett område.', 5000); return; }
+  const cur = opts.xid ? ((areaById(opts.areaId) || {}).texts || {})[opts.xid] : null;
+  if(opts.xid && !cur) return;
+  const v = textLook(cur), pt = cur ? {lat:cur.lat, lng:cur.lng} : {lat:opts.lat, lng:opts.lng};
+  const inside = editable.find(a => a.visible !== false && areaRings(a).some(r => inRing(pt, r)));
+  const sel = opts.areaId || (inside || editable.find(a => a.visible !== false && !a.example) || editable[0]).id;
+  openModal(`<h2>${cur ? 'Ändra text' : 'Text på kartan'}</h2><form id="txForm" novalidate>
+    <label class="field"><span>Text</span><input class="input" id="txT" maxlength="80" value="${esc(cur ? cur.t : '')}" placeholder="Till exempel Mossen eller Gamla tallen" autocomplete="off"></label>
+    <div class="tx-prev" id="txPrev" aria-hidden="true"><span></span></div>
+    <div class="trail-range"><label for="txS"><strong>Storlek</strong><span id="txSTxt"></span></label><input type="range" id="txS" min="${TEXT_MIN}" max="${TEXT_MAX}" step="2" value="${v.s}"></div>
+    <div class="field"><span>Färg</span><div class="tx-colors" role="radiogroup" aria-label="Färg">${TEXT_COLORS.map(([c, n]) => `<label class="tx-col" title="${n}"><input type="radio" name="txC" value="${c}" ${c === v.c ? 'checked' : ''} aria-label="${n}"><i style="background:${c}"></i></label>`).join('')}</div></div>
+    <div class="trail-range"><label for="txO"><strong>Synlighet</strong><span id="txOTxt"></span></label><input type="range" id="txO" min="10" max="100" step="10" value="${Math.round(v.o * 100)}"><small>Lägre värde tonar texten, så att kartan syns igenom.</small></div>
+    <label class="field"><span>Område</span><select class="input" id="txArea">${editable.map(a => `<option value="${esc(a.id)}"${a.id === sel ? ' selected' : ''}>${esc(a.name)}${a.gid ? ' (delas med ' + esc(gname(cloud.groups[a.gid])) + ')' : ''}</option>`).join('')}</select></label>
+    <p class="note" style="margin-top:0">Texten visas när området är påslaget och delas med jaktlaget om området är delat.</p>
+    <div class="actions"><button class="btn primary grow" type="submit">Spara</button><button class="btn ghost" type="button" id="txCancel">Avbryt</button></div></form>`, m => {
+    const q = s => m.querySelector(s);
+    if(![...m.querySelectorAll('input[name=txC]')].some(r => r.checked)) m.querySelector('input[name=txC]').checked = true;
+    const read = () => ({t:q('#txT').value.trim(), s:+q('#txS').value, c:(m.querySelector('input[name=txC]:checked') || {}).value, o:+q('#txO').value / 100});
+    const prev = () => { const r = read(), sp = q('#txPrev span'); sp.textContent = r.t || 'Text'; sp.setAttribute('style', textStyle(r)); q('#txSTxt').textContent = r.s + ' px'; q('#txOTxt').textContent = Math.round(r.o * 100) + ' %'; };
+    m.querySelector('#txForm').addEventListener('input', prev); m.querySelector('#txForm').addEventListener('change', prev); prev();
+    q('#txCancel').addEventListener('click', closeModal);
+    q('#txForm').addEventListener('submit', e => {
+      e.preventDefault(); const r = read();
+      if(!r.t){ toast('Skriv en text.'); q('#txT').focus(); return; }
+      const to = areaById(q('#txArea').value); if(!to || !canEditArea(to)){ toast('Välj ett område som du får ändra.'); return; }
+      const look = textLook(r), x = {t:r.t.slice(0, 80), lat:+pt.lat.toFixed(6), lng:+pt.lng.toFixed(6), s:look.s, c:look.c, o:look.o};
+      const xid = opts.xid || 'x-' + uid(), from = opts.xid && areaById(opts.areaId);
+      if(from && from.texts && from !== to){ delete from.texts[xid]; if(!Object.keys(from.texts).length) delete from.texts; from.updated = Date.now(); }
+      if(!to.texts || typeof to.texts !== 'object') to.texts = {};
+      to.texts[xid] = x; to.updated = Date.now(); delete to.example; if(to.visible === false) to.visible = true;
+      state.settings.textLast = {s:look.s, c:look.c, o:look.o};
+      save(); closeModal(); renderAll(); toast(cur ? (from && from !== to ? `Texten flyttades till ${to.name}.` : 'Ändringen är sparad.') : `Texten är sparad i ${to.name}.`);
+    });
+    if(!cur) setTimeout(() => q('#txT').focus(), 50);
+  });
 }
 /* Områden man kan flytta innehåll till */
 const moveTargets = a => state.areas.filter(t => t.id !== a.id && canEditArea(t));
