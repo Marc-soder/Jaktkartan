@@ -822,7 +822,7 @@ async function inviteRevokeAll(){
     await B.click('.leaflet-popup [data-pk="next"][data-d="k2"]'); await W(B, 600);
     check(P().next === 'k2', 'Nästa såt i passets ruta gör den såten till nästa');
     await popPin(B);
-    await B.click('.leaflet-popup [data-pk="call"]'); await W(B, 800);
+    await B.click('.leaflet-popup [data-pk="call"]'); await waitFor(() => P().call, 4000);   // två skrivningar efter varandra: samlingsplatsen, sedan kallelsen
     const pinName = await B.evaluate(k => __fk.pinById(k).name, pA), ms = Object.entries(P().meets || {});
     check(ms.length === 1 && ms[0][1].name === pinName && Math.abs(ms[0][1].lat - pa.lat) < 1e-9 && P().call && P().call.mid === ms[0][0] && P().call.name === pinName, `Återsamling här skapar en samlingsplats vid passet och kallar alla dit (${JSON.stringify(P().call)})`);
     await popPin(B);
