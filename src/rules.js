@@ -253,6 +253,23 @@ const rules = { rules: {
         '$other': {'.validate': false}
       }
     },
+    // Fällt vilt för lagets statistik: art, antal, tid, skytt, kön, ålder och jakten. Ingen plats: den finns bara i obsArchive,
+    // som bara jaktledare och admin läser. Alla medlemmar läser listan. Jaktledare och admin skriver: när en jakt avslutas,
+    // när fällt vilt efterregistreras och när något rättas. Nyckeln är densamma som i obsArchive.
+    kills: {
+      '.read': isMember,
+      '$kid': {
+        '.write': canLead,
+        '.validate': `${KEY('$kid')} && newData.hasChildren(['sp','n','t']) && newData.child('sp').isString() && newData.child('sp').val().length >= 1 && newData.child('sp').val().length <= 40 && newData.child('n').isNumber() && newData.child('n').val() >= 1 && newData.child('n').val() <= 999 && newData.child('n').val() % 1 === 0 && newData.child('t').isNumber() && newData.child('t').val() <= now + 60000`,
+        sp: {'.validate': true}, n: {'.validate': true}, t: {'.validate': true},
+        shooter: {'.validate': 'newData.isString() && newData.val().length >= 1 && newData.val().length <= 60'},
+        sex: {'.validate': "newData.val() === 'm' || newData.val() === 'f' || newData.val() === 'u'"},
+        age: {'.validate': "newData.val() === 'ad' || newData.val() === 'juv' || newData.val() === 'u'"},
+        hid: {'.validate': 'newData.isString() && newData.val().length <= 40'},
+        hunt: {'.validate': 'newData.isString() && newData.val().length <= 60'},
+        '$other': {'.validate': false}
+      }
+    },
     // Plan för en jakt: vem som står på vilket pass, förbjudna skjutriktningar per pass, såtar och vägar för
     // hundförare och drevkarlar. Görs innan jakten startar, så den kan läsas även före start: av lagets medlemmar
     // och av jaktens gäster. Bara jaktledare och admin ändrar den. Tas bort när jakten avslutas.

@@ -141,6 +141,19 @@ const tok = uid => ({uid, token:{firebase:{sign_in_provider:String(uid).startsWi
   check(D('a2').write('/groups/g/obsArchive/a2x', AR).allowed && !D('e').write('/groups/g/obsArchive/a2x', AR).allowed && D('a2').write('/groups/g/obsArchive/a1', null).allowed && !D('e').write('/groups/g/obsArchive/a1', null).allowed, 'regel: bara jaktledare och admin skriver och tar bort i arkivet');
   check(!D('a2').write('/groups/g/obsArchive/a2x', Object.assign({by:'e'}, AR)).allowed && !D('a2').write('/groups/g/obsArchive/a2x', Object.assign({name:'Eva'}, AR)).allowed && !D('a2').write('/groups/g/obsArchive/a2x', Object.assign({note:'x'}, AR)).allowed, 'regel: arkivet tar inte emot namn eller andra uppgifter om personen');
   check(D('a2', t0 + 2000).read('/groups/g/huntObs/h').allowed && !D('e', t0 + 2000).read('/groups/g/huntObs/h').allowed, 'regel: jaktledare och admin kan läsa en avslutad jakts observationer för att arkivera dem');
+  // Fällt vilt för lagets statistik
+  const KL = {sp:'Älg', n:1, t:t0 - 1000, shooter:'Eva', sex:'m', age:'ad', hid:'h', hunt:'Älgjakt'};
+  check(D('a2').read('/groups/g/kills').allowed && D('e').read('/groups/g/kills').allowed && D('v').read('/groups/g/kills').allowed && !D('gu').read('/groups/g/kills').allowed && !D('x').read('/groups/g/kills').allowed && !D(null).read('/groups/g/kills').allowed,
+    'regel: alla lagets medlemmar läser fällt vilt, inte jaktens gäster eller andra');
+  check(D('a2').write('/groups/g/kills/k1', KL).allowed && D('a2').update('/groups/g', {'kills/k1': KL, 'obsArchive/k1': {sp:'Älg', n:1, lat:1, lng:1, t:t0 - 1000, kind:'kill'}}).allowed && !D('e').write('/groups/g/kills/k1', KL).allowed && !D('v').write('/groups/g/kills/k1', KL).allowed && !D('gu').write('/groups/g/kills/k1', KL).allowed,
+    'regel: bara jaktledare och admin lägger in fällt vilt, också tillsammans med arkivet');
+  check(D('a2').write('/groups/g/kills/k1', {sp:'Älg', n:2, t:t0}).allowed, 'regel: skytt, kön, ålder och jakt kan utelämnas');
+  check(!D('a2').write('/groups/g/kills/k1', Object.assign({}, KL, {lat:1, lng:1})).allowed && !D('a2').write('/groups/g/kills/k1', Object.assign({}, KL, {by:'e'})).allowed && !D('a2').write('/groups/g/kills/k1', Object.assign({}, KL, {sex:'x'})).allowed
+    && !D('a2').write('/groups/g/kills/k1', Object.assign({}, KL, {age:'gammal'})).allowed && !D('a2').write('/groups/g/kills/k1', Object.assign({}, KL, {shooter:''})).allowed && !D('a2').write('/groups/g/kills/k1', Object.assign({}, KL, {shooter:'x'.repeat(61)})).allowed
+    && !D('a2').write('/groups/g/kills/k1', Object.assign({}, KL, {n:0})).allowed && !D('a2').write('/groups/g/kills/k1', Object.assign({}, KL, {n:1.5})).allowed && !D('a2').write('/groups/g/kills/k1', Object.assign({}, KL, {t:t0 + 3600000})).allowed
+    && !D('a2').write('/groups/g/kills/k1', {sp:'Älg', n:1}).allowed && !D('a2').write('/groups/g/kills/k%201', KL).allowed && !D('a2').write('/groups/g/kills/k1', Object.assign({}, KL, {hunt:'x'.repeat(61)})).allowed,
+    'regel: fällt vilt har ingen plats och inga andra fält, och kön, ålder, skytt, antal och tid kontrolleras');
+  check(D('a2').write('/groups/g/kills/k1', null).allowed && !D('e').write('/groups/g/kills/k1', null).allowed, 'regel: bara jaktledare och admin tar bort fällt vilt');
   check(!D('e').update('/groups/g/huntTrail/h/e', TU('k3', {lat:1, lng:1, t:t0 + 3600000})).allowed && D('a2').write('/groups/g/huntTrail/h', null).allowed && !D('e').write('/groups/g/huntTrail/h', null).allowed, 'regel: spårpunkter kan inte framtidsdateras, bara jaktledare raderar jaktens spår');
   const PL = {stands:{p:{who:'O', uid:'o', no:3}}, drives:{d1:{name:'Såt 1', ring:'1,1;1,2;2,2'}}, routes:{r1:{kind:'hund', who:'E', pts:'1,1;1,2'}}};
   check(D('a2').write('/groups/g/huntPlan/h2', PL).allowed && D('a2').write('/groups/g/huntPlan/h/stands/p/no', 5).allowed, 'regel: jaktledare och admin planerar, även innan jakten startat');

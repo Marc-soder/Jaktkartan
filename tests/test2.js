@@ -1830,12 +1830,31 @@ async function inviteRevokeAll(){
     check(H3().day === `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}` && H3().expires === want && H3().starts <= Date.now() && data.huntCodes[H3().code].expires === want && exp0 !== want, 'jakten startar i dag, med samma sluttid på dagen, och jaktkoden följer med'); }
   await team(B, 'jakt'); await B.click(`[data-j="hunt-end"][data-h="${h3}"]`); await B.click(`[data-j="hunt-end"][data-h="${h3}"]`); await W(B, 900);
   check(!data.groups[gid].hunts[h3] && !(data.groups[gid].huntRsvp || {})[h3], 'den extra jakten är avslutad');
+  // Ett fällt vilt i jakten (långt från jaktmarken, så att värmekartans filter nedan inte påverkas)
+  const killT = Date.now() - 60000, huntName = data.groups[gid].hunts[hid].name;
+  ((data.groups[gid].huntObs = data.groups[gid].huntObs || {})[hid] = data.groups[gid].huntObs[hid] || {}).kx1 = {sp:'Älg', n:1, lat:59.5, lng:15.5, t:killT, by:'bob', name:'Bob', kind:'kill', sex:'m', age:'ad', shooter:'Bob'};
+  await pump(); await W(B, 300);
   // ---- Avsluta jakten ----
   await B.click('[data-j="hunt-end"]'); await B.click('[data-j="hunt-end"]'); await W(B, 900);
   check(!data.groups[gid].hunts && !data.huntCodes && !(data.groups[gid].guests || {})['anon-carl'], 'jakten, koden och gästposten är borta');
   check(!data.groups[gid].huntPos && !data.groups[gid].huntTrail && !data.groups[gid].huntObs && !data.groups[gid].huntPlan && !data.groups[gid].huntRsvp && !data.groups[gid].huntMsg && !data.groups[gid].huntCheck && !data.groups[gid].huntPhone && !(data.groups[gid].msgKeys || {})['anon-carl'], 'jaktens positioner, spår, observationer, plan, svar, meddelanden, telefonnummer och gästens nyckel raderades när jakten avslutades');
-  const arch = Object.values(data.groups[gid].obsArchive || {});
+  const arch = Object.entries(data.groups[gid].obsArchive || {}).filter(([k]) => k !== 'kx1').map(([, o]) => o);
   check(arch.length === 2 && arch.every(o => !o.by && !o.name && !o.note && o.hid === hid && o.kind === 'obs') && arch.map(o => o.sp + o.n).sort().join() === 'Rådjur2,Vildsvin1', 'observationerna arkiverades utan namn när jakten avslutades');
+  // ---- Statistik över fällt vilt ----
+  { const srt = o => JSON.stringify(Object.entries(o || {}).sort());
+    check(srt((data.groups[gid].kills || {}).kx1) === srt({sp:'Älg', n:1, t:killT, shooter:'Bob', sex:'m', age:'ad', hid, hunt:huntName}) && data.groups[gid].obsArchive.kx1.kind === 'kill' && !data.groups[gid].obsArchive.kx1.shooter,
+      `fällt vilt följer med till lagets statistik med skytt, kön, ålder och jakt, men arkivet får ingen skytt (${srt((data.groups[gid].kills || {}).kx1)})`);
+    await team(A, 'stat'); await W(A, 300);
+    const sa = await A.innerText('#paneJakt');
+    check(sa.includes('1\ndjur fällt') || sa.includes('1 djur fällt'), `statistiken visar antalet för jaktåret (${sa.slice(0, 80).replace(/\n/g, ' ')})`);
+    check(sa.includes('Älg') && sa.includes('1 hane') && sa.includes('Bob') && sa.includes(huntName) && await A.locator('[data-j="kill-del"]').count() === 1, 'statistiken visar art, kön, skytt och jakt, och admin kan ta bort');
+    await A.screenshot({path:shot('a_stat.png')});
+    data.groups[gid].members.alice.role = 'viewer'; await pump(); await W(A, 400); await team(A, 'stat');
+    check((await A.innerText('#paneJakt')).includes('Bob') && await A.locator('[data-j="kill-del"]').count() === 0, 'en vanlig medlem ser statistiken men kan inte ta bort');
+    data.groups[gid].members.alice.role = 'admin'; await pump(); await W(A, 400);
+    await team(B, 'stat'); await B.click('[data-j="kill-del"]'); await B.click('[data-j="kill-del"]'); await W(B, 800);
+    check(!(data.groups[gid].kills || {}).kx1 && !data.groups[gid].obsArchive.kx1 && (await B.innerText('#paneJakt')).includes('Inget fällt vilt'), 'jaktledaren tar bort ett felaktigt fällt vilt ur både statistiken och arkivet');
+    await team(A, 'jakt'); await team(B, 'jakt'); }
   // ---- Värmekarta ----
   await A.click('#btnLayers'); await W(A, 200);
   check(await A.isVisible('#heatBox') && !(await A.isChecked('#popHeat')), 'admin ser värmekartan i lagermenyn, avstängd från början');
@@ -1888,12 +1907,19 @@ async function inviteRevokeAll(){
     await B.click('[data-j="kill-late"]'); await W(B, 400);
     check((await B.innerText('#placeOk')) === 'Viltet fälldes här', 'fällt vilt: placeringen säger var viltet fälldes');
     await B.click('#placeOk'); await W(B, 300);
-    await B.selectOption('#loSp', '__other'); await B.fill('#loOther', 'Mårdhund'); await B.fill('#loT', val); await B.click('#loForm [type="submit"]'); await W(B, 800);
+    check(await B.locator('#loShooters option[value="Bob"]').count() === 1, 'skytten kan väljas bland lagets medlemmar');
+    await B.selectOption('#loSp', '__other'); await B.fill('#loOther', 'Mårdhund'); await B.selectOption('#loSex', 'f'); await B.selectOption('#loAge', 'juv'); await B.fill('#loShooter', 'Eva Exempel');
+    await B.fill('#loT', val); await B.click('#loForm [type="submit"]'); await W(B, 800);
     const kill = Object.entries(data.groups[gid].obsArchive).find(([, o]) => o.sp === 'Mårdhund');
-    check(kill && kill[1].kind === 'kill' && kill[1].n === 1 && kill[1].t === when, 'fällt vilt efterregistreras som fällt, även med eget namn på viltet');
+    check(kill && kill[1].kind === 'kill' && kill[1].n === 1 && kill[1].t === when && !kill[1].shooter, 'fällt vilt efterregistreras som fällt i arkivet, även med eget namn på viltet');
+    const kk = kill && (data.groups[gid].kills || {})[kill[0]];
+    check(kk && JSON.stringify(Object.entries(kk).sort()) === JSON.stringify(Object.entries({sp:'Mårdhund', n:1, t:when, shooter:'Eva Exempel', sex:'f', age:'juv'}).sort()), `och i statistiken med skytt, kön och ålder (${JSON.stringify(kk)})`);
+    await team(B, 'stat');
+    check((await B.innerText('#paneJakt')).includes('Eva Exempel'), 'skytten syns i statistiken');
+    await team(B, 'jakt');
     // Ångra tar bara bort den senaste
     await B.click('[data-j="late-undo"]'); await W(B, 800);
-    check(!Object.values(data.groups[gid].obsArchive).some(o => o.sp === 'Mårdhund') && Object.values(data.groups[gid].obsArchive).some(o => o.sp === 'Älg') && !(await B.isVisible('[data-j="late-undo"]')),
+    check(!Object.values(data.groups[gid].obsArchive).some(o => o.sp === 'Mårdhund') && !Object.values(data.groups[gid].kills || {}).some(o => o.sp === 'Mårdhund') && Object.values(data.groups[gid].obsArchive).some(o => o.sp === 'Älg') && !(await B.isVisible('[data-j="late-undo"]')),
       'Ångra tar bort den senaste efterregistreringen');
     delete data.groups[gid].obsArchive[added[0][0]]; await pump(); await W(A, 300); }
   await W(A, 300);
