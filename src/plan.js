@@ -462,7 +462,7 @@ function focusPanes(){
    Under planeringen syns alla pass. När jakten pågår syns bara de pass där någon står (i såten som gäller, se planStands),
    där någon har checkat in, och de som jaktledaren har valt att alltid visa: huntPlan/<jakt>/show/<pass> = true.
    Övriga pass och jakttorn i jaktens områden döljs för alla i jakten. Har planen inget sådant pass döljs inget.
-   Inget döljs när Jaktplan är avstängd under Kartlager, och inte i Placera skyttar på kartan.
+   Inget döljs när Jaktplan är avstängd under Inställningar, och inte i Placera skyttar på kartan.
    Ligger ett pass i flera pågående jakter döljs det bara om ingen av dem visar det. Ger id:n för nålarna som döljs. */
 /* Jaktledaren planerar jakten just nu: planen är öppen, eller en såt eller väg ritas från planen. Då syns alla pass,
    även lediga under en pågående jakt, så att man kan placera ut skyttar och ändra såtarna. */

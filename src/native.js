@@ -105,7 +105,7 @@ function natGpsStart(){
 /* Aviseringen medan GPS-tjänsten är igång: delning under jakten, eller bara inspelning av det egna spåret */
 function natGpsText(){
   return cloud.sharing ? {title:'Jaktkartan delar din position', text:'Under jakten. Stoppa delningen i appen.'}
-    : {title:'Jaktkartan spelar in ditt spår', text:'Spåret sparas bara i telefonen. Stoppa inspelningen i appen under Kartlager.'};
+    : {title:'Jaktkartan spelar in ditt spår', text:'Spåret sparas bara i telefonen. Stoppa inspelningen i appen under Inställningar.'};
 }
 function natGpsStop(){
   NAT.gpsRetry = false;

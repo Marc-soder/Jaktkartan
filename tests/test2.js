@@ -190,7 +190,7 @@ async function inviteRevokeAll(){
   check((await A.innerText('#paneJakt')).toLowerCase().includes('älglaget') && await A.locator(`#paneJakt .team-row[data-g="${gid}"]`).count() === 1, 'laget visas som en rad under Jakt');
   await A.click('#btnMenu'); await W(A, 150);
   check(await A.isVisible('#drawer') && await A.locator(`#drTeams [data-team="${gid}"]`).count() === 1 && (await A.innerText('#drawer')).includes('Älglaget'), 'sidomenyn visar jaktlaget under Jakt');
-  check((await A.locator('#drawer .dr-item').allInnerTexts()).join() === 'Mitt konto,Kalender,Jakt,Vilt,Sök och filter,Data,Svamp,Introduktion', `menyns ordning: ${(await A.locator('#drawer .dr-item').allInnerTexts()).join()}`);
+  check((await A.locator('#drawer .dr-item').allInnerTexts()).join() === 'Mitt konto,Kalender,Jakt,Vilt,Sök och filter,Data,Svampkartan,Inställningar,Introduktion', `menyns ordning: ${(await A.locator('#drawer .dr-item').allInnerTexts()).join()}`);
   await A.click(`#drTeams [data-team="${gid}"]`); await W(A, 300);
   check(!(await A.isVisible('#drawer')) && (await A.innerText('#pTitle')) === 'Älglaget' && await A.isVisible('#subTabs') && (await A.locator('#subTabs .stab').allInnerTexts()).join() === 'JAKT,PLANERA,OMRÅDEN,MEDLEMMAR', 'jaktlaget öppnas nerifrån med flikarna Jakt, Planera, Områden och Medlemmar');
   await A.click('#sub-med'); await W(A, 200);

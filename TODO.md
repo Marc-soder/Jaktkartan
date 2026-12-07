@@ -58,7 +58,7 @@ Prioritet: **H** = bör fixas snart, **M** = värt att göra, **L** = när tid f
   Åtgärd: dela upp det i fällbara delar (Deltagare, Såtar, Meddelanden), och visa det viktigaste för pågående jakt överst.
 - [ ] **L – Vindpilarna är på från start.** *Delvis: de ritas tio gånger i sekunden. Fortfarande på från start.*
   De tar plats på kartan och drar batteri. Åtgärd: av från start, eller bara den gula vindrutan utan animerade pilar.
-- [x] **L – Inget nattläge eller rödljusläge** för gryning och skymning. *Klart: Kartlager → Nattläge.* Åtgärd: mörkt tema med dämpade, röda färger.
+- [x] **L – Inget nattläge eller rödljusläge** för gryning och skymning. *Klart: Inställningar → Nattläge.* Åtgärd: mörkt tema med dämpade, röda färger.
 - [ ] **L – Ingen iPhone-app.** På iPhone fungerar bara webben, utan position i bakgrunden.
   Åtgärd: tydlig hjälptext om att hålla skärmen på (wake lock) och fickläge, eller bygg iOS-skalet med Capacitor.
 

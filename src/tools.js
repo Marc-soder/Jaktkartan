@@ -243,7 +243,7 @@ map.whenReady(() => setTimeout(() => { pan.ready = true; if(windOn()) setWind(tr
 const compass = {on:false, heading:null, raf:0, rot:0, timer:null, mask:0, bad:false, last:0};
 
 /* ---------- Felsökning ----------
-   Under Kartlager: en ruta som räknar vad appen gör (omritningar, ändringar från molnet, GPS, kompass, sparläge,
+   Under Inställningar: en ruta som räknar vad appen gör (omritningar, ändringar från molnet, GPS, kompass, sparläge,
    Meshtastic, långa uppgifter som låser skärmen). Visar senaste hela tiosekundersperioden och den som pågår.
    För att hitta vad som får skärmen att flimra på en riktig telefon. Inget skickas någonstans. */
 function diagHit(k){ const d = window.__diag; if(d) d.c[k] = (d.c[k] || 0) + 1; }
