@@ -70,8 +70,9 @@ window.firebase = (function(){
   const db = {ref}; const dbFn = () => db;
   const apps = [];
   // App Check: aktiveras bara när appen har en nyckel (window.JK_APPCHECK i testet)
-  const appCheck = () => ({activate(p, auto){ window.__appCheck = {key:p && p.key, auto}; }, getToken: () => Promise.resolve({token:'ac-token'})});
-  appCheck.ReCaptchaV3Provider = function(key){ this.key = key; };
+  const appCheck = () => ({activate(p, auto){ window.__appCheck = {key:p && p.key, kind:p && p.kind, auto}; }, getToken: () => Promise.resolve({token:'ac-token'})});
+  appCheck.ReCaptchaV3Provider = function(key){ this.key = key; this.kind = 'v3'; };
+  appCheck.ReCaptchaEnterpriseProvider = function(key){ this.key = key; this.kind = 'enterprise'; };
   return {apps, initializeApp(){ apps.push(1); }, auth: authFn, database: dbFn, appCheck};
 })();`;
 const NATIVE = `
@@ -116,7 +117,8 @@ async function mkPage(browser, who, hash, opts){
     return r.fulfill({status:200, contentType:'image/png', body:tile}); });
   if(native) await ctx.addInitScript(NATIVE);
   await ctx.addInitScript(() => { window.__jkIntroSeen = true; });   // introduktionen är redan visad (se tests/offline.py)
-  if(appCheck) await ctx.addInitScript(k => { window.JK_APPCHECK = k; }, appCheck);
+  // App Check: av i testerna (tom nyckel), utom 'baked' = appens inbyggda nyckel, eller en egen testnyckel
+  if(appCheck !== 'baked') await ctx.addInitScript(k => { window.JK_APPCHECK = k; }, appCheck || '');
   // Allt som sidans Content-Security-Policy stoppar samlas här (ska vara tomt)
   await ctx.addInitScript(() => { window.__csp = []; document.addEventListener('securitypolicyviolation', e => window.__csp.push(e.violatedDirective + ' ' + e.blockedURI)); });
   await ctx.addInitScript(() => { try { if(!localStorage.getItem('faltkartan.fb')) localStorage.setItem('faltkartan.fb', JSON.stringify({apiKey:'k', databaseURL:'https://x.firebasedatabase.app', projectId:'x'})); } catch(e){} });
@@ -1220,7 +1222,7 @@ async function inviteRevokeAll(){
   check(!data.groups[gid].huntObs[hid][killE[0]] && await A.locator('.obs-icon .obs-dot.kill').count() === 0, 'den som registrerat fällt vilt kan ta bort det');
   // ---- Appen på Android (låtsad Capacitor): position med släckt skärm, inloggning och aviseringar ----
   check(!(await A.evaluate(() => __fk.NAT.on)) && (await A.evaluate(() => window.__od)) === 0, 'på webben är appläget av, och positionen ligger kvar när anslutningen bryts, så att laget ser att man inte hörts av');
-  const BN = await mkPage(browser, 'bob', '', {native:true, appCheck:'test-site-key'});
+  const BN = await mkPage(browser, 'bob', '', {native:true, appCheck:'baked'});
   const nat = (pl, m) => BN.evaluate(([a, b]) => window.__nat.calls.filter(c => c.plugin === a && (!b || c.method === b)), [pl, m]);
   check(await BN.evaluate(() => __fk.NAT.on) && (await nat('LocalNotifications', 'createChannel')).map(c => c.opts.id).join() === 'sos,jakt,msg,upd', 'appen känns igen, och kanaler för nödlarm, jaktstart, meddelanden och ny version skapas');
   await go(BN, 'konto'); await BN.click('[data-j="login-google"]'); await W(BN, 700);
@@ -1249,7 +1251,8 @@ async function inviteRevokeAll(){
   const puts = await BN.evaluate(() => window.__nat.http.filter(h => h.method === 'PUT').map(h => h.url)), dbUrl = await BN.evaluate(() => __fk.cloud.cfg.databaseURL.replace(/\/+$/, ''));
   check(bp().lat === 58.7215 && bp().acc === 6 && bp().name === 'Bob Test' && btr().length === 1 && puts.length && puts[0].startsWith(`${dbUrl}/groups/${gid}/huntPos/${hid}/bob.json?auth=`), 'positionen och spåret skickas till Firebase REST med telefonens egen HTTP');
   { const ac = await BN.evaluate(() => window.__appCheck), rest = await BN.evaluate(() => window.__nat.http.filter(h => h.url.includes('.firebasedatabase.app/')).map(h => (h.headers || {})['X-Firebase-AppCheck']));
-    check(ac && ac.key === 'test-site-key' && ac.auto === true && rest.length && rest.every(t => t === 'ac-token'), 'App Check: med en nyckel startas App Check, och appens egna anrop till databasen har med token');
+    const baked = (fs.readFileSync(path.join(__dirname, '..', 'src', 'cloud.js'), 'utf8').match(/const APPCHECK_KEY = '([^']*)'/) || [])[1];
+    check(/^6L[\w-]{38}$/.test(baked || '') && ac && ac.key === baked && ac.kind === 'enterprise' && ac.auto === true && rest.length && rest.every(t => t === 'ac-token'), `App Check: appens inbyggda reCAPTCHA Enterprise-nyckel startar App Check, och appens egna anrop till databasen har med token (${ac && ac.key})`);
     check(!(await A.evaluate(() => window.__appCheck)), 'App Check: utan nyckel startas det inte'); }
   check((await BN.evaluate(() => window.__od)) === 0 && !(await BN.isVisible('.share-warn')) && !(await BN.locator('[data-j="pocket"]').count()) && !(await BN.isVisible('#btnPocket')), 'i appen tas positionen inte bort när anslutningen bryts, och appen behöver varken varning eller fickläge');
   check(await A.locator('.pos-icon').count() === 2, 'Alice ser Bobs position från appen');
