@@ -256,7 +256,8 @@ async function inviteRevokeAll(){
   await W(E, 600); await E.evaluate(c => __fk.joinByCode(c), inv2); await W(E, 500);
   check(!data.groups[gid].members.eve && (await E.innerText('#toast')).includes('hittades inte'), 'den borttagna kan inte gå med igen med samma kod');
   // Återkalla en inbjudan, och neka en förfrågan
-  await A.click('[data-j="invite"]'); await A.click('#ivOk'); await W(A, 400); await A.keyboard.press('Escape');
+  { const n = Object.keys(data.invites || {}).length;   // vänta tills inbjudan är sparad (rutan stängs och koden kopieras då)
+    await A.click('[data-j="invite"]'); await A.click('#ivOk'); await waitFor(() => Object.keys(data.invites || {}).length > n, 4000); await W(A, 400); await A.keyboard.press('Escape'); await W(A, 200); }
   const inv3 = Object.keys(data.invites).find(c => c !== inv);
   await team(A, 'med'); await A.click(`[data-j="inv-del"][data-c="${inv3}"]`); await A.click(`[data-j="inv-del"][data-c="${inv3}"]`); await W(A, 500);
   await E.evaluate(c => __fk.joinByCode(c), inv3); await W(E, 500);
