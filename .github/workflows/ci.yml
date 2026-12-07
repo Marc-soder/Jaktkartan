@@ -10,11 +10,38 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    name: Bygg och testa
+  check:
+    name: Bygg och lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Kontrollera att index.html och database.rules.json är byggda från src/, och kör ESLint
+        run: npm run check
+
+  # Sviterna körs samtidigt, en per jobb, så att ingen svit väntar på de andra.
+  suite:
+    name: Test (${{ matrix.name }})
     # Låst version: Playwright 1.56 stöder inte Ubuntu 26.04, som ubuntu-latest pekar på.
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {suite: rules, name: säkerhetsreglerna}
+          - {suite: app, name: appen}
+          - {suite: border, name: gränser och skogsvägar}
+          - {suite: tools, name: 'vind, avståndsringar och mätning'}
+          - {suite: cloud, name: jaktlag och säkerhetsregler}
+          - {suite: offline, name: offlineläge}
+          - {suite: docs, name: Mina dokument}
+          - {suite: mesh, name: Meshtastic-radion}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -22,6 +49,7 @@ jobs:
           node-version: 22
           cache: npm
       - uses: actions/setup-python@v5
+        if: matrix.suite != 'cloud' && matrix.suite != 'rules'
         with:
           python-version: '3.12'
       - name: Installera verktyg
@@ -30,32 +58,36 @@ jobs:
           # stoppar den apt-get update i playwright install --with-deps, och därmed hela bygget. Ta bort den först.
           grep -l 'packages.microsoft.com' /etc/apt/sources.list.d/* 2>/dev/null | xargs -r sudo rm -f
           npm ci
-          pip install -r tests/requirements.txt
-          npx playwright install --with-deps chromium
-          python -m playwright install chromium
-      - name: Kontrollera att index.html och database.rules.json är byggda från src/
-        run: npm run check
-      - name: Tester av appen
-        run: npm run test:app
-      - name: Tester av gränser och skogsvägar
-        run: npm run test:border
-      - name: Tester av vind, avståndsringar och mätning
-        run: npm run test:tools
-      - name: Tester av jaktlag och säkerhetsregler
-        run: npm run test:cloud
-      - name: Tester av offlineläge
-        run: npm run test:offline
-      - name: Tester av Mina dokument
-        run: npm run test:docs
-      - name: Tester av Meshtastic-radion
-        run: npm run test:mesh
+          if [ "${{ matrix.suite }}" = rules ]; then
+            :   # reglerna prövas utan webbläsare
+          elif [ "${{ matrix.suite }}" = cloud ]; then
+            npx playwright install --with-deps chromium
+          else
+            pip install -r tests/requirements.txt
+            python -m playwright install --with-deps chromium
+          fi
+      - name: Tester av ${{ matrix.name }}
+        run: npm run test:${{ matrix.suite }}
       - name: Spara skärmbilder
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: skarmbilder
+          name: skarmbilder-${{ matrix.suite }}
           path: tests/shots/
           if-no-files-found: ignore
+
+  # Samlar resultatet under det gamla namnet, som grenskyddet kräver (README: Grenskydd).
+  test:
+    name: Bygg och testa
+    if: always()
+    needs: [check, suite]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Alla jobb gick igenom
+        run: |
+          echo "Bygg och lint: ${{ needs.check.result }}, testsviterna: ${{ needs.suite.result }}"
+          test "${{ needs.check.result }}" = success && test "${{ needs.suite.result }}" = success
 
   rules:
     name: Ändrade säkerhetsregler?

@@ -98,14 +98,15 @@ npx playwright install chromium
 python3 -m playwright install chromium
 
 npm run build    # bygger index.html, database.rules.json, sw.js, manifest.webmanifest och icons/ från src/
-npm run check    # kontrollerar att de byggda filerna är aktuella
+npm run check    # kontrollerar att de byggda filerna är aktuella och kör ESLint (src/lint.js)
 npm test         # kör alla tester
 ```
 
 Testerna går utan nätverk. Kartrutor, GBIF, OpenStreetMap och Firebase ersätts med låtsassvar.
 `tests/test5.py` startar en lokal webbserver och prövar offlineläget (service workern registreras bara på https, eller lokalt med `?sw=1`).
 `tests/test6.py` startar också en lokal webbserver och prövar Mina dokument: kryptering, låsning och att inget skickas till nätet.
-`tests/test2.js` prövar varje läsning och skrivning mot de riktiga säkerhetsreglerna.
+`tests/test2.js` prövar jaktlagen i flera webbläsare mot en låtsas-Firebase, där varje läsning och skrivning prövas mot de riktiga säkerhetsreglerna.
+`tests/test8.js` prövar säkerhetsreglerna direkt, utan webbläsare (`npm run test:rules`, tar någon sekund).
 `tests/test7.py` prövar anslutningen till Meshtastic-radion mot en låtsasradio i en låtsad Android-app.
 Skärmbilder hamnar i `tests/shots/`.
 Om du vill använda en befintlig Chrome i stället för Playwrights, sätt `CHROME_PATH` till sökvägen.
@@ -114,8 +115,9 @@ Om du vill använda en befintlig Chrome i stället för Playwrights, sätt `CHRO
 
 `.github/workflows/ci.yml` körs på varje PR och varje push till `main`:
 
-- kontrollerar att `index.html` och `database.rules.json` är byggda från `src/`
-- kör alla tester
+- kontrollerar att `index.html` och `database.rules.json` är byggda från `src/`, och kör ESLint (`no-undef`, `no-unused-vars`)
+- kör testsviterna samtidigt, en per jobb (`Test (…)`)
+- samlar resultatet i **Bygg och testa**, som grenskyddet kräver
 - varnar med en kommentar i PR:en om säkerhetsreglerna ändras
 
 `.github/workflows/android.yml` kontrollbygger Android-appen i PR:er som ändrar den, och bygger den signerade appen
