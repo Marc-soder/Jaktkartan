@@ -8,11 +8,6 @@ function bearingDeg(a, b){
   const y = Math.sin(dl) * Math.cos(f2), x = Math.cos(f1) * Math.sin(f2) - Math.sin(f1) * Math.cos(f2) * Math.cos(dl);
   return (Math.atan2(y, x) / r + 360) % 360;
 }
-/* Punkt d meter från p i riktningen b grader (tillräckligt noggrant för några kilometer). */
-function destPoint(p, d, b){
-  const r = Math.PI / 180;
-  return L.latLng(p.lat + d * Math.cos(b * r) / 111320, p.lng + d * Math.sin(b * r) / (111320 * Math.cos(p.lat * r)));
-}
 const metersPerPixel = (lat, z) => 40075016.686 * Math.cos(lat * Math.PI / 180) / Math.pow(2, z + 8);
 const blocked = () => placing || drawing || (typeof cal !== 'undefined' && cal) || (typeof adj !== 'undefined' && adj);
 
@@ -569,7 +564,7 @@ function openRenumber(areaId){
     m.querySelector('#rnCancel').addEventListener('click', closeModal);
     m.querySelector('#rnOk').addEventListener('click', () => {
       const plan = renumberPlan(areaKey, dir, start, cont), now = Date.now();
-      const undo = plan.map(({pin}) => [pin.id, pin.name, pin.updated]);
+      const undo = plan.map(({pin}) => [pin.id, pin.name]);   // ångra får en ny tid, så att den syns i molnet
       let changed = 0;
       for(const {pin, name} of plan){ if((pin.name || '') === name) continue; pin.name = name; pin.updated = now; delete pin.example; changed++; }
       starts[areaKey] = start;
@@ -583,7 +578,7 @@ function openRenumber(areaId){
 }
 function undoRenumber(){
   if(!renumberUndo) return;
-  for(const [id, name, upd] of renumberUndo){ const p = pinById(id); if(p && canEditPin(p)){ p.name = name; p.updated = Date.now(); } }
+  for(const [id, name] of renumberUndo){ const p = pinById(id); if(p && canEditPin(p)){ p.name = name; p.updated = Date.now(); } }
   renumberUndo = null; save(); renderAll(); toast('Numreringen är ångrad.');
 }
 

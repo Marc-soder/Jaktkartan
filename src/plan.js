@@ -500,7 +500,7 @@ window.__planReady = true;
 function passMatrixHtml(g, hid, plan){
   const all = driveList(plan), f = planFocus(plan), ds = all.filter(([k, d]) => !d.done || (f && f.did === k)), hunt = (g.hunts || {})[hid];
   if(!ds.length || !perDrive(plan) || !hunt) return '';
-  const passes = planPasses(g, hunt), ids = new Set(passes.map(p => p.id)), rows = new Map();
+  const passes = planPasses(g, hunt), rows = new Map();
   const row = (key, name) => { if(!rows.has(key)) rows.set(key, {name, cells:{}}); return rows.get(key); };
   for(const [did, d] of ds) for(const p of passes){
     const s = (d.pass || {})[p.id]; if(!s || !(s.who || s.uid)) continue;

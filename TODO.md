@@ -90,14 +90,14 @@ Prioritet: **H** = bör fixas snart, **M** = värt att göra, **L** = när tid f
 
 ### Kod och tester
 
-- [ ] **M – Ingen lintning.** Omkring 10 000 rader delar samma globala namnrymd.
-  Åtgärd: ESLint med `no-undef` och `no-unused-vars` i `npm run check`.
-- [ ] **M – Testerna är nära tidsgränsen i CI.** Alla sviter körs efter varandra i ett jobb med 20 minuters gräns.
-  Åtgärd: kör sviterna som parallella jobb (matris) i `.github/workflows/ci.yml`.
+- [x] **M – Ingen lintning.** Omkring 10 000 rader delar samma globala namnrymd.
+  Åtgärd: ESLint med `no-undef` och `no-unused-vars` i `npm run check`. *Gjort: `src/lint.js` lintar sidans skript som ett skript och visar fel med fil och rad. Sju oanvända funktioner och variabler är borttagna.*
+- [x] **M – Testerna är nära tidsgränsen i CI.** Alla sviter körs efter varandra i ett jobb med 20 minuters gräns.
+  Åtgärd: kör sviterna som parallella jobb (matris) i `.github/workflows/ci.yml`. *Gjort: ett jobb per svit, och **Bygg och testa** samlar resultatet.*
 - [ ] **L – Många fasta väntetider (`W()`) i testerna.** De gör sviterna långsamma och ibland ostabila.
-  Åtgärd: en `waitFor`-hjälpare som väntar på ett villkor.
+  Åtgärd: en `waitFor`-hjälpare som väntar på ett villkor. *Delvis: `waitFor` finns i `tests/test2.js` och har ersatt de egna vänteslingorna. Omkring 480 fasta `W()` är kvar; byt dem när testerna runt omkring ändras.*
 - [ ] **L – `tests/test2.js` är ett enda långt scenario.** Ett fel tidigt följer med till många senare tester.
-  Åtgärd: dela upp det i fristående delar som var och en sätter upp sitt läge.
+  Åtgärd: dela upp det i fristående delar som var och en sätter upp sitt läge. *Delvis: regeltesterna (128 st) är en egen svit, `tests/test8.js`. Webbläsardelarna bygger på varandras läge och är kvar i test2.*
 
 ## Garmin-pejlar live under jakten (väntar)
 

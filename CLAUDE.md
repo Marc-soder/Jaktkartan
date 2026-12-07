@@ -18,7 +18,7 @@ Svara ägaren på svenska.
 4. Testerna ska gå utan nätverk. Nya externa tjänster behöver ett låtsassvar i testerna (se `tests/offline.py`).
 
 ## Säkerhetsregler för Firebase
-- Reglerna skrivs i `src/rules.js`. Lägg till regeltester i `tests/test2.js` när de ändras.
+- Reglerna skrivs i `src/rules.js`. Lägg till regeltester i `tests/test8.js` (reglerna direkt) när de ändras, och i `tests/test2.js` när appen påverkas.
 - Firebase uppdateras **inte** automatiskt. När `database.rules.json` ändras: säg tydligt till ägaren att reglerna
   måste klistras in i Firebase-konsolen (Realtime Database → Regler → Publicera), och om det ska ske före eller efter merge.
 - Delad data under en jakt (positioner, spår, observationer) ligger per jakt och får bara gå att läsa och skriva medan jakten pågår.

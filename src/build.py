@@ -2,7 +2,7 @@
 
 Körs från repots rot efter `npm ci`:
     python3 src/build.py            # skriver index.html, database.rules.json, sw.js, manifest.webmanifest och icons/
-    python3 src/build.py --check    # bygger i minnet och kontrollerar att filerna i repot är aktuella
+    python3 src/build.py --check    # bygger i minnet, kontrollerar att filerna i repot är aktuella och kör ESLint (src/lint.js)
 """
 import hashlib, json, os, subprocess, sys
 
@@ -16,14 +16,33 @@ def read(path):
         return f.read()
 
 
+# Filerna som läggs in i sidans skript (vid /*INJECT*/), i den här ordningen. De delar samma globala namnrymd.
+INJECT = ['vilt.js', 'native.js', 'cloud.js', 'loupe.js', 'border.js', 'overlay.js', 'tools.js', 'plan.js', 'wx.js', 'msg.js',
+          'mesh.js', 'meshradio.js', 'offmap.js', 'sos.js', 'cal.js', 'docs.js', 'intro.js']
+
+
+def parts(rules):
+    """(filnamn, kod) för varje fil i INJECT. cloud.js får reglerna inbyggda."""
+    out = []
+    for name in INJECT:
+        code = read(os.path.join(SRC, name))
+        if name == 'cloud.js':
+            code = code.replace("/*RULES_JSON*/''", json.dumps(rules, ensure_ascii=False))
+        out.append((name, code))
+    return out
+
+
+def rules_json():
+    return subprocess.check_output(['node', '-e', 'process.stdout.write(JSON.stringify(require(process.argv[1]), null, 2))',
+                                    os.path.join(SRC, 'rules.js')]).decode('utf-8')
+
+
 def build():
     src = read(os.path.join(SRC, 'src.html'))
     css = read(os.path.join(LEAFLET, 'leaflet.css'))
     js = read(os.path.join(LEAFLET, 'leaflet.js')).replace('//# sourceMappingURL=leaflet.js.map', '')
-    rules = subprocess.check_output(['node', '-e', 'process.stdout.write(JSON.stringify(require(process.argv[1]), null, 2))',
-                                     os.path.join(SRC, 'rules.js')]).decode('utf-8')
-    cloud = read(os.path.join(SRC, 'cloud.js')).replace("/*RULES_JSON*/''", json.dumps(rules, ensure_ascii=False))
-    inj = read(os.path.join(SRC, 'vilt.js')) + '\n' + read(os.path.join(SRC, 'native.js')) + '\n' + cloud + '\n' + read(os.path.join(SRC, 'loupe.js')) + '\n' + read(os.path.join(SRC, 'border.js')) + '\n' + read(os.path.join(SRC, 'overlay.js')) + '\n' + read(os.path.join(SRC, 'tools.js')) + '\n' + read(os.path.join(SRC, 'plan.js')) + '\n' + read(os.path.join(SRC, 'wx.js')) + '\n' + read(os.path.join(SRC, 'msg.js')) + '\n' + read(os.path.join(SRC, 'mesh.js')) + '\n' + read(os.path.join(SRC, 'meshradio.js')) + '\n' + read(os.path.join(SRC, 'offmap.js')) + '\n' + read(os.path.join(SRC, 'sos.js')) + '\n' + read(os.path.join(SRC, 'cal.js')) + '\n' + read(os.path.join(SRC, 'docs.js')) + '\n' + read(os.path.join(SRC, 'intro.js'))
+    rules = rules_json()
+    inj = '\n'.join(code for _, code in parts(rules))
     for k in ('/*LEAFLET_CSS*/', '/*LEAFLET_JS*/', '/*INJECT*/'):
         assert src.count(k) == 1, k
     assert '</script' not in inj
@@ -66,6 +85,19 @@ def outputs():
     return out
 
 
+def lint():
+    """ESLint (no-undef, no-unused-vars) på sidans skript, med varje fel på rätt fil och rad (se src/lint.js)."""
+    lines = read(os.path.join(SRC, 'src.html')).split('\n')
+    inj = lines.index('/*INJECT*/')
+    start = max(i for i in range(inj) if lines[i].strip() == '<script>')
+    end = next(i for i in range(inj, len(lines)) if lines[i].strip() == '</script>')
+    segs = [{'file': 'src/src.html', 'line': start + 2, 'code': '\n'.join(lines[start + 1:inj])}]
+    segs += [{'file': 'src/' + name, 'line': 1, 'code': read(os.path.join(SRC, name))} for name in INJECT]
+    segs.append({'file': 'src/src.html', 'line': inj + 2, 'code': '\n'.join(lines[inj + 1:end])})
+    r = subprocess.run(['node', os.path.join(SRC, 'lint.js')], input=json.dumps(segs).encode('utf-8'))
+    return r.returncode == 0
+
+
 def main():
     targets = {os.path.join(ROOT, k): v for k, v in outputs().items()}
     if '--check' in sys.argv:
@@ -74,6 +106,8 @@ def main():
             print('Inaktuella filer: ' + ', '.join(stale) + '. Kör `npm run build` och committa resultatet.')
             sys.exit(1)
         print('index.html, database.rules.json och appfilerna stämmer med src/.')
+        if not lint():
+            sys.exit(1)
         return
     for p, data in targets.items():
         os.makedirs(os.path.dirname(p), exist_ok=True)

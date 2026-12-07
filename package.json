@@ -5,13 +5,14 @@
   "scripts": {
     "build": "python3 src/build.py",
     "check": "python3 src/build.py --check",
-    "test": "npm run test:app && npm run test:border && npm run test:tools && npm run test:cloud && npm run test:offline && npm run test:docs && npm run test:mesh",
+    "test": "npm run test:rules && npm run test:app && npm run test:border && npm run test:tools && npm run test:cloud && npm run test:offline && npm run test:docs && npm run test:mesh",
     "test:app": "python3 tests/test.py",
     "test:border": "python3 tests/test3.py",
     "test:cloud": "node tests/test2.js",
     "test:docs": "python3 tests/test6.py",
     "test:mesh": "python3 tests/test7.py",
     "test:offline": "python3 tests/test5.py",
+    "test:rules": "node tests/test8.js",
     "test:tools": "python3 tests/test4.py"
   },
   "devDependencies": {
@@ -24,6 +25,8 @@
     "@capacitor/filesystem": "8.1.5",
     "@capacitor/local-notifications": "8.3.1",
     "@capacitor/share": "8.0.3",
+    "eslint": "9.39.4",
+    "globals": "16.5.0",
     "leaflet": "1.9.4",
     "pdfjs-dist": "6.5.438",
     "playwright": "1.56.1",

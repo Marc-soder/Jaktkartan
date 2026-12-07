@@ -158,6 +158,9 @@ async function mkPage(browser, who, hash, opts){
   return page;
 }
 const W = (p, ms) => p.waitForTimeout(ms || 350);
+/* Väntar tills villkoret är sant (eller tiden gått ut) i stället för en fast väntetid. Svarar true om villkoret uppfylldes. */
+const waitFor = async (cond, ms = 5000, step = 100) => { const end = Date.now() + ms;
+  for(;;){ if(await cond()) return true; if(Date.now() >= end) return false; await new Promise(r => setTimeout(r, step)); } };
 const st = p => p.evaluate(() => __fk.state());
 const gids = () => Object.keys(data.groups || {});
 /* Sidomenyn: öppna menyn och välj en sida. Jaktlagets vy: öppna laget och en flik (jakt, plan, omr, med). */
@@ -361,18 +364,18 @@ async function inviteRevokeAll(){
   // ---- Carl: gäst utan konto ----
   const C = await mkPage(browser, 'carl', '#j-' + hunt.code);
   await C.fill('#gName', 'Carl Gäst'); await C.click('[data-j="login-guest"]'); await W(C, 900);
-  for(let i = 0; i < 25 && !(await C.evaluate(g => !!(__fk.cloud.groups[g] && __fk.cloud.groups[g].meta), gids()[0])); i++) await W(C, 200);   // jaktlaget har kommit fram
+  await waitFor(async () => await C.evaluate(g => !!(__fk.cloud.groups[g] && __fk.cloud.groups[g].meta), gids()[0]), 5000);   // jaktlaget har kommit fram
   await team(C, 'jakt');
   check(data.groups[gid].guests && data.groups[gid].guests['anon-carl'] && data.groups[gid].guests['anon-carl'].expires === hunt.expires, 'Carl gick med som gäst, åtkomsten slutar när jakten slutar');
   // Gästens områden och nålar hämtas efter att gästposten finns: vänta på dem (högst 5 s) i stället för en fast tid
-  for(let i = 0; i < 25 && (await st(C)).pins.filter(p => p.areaId === aid).length < 6; i++) await W(C, 200);
+  await waitFor(async () => (await st(C)).pins.filter(p => p.areaId === aid).length >= 6, 5000);
   let sc = await st(C);
   const cShared = sc.pins.filter(p => p.areaId === aid).length, cOther = sc.pins.filter(p => p.areaId === aid2).length;
   if(cShared !== 6) console.log('DBG carl', JSON.stringify({denied:C.denied || 0, errs:C.errs, areas:sc.areas.map(a => a.id), subs:subs.filter(x => x.page === C).map(x => x.path)}));
   check(cShared === 6 && cOther === 0, `gästen ser jaktens område (${cShared} nålar) men inte det andra delade området (${cOther})`);
   check((sc.areas.find(a => a.id === aid) || {}).border === data.groups[gid].areas[aid].border, 'gästen ser gränsen för jaktens område');
   // Jaktkortet ritas när jakten har kommit fram, oberoende av nålarna ovan: vänta på det (högst 5 s)
-  for(let i = 0; i < 25 && !(await C.innerText('#paneJakt')).includes('Vildsvin'); i++) await W(C, 200);
+  await waitFor(async () => (await C.innerText('#paneJakt')).includes('Vildsvin'), 5000);
   const txtC = await C.innerText('#paneJakt');
   if(!(txtC.includes('Rådjur') && txtC.includes('Vildsvin') && !txtC.includes(hunt.code) && !txtC.includes('Medlemmar'))) console.log('DBG txtC', JSON.stringify(txtC), hunt.code, JSON.stringify(C.errs));
   check(txtC.includes('Rådjur') && txtC.includes('Vildsvin') && !txtC.includes(hunt.code) && !txtC.includes('Medlemmar'), 'gästen ser jaktbart vilt men inte kod eller medlemslista');
@@ -495,7 +498,7 @@ async function inviteRevokeAll(){
   // Under jakten syns bara pass där någon står, och de jaktledaren har valt att visa. Under planeringen syns alla.
   { const P3 = 'pass3', onMap = (P, k) => P.evaluate(k => { let m = false; __fk.map.eachLayer(l => { if(l.pinId === k) m = true; }); return m; }, k);
     await B.evaluate(([g, a, k]) => firebase.database().ref('groups/' + g + '/pins/' + a + '/' + k).set({name:'Pass 3 – ledigt', note:'', typeId:'t-pass', lat:58.7232, lng:14.6110, created:1, updated:1, by:'bob'}), [gid, aid, P3]);
-    for(let i = 0; i < 20 && !(await C.evaluate(k => !!__fk.pinById(k), P3)); i++) await W(C, 150);
+    await waitFor(async () => await C.evaluate(k => !!__fk.pinById(k), P3), 3000);
     await W(C, 300);
     check(await C.evaluate(k => !!__fk.pinById(k), P3) && !(await onMap(C, P3)) && !(await onMap(B, P3)) && await onMap(C, pA) && await onMap(C, pB), 'ett ledigt pass döljs för alla när jakten pågår, passen där någon står syns');
     check(await C.evaluate(([g, h]) => { const x = __fk.cloud.groups[g].hunts[h], s = x.starts; x.starts = Date.now() + 3600000; const n = __fk.huntHiddenPasses().size; x.starts = s; return n; }, [gid, hid]) === 0, 'under planeringen, innan jakten startar, döljs inget pass');
@@ -655,7 +658,7 @@ async function inviteRevokeAll(){
   check(chk().in === true, 'mellan 40 och 100 m är man fortfarande incheckad (GPS:en får hoppa)');
   await at(0.0015);   // cirka 167 m
   for(let i = 0; i < 4 && chk().in !== false; i++) await at(0.0015);   // nästa GPS-position, om den förra skrivningen fortfarande pågick
-  for(let i = 0; i < 15 && !(await B.innerText('#paneJakt')).includes('lämnade'); i++) await W(B, 200);
+  await waitFor(async () => (await B.innerText('#paneJakt')).includes('lämnade'), 3000);
   check(chk().in === false && (await B.innerText('#paneJakt')).includes('lämnade'), 'längre bort än 100 m checkas Carl ut, och jaktledaren ser när han lämnade');
   await W(C, 1700);
   const pw3 = await C.evaluate(() => ({on:__fk.power.on, gps:__fk.gpsMode()}));
@@ -679,7 +682,7 @@ async function inviteRevokeAll(){
       firebase.database().ref(`groups/${g}/huntPlan/${h}/cur`).set({did:'dx', on:true, t:Date.now()}),
       firebase.database().ref(`groups/${g}/huntPlan/${h}/stands/${p}`).set(s.no == null ? null : {no:s.no})]).then(() => 'ok', e => 'fel ' + e), [gid, hid, pA, ring, st0]);
     await W(C, 600); await at(0.01); await at(0.0002);
-    for(let i = 0; i < 25 && !(chk() && chk().in); i++) await W(C, 200);   // en långsam dator: vänta på svaret, högst 5 s
+    await waitFor(async () => chk() && chk().in, 5000);   // en långsam dator: vänta på svaret, högst 5 s
     check(w === 'ok' && chk() && chk().in === true && chk().pid === pA && chk().did === 'dx', `med pass per såt checkas Carl in på passet i såten, med såten angiven (${w}, ${JSON.stringify(chk())})`);
     // Nekas en incheckning försöker appen inte igen vid varje position (det gav en loop som fick skärmen att blinka)
     await B.evaluate(([g, h, p]) => Promise.all([firebase.database().ref(`groups/${g}/huntPlan/${h}/drives/dx/pass/${p}/uid`).set('bob'), firebase.database().ref(`groups/${g}/huntCheck/${h}`).remove()]), [gid, hid, pA]); await W(C, 600);
@@ -690,25 +693,25 @@ async function inviteRevokeAll(){
     check(dg['checkar in (skrivs)'] === 1 && dg['incheckning nekas'] === 1 && !chk(), `en nekad incheckning görs inte om vid varje position (${JSON.stringify(dg)})`);
     // Men ändrar jaktledaren planen prövas den direkt igen, utan att vänta ut pausen
     await B.evaluate(([g, h, p]) => firebase.database().ref(`groups/${g}/huntPlan/${h}/drives/dx/pass/${p}`).set({who:'Carl Gäst', uid:'anon-carl', ok:true}), [gid, hid, pA]);
-    for(let i = 0; i < 25 && !(chk() && chk().in); i++) await W(C, 200);
+    await waitFor(async () => chk() && chk().in, 5000);
     check(chk() && chk().in === true && chk().did === 'dx', `när jaktledaren ändrar planen prövas en nekad incheckning direkt igen (${JSON.stringify(chk())})`);
     // En position som kommer medan en skrivning pågår prövas när skrivningen är klar (förut hoppades den över)
     const seesIn = () => C.evaluate(([g, h]) => !!(((__fk.cloud.groups[g].huntCheck || {})[h] || {})['anon-carl'] || {}).in, [gid, hid]);
-    for(let i = 0; i < 25 && !(await seesIn()); i++) await W(C, 200);   // Carls telefon ser sin incheckning
+    await waitFor(async () => await seesIn(), 5000);   // Carls telefon ser sin incheckning
     await C.evaluate(() => { const orig = window.__fbOrig = window.__fbWrite; window.__fbHeld = []; window.__fbWrite = (...a) => new Promise(r => window.__fbHeld.push({p:String(a[2]), go:() => orig(...a).then(r)})); });   // skrivningar hålls kvar, som med dåligt nät
     await C.evaluate(([la, ln]) => __fk.showMe(la, ln, 5), [pa.lat + 0.01, pa.lng]); await W(C, 200);   // utcheckningen väntar på nätet
     const held = await C.evaluate(() => window.__fbHeld.filter(x => x.p.includes('huntCheck')).length);
     await C.evaluate(([la, ln]) => __fk.showMe(la, ln, 5), [pa.lat + 0.0002, pa.lng]); await W(C, 200);   // tillbaka på passet medan den väntar
     const held2 = await C.evaluate(() => window.__fbHeld.filter(x => x.p.includes('huntCheck')).length);
     const tOn = Date.now(); await C.evaluate(() => { window.__fbWrite = window.__fbOrig; window.__fbHeld.splice(0).forEach(x => x.go()); });
-    for(let i = 0; i < 25 && !(chk() && chk().t > tOn); i++) await W(C, 200);   // utcheckningen skrevs före tOn, en ny incheckning efter
+    await waitFor(async () => chk() && chk().t > tOn, 5000);   // utcheckningen skrevs före tOn, en ny incheckning efter
     check(held === 1 && held2 === 1 && chk() && chk().in === true && chk().t > tOn, `en position som kom medan utcheckningen skrevs prövas efteråt: Carl är incheckad igen (${held}, ${held2}, ${JSON.stringify(chk())})`);
     await B.evaluate(([g, h, p, s, d, c]) => Promise.all([firebase.database().ref(`groups/${g}/huntPlan/${h}/drives`).set(d || null), firebase.database().ref(`groups/${g}/huntPlan/${h}/cur`).set(c || null),
       firebase.database().ref(`groups/${g}/huntPlan/${h}/stands/${p}`).set(s)]), [gid, hid, pA, st0, pl0.drives, pl0.cur]);
     await C.evaluate(() => { localStorage.removeItem('jk.diag'); __fk.diagStart(); for(const k of Object.keys(__fk.checkState.fail)) delete __fk.checkState.fail[k]; }); await W(C, 600); }
   // Knappen på kartan: Checka ut när man är incheckad (två tryck), Checka in när man är nära sitt pass, borta när man är långt bort
   { await at(0.0002);
-    for(let i = 0; i < 25 && !(chk() && chk().in); i++) await W(C, 200);
+    await waitFor(async () => chk() && chk().in, 5000);
     const chip = async () => ({vis:await C.isVisible('#checkChip'), txt:await C.evaluate(() => document.getElementById('checkChip').textContent)});
     const c1 = await chip();
     check(chk() && chk().in && c1.vis && c1.txt.includes('Checka ut'), `incheckad visar kartan knappen Checka ut (${JSON.stringify(c1)})`);
@@ -721,7 +724,7 @@ async function inviteRevokeAll(){
     await C.click('#checkChip'); await W(C, 800);
     check(chk().in === true && (await chip()).txt.includes('Checka ut'), 'Checka in på kartan checkar in');
     await at(0.01);
-    for(let i = 0; i < 25 && !(chk().in === false && !(await C.isVisible('#checkChip'))); i++) await W(C, 200);   // utcheckningen skrivs över nätet
+    await waitFor(async () => chk().in === false && !(await C.isVisible('#checkChip')), 5000);   // utcheckningen skrivs över nätet
     check(chk().in === false && !(await C.isVisible('#checkChip')), `långt från passet checkas man ut och knappen försvinner (${JSON.stringify(chk())})`);
     await at(0.0002); }
   // Samlingsplats efter såten: väljs i planen, och när såten bryts kallas alla dit och chatten säger var
@@ -808,7 +811,7 @@ async function inviteRevokeAll(){
       firebase.database().ref(`groups/${g}/huntPlan/${h}/drives`).set(d),
       ...['cur', 'call', 'next', 'meets'].map(k => firebase.database().ref(`groups/${g}/huntPlan/${h}/${k}`).set(null))]), [gid, hid, {
       k1:{name:'Såt Norr', ring:sq(pa.lat, pa.lng, 0.002), ord:0, pass:{[pA]:{who:'Kalle utan app'}}}, k2:{name:'Såt Syd', ring:sq(pa.lat - 0.001, pa.lng + 0.001, 0.002), ord:1}, k3:{name:'Såt Långt bort', ring:sq(pa.lat + 0.02, pa.lng, 0.001), ord:2}}]); await W(B, 700);
-    const popPin = async Q => { await Q.evaluate(() => __fk.map.closePopup()); await Q.evaluate(k => __fk.gotoPin(k), pA); for(let i = 0; i < 20 && !(await Q.locator('.leaflet-popup .pp').count()); i++) await W(Q, 150); await W(Q, 150); };
+    const popPin = async Q => { await Q.evaluate(() => __fk.map.closePopup()); await Q.evaluate(k => __fk.gotoPin(k), pA); await waitFor(async () => await Q.locator('.leaflet-popup .pp').count(), 3000); await W(Q, 150); };
     await popPin(B);
     const pk = async () => B.evaluate(() => [...document.querySelectorAll('.leaflet-popup [data-pk]')].map(b => b.dataset.pk + (b.dataset.d ? ':' + b.dataset.d : '')).join(','));
     check(await pk() === 'next:k2,call,meet:k1', `jaktledaren får i passets ruta: nästa såt bland såtarna där passet ligger, återsamling här och samling efter såten (${await pk()})`);
@@ -863,7 +866,7 @@ async function inviteRevokeAll(){
   await A.click(`[data-j="rsvp"][data-h="${hid}"]`); await W(A, 900);
   const rs = () => ((data.groups[gid].huntRsvp || {})[hid] || {});
   check(rs().alice && rs().alice.name === 'Alice Test' && await A.isChecked('#shareToggle') && hp().alice, 'Alice trycker Jag deltar: svaret sparas och positionen delas direkt eftersom jakten pågår');
-  for(let i = 0; i < 15 && !(await A.evaluate(() => window.__toasts.length)); i++) await W(A, 200);   // vänta på aviseringen
+  await waitFor(async () => await A.evaluate(() => window.__toasts.length), 3000);   // vänta på aviseringen
   await W(A, 1200);   // och en stund till, om en andra skulle komma
   { const ts = await A.evaluate(() => window.__toasts); check(ts.length === 1 && ts[0].startsWith('Du deltar'), `bara en avisering när man trycker Jag deltar under jakten: ${JSON.stringify(ts)}`); }
   check((await B.innerText('#paneJakt')).toUpperCase().includes('DELTAR (2)') && (await B.innerText('#paneJakt')).includes('Alice Test, Carl Gäst (gäst)'), 'jaktledaren ser vilka som deltar');
@@ -1251,7 +1254,7 @@ async function inviteRevokeAll(){
   // Appens egen GPS med släckt skärm: varje mätning skickas när man rör sig. Incheckad på passet mäts och skickas
   // positionen varje minut, eller direkt när man har rört sig mer än 40 m.
   { // Sändningarna går i en kö (en i taget): vänta tills den är tom innan något räknas
-    const idle = async () => { for(let i = 0; i < 40 && await BN.evaluate(() => __fk.natQ.busy); i++) await W(BN, 100); };
+    const idle = async () => { await waitFor(async () => !(await BN.evaluate(() => __fk.natQ.busy)), 4000); };
     await idle();
     const puts = () => BN.evaluate(() => window.__nat.http.filter(h => h.method === 'PUT').length), p0 = await puts();
     const ivs = async () => (await nat('JaktGps', 'setInterval')).map(c => c.opts.interval);
@@ -1307,7 +1310,7 @@ async function inviteRevokeAll(){
   check(await C.isVisible('#sosSend') && (await C.innerText('.modal')).includes('Ring 112'), 'SOS frågar först, och visar Ring 112');
   const sos = () => (data.groups[gid].sos || {})['anon-carl'];
   await C.click('#sosSend');
-  for(let i = 0; i < 50 && !sos(); i++) await W(C, 200);   // appen försöker först få en färsk position (högst 8 s)
+  await waitFor(async () => sos(), 10000);   // appen försöker först få en färsk position (högst 8 s)
   await W(A, 800);
   check(sos() && sos().name === 'Carl Gäst' && Math.abs(sos().lat - 58.72) < 1e-6 && Math.abs(sos().lng - 14.61) < 1e-6, 'nödlarmet sparas med namn och position');
   for(const [n, P] of [['Alice', A], ['Bob', B]]){
@@ -1855,191 +1858,6 @@ async function inviteRevokeAll(){
   for(const [n, p] of [['Alice', A], ['Bob', B], ['Carl', C]]) check(!p.errs.length, `${n}: inga JS-fel ${p.errs.slice(0, 2)}`);
   for(const [n, p] of [['Alice', A], ['Bob', B], ['Carl', C]]){ const v = await p.evaluate(() => window.__csp || []); check(!v.length, `${n}: sidans Content-Security-Policy stoppade inget ${v.slice(0, 3)}`); }
 
-  // ---- Regler direkt ----
-  const t0 = Date.now();
-  const base = {owner:'o', creators:{c1:true}, groups:{g:{meta:{name:'L', owner:'o'}, members:{o:{role:'admin', name:'O'}, a2:{role:'admin', name:'A2'}, e:{role:'editor', name:'E'}, v:{role:'viewer', name:'V'}},
-    areas:{ar:{name:'A'}}, pins:{ar:{p:{lat:1, lng:2, typeId:'t'}}}, hunts:{h:{name:'J', expires:t0 + 1000, code:'HUNTCODE', areas:{ar:true}}, h2:{name:'J2', starts:t0 + 500, expires:t0 + 1000, code:'HUNTCOD2'}}, guests:{gu:{hid:'h', code:'HUNTCODE', name:'G', expires:t0 + 1000}},
-      huntRsvp:{h:{e:{name:'E', t:1}, v:{name:'V', t:1}}, h2:{e:{name:'E', t:1}, v:{name:'V', t:1}}},
-      huntPos:{h:{e:{lat:1, lng:1, t:1}}, h2:{}}, huntTrail:{h:{e:{k1:{lat:1, lng:1, t:1}}}}, huntObs:{h:{o1:{sp:'Rådjur', n:1, lat:1, lng:1, t:1, by:'e'}}}, obsArchive:{a1:{sp:'Älg', n:2, lat:1, lng:1, t:1, hid:'h'}}, huntMsg:{h:{m0:{from:'e', name:'E', t:1, iv:'x', ct:'y', spk:'z', keys:{a:'b'}, all:true}}}, huntPlan:{h:{stands:{p:{uid:'e', who:'E'}, p2:{uid:'gu', who:'G'}}, drives:{d1:{name:'S', ring:'1,1;1,2;2,2', pass:{p3:{uid:'e', who:'E'}}}}}}}},
-    invites:{INVITECODE1:{gid:'g', role:'editor', expires:t0 + 1000}, OLDINVITE01:{gid:'g', role:'editor', expires:t0 - 1}, ONCECODE01:{gid:'g', role:'editor', expires:t0 + 1000, once:true},
-      USEDCODE01:{gid:'g', role:'editor', expires:t0 + 1000, once:true, usedBy:'q'}, APPRCODE1:{gid:'g', role:'viewer', expires:t0 + 1000, approve:true}, APPRONCE01:{gid:'g', role:'viewer', expires:t0 + 1000, approve:true, once:true}}, huntCodes:{HUNTCODE:{gid:'g', hid:'h', expires:t0 + 1000}}};
-  base.groups.g.requests = {rq:{name:'R', role:'viewer', code:'APPRCODE1', t:1}}; base.groups.g.inviteList = {INVITECODE1:{role:'editor', expires:t0 + 1000, t:1}};
-  const D = (uid, now) => { const d = targaryen.database(rules, base, now || t0).as(uid ? tok(uid) : null);
-    return {read: p => d.read(p, now || t0), write: (p, v) => d.write(p, v, undefined, now || t0), update: (p, v) => d.update(p, v, now || t0)}; };
-  const m = (role, extra) => Object.assign({role, name:'N'}, extra || {});
-  // Telefonnummer per jakt och profil
-  const baseP = {owner:'o', groups:{g:{meta:{name:'L', owner:'o'}, members:{o:{role:'admin', name:'O'}, a2:{role:'admin', name:'A2'}, l:{role:'leader', name:'L'}, e:{role:'editor', name:'E'}, v:{role:'viewer', name:'V'}, n:{role:'editor', name:'N'}},
-    hunts:{h:{name:'J', expires:t0 + 1000, code:'HUNTCODE'}, h2:{name:'J2', starts:t0 + 500, expires:t0 + 1000, code:'HUNTCOD2'}},
-    guests:{gu:{hid:'h', code:'HUNTCODE', name:'G', expires:t0 + 1000}},
-    huntRsvp:{h:{e:{name:'E', t:1}, v:{name:'V', t:1, no:true}}, h2:{e:{name:'E', t:1}}},
-    huntPhone:{h:{e:{name:'E', phone:'070-123 45 67', t:1}}, h2:{e:{name:'E', phone:'070-123 45 67', t:1}}},
-    huntPlan:{h:{stands:{p:{uid:'n', who:'N'}, q:{uid:'e', who:'E'}}}}}}};
-  const DP = (uid, now) => { const d = targaryen.database(rules, baseP, now || t0).as(uid ? tok(uid) : null);
-    return {read: p => d.read(p, now || t0).allowed, write: (p, v) => d.write(p, v, undefined, now || t0).allowed}; };
-  const PH = (phone, extra) => Object.assign({name:'N', phone:phone || '+46 70 123 45 67', t:1}, extra || {});
-  // Inbjudna till en jakt
-  const baseI = {owner:'o', groups:{g:{meta:{name:'L', owner:'o'}, members:{o:{role:'admin', name:'O'}, l:{role:'leader', name:'L'}, e:{role:'editor', name:'E'}, v:{role:'viewer', name:'V'}},
-    hunts:{h:{name:'J', expires:t0 + 1000, code:'HUNTCODE'}, hs:{name:'S', expires:t0 + 1000, code:'HUNTCODS', invited:{e:true, l:true}}},
-    guests:{gu:{hid:'hs', code:'HUNTCODS', name:'G', expires:t0 + 1000}},
-    huntRsvp:{hs:{v:{name:'V', t:1}}}}}};
-  const DI = uid => { const d = targaryen.database(rules, baseI, t0).as(uid ? tok(uid) : null); return {write: (p, v) => d.write(p, v, undefined, t0).allowed}; };
-  const RI = {name:'N', t:1}, PI = {lat:1, lng:1, t:1};
-  check(DI('v').write('/groups/g/huntRsvp/h/v', RI) && DI('e').write('/groups/g/huntRsvp/h/e', RI), 'regel: inbjudna: utan lista är hela laget inbjudet, som förut');
-  check(DI('e').write('/groups/g/huntRsvp/hs/e', RI) && !DI('v').write('/groups/g/huntRsvp/hs/v', RI) && !DI('o').write('/groups/g/huntRsvp/hs/o', RI), 'regel: inbjudna: bara utvalda medlemmar kan svara Jag deltar');
-  check(DI('v').write('/groups/g/huntRsvp/hs/v', null) && DI('l').write('/groups/g/huntRsvp/hs/v', null) && !DI('e').write('/groups/g/huntRsvp/hs/v', null), 'regel: inbjudna: man kan ta bort sitt svar, jaktledaren kan ta bort andras');
-  check(DI('e').write('/groups/g/huntPos/hs/e', PI) && !DI('v').write('/groups/g/huntPos/hs/v', PI) && DI('gu').write('/groups/g/huntPos/hs/gu', PI) && DI('v').write('/groups/g/huntPos/h/v', PI), 'regel: inbjudna: bara inbjudna medlemmar och jaktens gäster delar position');
-  { const TI = {k1:{lat:1, lng:1, t:t0}, last:{k:'k1', t:t0}}, dI = u => targaryen.database(rules, baseI, t0).as(tok(u));
-    check(dI('e').update('/groups/g/huntTrail/hs/e', TI, t0).allowed && !dI('v').update('/groups/g/huntTrail/hs/v', TI, t0).allowed, 'regel: inbjudna: samma för spåret');
-    check(!dI('v').read('/groups/g/huntPos/hs', t0).allowed && !dI('v').read('/groups/g/huntMsg/hs', t0).allowed, 'regel: inbjudna: den som inte är inbjuden läser inte jaktens positioner eller meddelanden, även med ett svar'); }
-  check(DI('l').write('/groups/g/hunts/h2', {name:'N', expires:t0 + 1000, code:'HUNTCOD3', invited:{e:true}}) && !DI('l').write('/groups/g/hunts/h2', {name:'N', expires:t0 + 1000, code:'HUNTCOD3', invited:{e:'ja'}}), 'regel: inbjudna: listan sparas med jakten, bara som true');
-  check(DP('e').write('/groups/g/huntPhone/h/e', PH()) && DP('gu').write('/groups/g/huntPhone/h/gu', PH('0701234567')), 'regel: telefon: deltagare och jaktens gäst kan dela sitt nummer');
-  check(!DP('e').write('/groups/g/huntPhone/h/v', PH()) && !DP('x').write('/groups/g/huntPhone/h/x', PH()) && !DP('gu').write('/groups/g/huntPhone/h2/gu', PH()), 'regel: telefon: bara sitt eget, bara med åtkomst till jakten');
-  check(!DP('e').write('/groups/g/huntPhone/h/e', PH('ring mig')) && !DP('e').write('/groups/g/huntPhone/h/e', PH('<script>')) && !DP('e').write('/groups/g/huntPhone/h/e', PH('12')) && !DP('e').write('/groups/g/huntPhone/h/e', PH(undefined, {x:1})), 'regel: telefon: bara giltiga nummer, inga extra fält');
-  check(DP('e').read('/groups/g/huntPhone/h') && DP('gu').read('/groups/g/huntPhone/h') && DP('l').read('/groups/g/huntPhone/h') && DP('o').read('/groups/g/huntPhone/h'), 'regel: telefon: deltagare, gäst och jaktledare ser numren under jakten');
-  check(!DP('v').read('/groups/g/huntPhone/h') && !DP('n').read('/groups/g/huntPhone/h') && !DP('x').read('/groups/g/huntPhone/h'), 'regel: telefon: den som avböjt, inte svarat eller är utomstående ser inget');
-  check(!DP('e').read('/groups/g/huntPhone/h2') && DP('e', t0 + 600).read('/groups/g/huntPhone/h2') && !DP('e', t0 + 2000).read('/groups/g/huntPhone/h'), 'regel: telefon: bara medan jakten pågår');
-  check(DP('e').write('/groups/g/huntPhone/h2/e', PH()) && !DP('e', t0 + 2000).write('/groups/g/huntPhone/h/e', PH()) && DP('e', t0 + 2000).write('/groups/g/huntPhone/h/e', null), 'regel: telefon: kan läggas in före jakten, inte efter, men alltid tas bort');
-  // Jaktens deltagare: bara de som svarat Jag deltar, jaktens gäster och jaktledare läser jaktens delade data
-  const HK = ['huntPos', 'huntTrail', 'huntCheck', 'huntMsg'];
-  check(HK.every(k => DP('e').read(`/groups/g/${k}/h`) && DP('gu').read(`/groups/g/${k}/h`) && DP('l').read(`/groups/g/${k}/h`) && DP('o').read(`/groups/g/${k}/h`)), 'regel: deltagare: positioner, spår, incheckningar och meddelanden läses av deltagare, gäst och jaktledare');
-  check(HK.every(k => !DP('v').read(`/groups/g/${k}/h`) && !DP('n').read(`/groups/g/${k}/h`) && !DP('x').read(`/groups/g/${k}/h`)), 'regel: deltagare: den som avböjt, inte svarat eller är utomstående läser inget av det');
-  const MSN = u => ({from:u, name:'N', t:t0, iv:'x', ct:'y', spk:'z', keys:{a:'b'}, all:true});
-  check(DP('e').write('/groups/g/huntMsg/h/m1', MSN('e')) && DP('gu').write('/groups/g/huntMsg/h/m1', MSN('gu')) && !DP('n').write('/groups/g/huntMsg/h/m1', MSN('n')) && !DP('v').write('/groups/g/huntMsg/h/m1', MSN('v')), 'regel: deltagare: bara deltagare skickar meddelanden');
-  check(DP('e').write('/groups/g/huntCheck/h/e', {pid:'q', in:true, t:t0, name:'E'}) && !DP('n').write('/groups/g/huntCheck/h/n', {pid:'p', in:true, t:t0, name:'N'}), 'regel: deltagare: den som inte svarat kan inte checka in, inte ens på sitt pass');
-  check(DP('o').write('/groups/g/huntPhone/h', null) && !DP('e').write('/groups/g/huntPhone/h', null), 'regel: telefon: jaktledare och admin kan radera jaktens nummer');
-  check(DP('e').write('/profiles/e', {phone:'070-123 45 67', share:true}) && DP('e').read('/profiles/e') && !DP('o').read('/profiles/e') && !DP('o').write('/profiles/e', {share:false}) && !DP('e').write('/profiles/e', {phone:'x'}), 'regel: profil: bara man själv läser och skriver, och bara giltigt nummer');
-  check(!D(null).read('/groups/g/pins').allowed && !D('x').read('/groups/g/pins').allowed && !D('x').read('/groups/g/meta').allowed, 'regel: utloggad och utomstående kan inte läsa laget');
-  check(!D('x').read('/invites').allowed && !D('x').read('/groups').allowed && !D('x').read('/huntCodes').allowed, 'regel: ingen kan lista inbjudningar, jaktkoder eller alla lag');
-  check(D('x').write('/groups/g/members/x', m('editor', {code:'INVITECODE1'})).allowed, 'regel: gå med via giltig inbjudan tillåts');
-  check(!D('x').write('/groups/g/members/x', m('admin', {code:'INVITECODE1'})).allowed, 'regel: inbjudan ger inte högre roll än den anger');
-  check(D('x').update('/', {'groups/g/members/x':m('editor', {code:'ONCECODE01'}), 'invites/ONCECODE01/usedBy':'x'}).allowed, 'regel: engångskod: gå med och markera koden som använd');
-  check(!D('x').write('/groups/g/members/x', m('editor', {code:'ONCECODE01'})).allowed, 'regel: engångskod: nekas utan att koden markeras som använd');
-  check(!D('x').update('/', {'groups/g/members/x':m('editor', {code:'USEDCODE01'}), 'invites/USEDCODE01/usedBy':'x'}).allowed, 'regel: engångskod: en använd kod nekas');
-  check(!D('x').write('/invites/ONCECODE01/usedBy', 'x').allowed, 'regel: engångskod: kan inte förbrukas utan att man går med');
-  check(!D('x').update('/', {'groups/g/members/x':m('editor', {code:'ONCECODE01'}), 'invites/ONCECODE01/usedBy':'y'}).allowed, 'regel: engångskod: kan inte markeras som använd av någon annan');
-  check(!D('x').update('/', {'groups/g/members/x':m('editor', {code:'INVITECODE1'}), 'invites/ONCECODE01/usedBy':'x'}).allowed, 'regel: engångskod: kan inte förbrukas med en annan kod');
-  check(!D('x').write('/groups/g/members/x', m('viewer', {code:'APPRCODE1'})).allowed, 'regel: godkännande: kan inte gå med direkt');
-  check(D('x').write('/groups/g/requests/x', {name:'X', role:'viewer', code:'APPRCODE1', t:1}).allowed, 'regel: godkännande: förfrågan tillåts');
-  check(!D('x').write('/groups/g/requests/x', {name:'X', role:'leader', code:'APPRCODE1', t:1}).allowed, 'regel: godkännande: förfrågan kan inte begära högre roll');
-  check(!D('x').write('/groups/g/requests/x', {name:'X', role:'editor', code:'INVITECODE1', t:1}).allowed, 'regel: godkännande: förfrågan kräver en kod med godkännande');
-  check(!D('x').write('/groups/g/requests/y', {name:'X', role:'viewer', code:'APPRCODE1', t:1}).allowed, 'regel: godkännande: bara för sig själv');
-  check(!D('x').write('/groups/g/requests/x', {name:'X', role:'viewer', code:'APPRCODE1', t:1, extra:1}).allowed, 'regel: godkännande: inga extra fält');
-  check(!D('e').write('/groups/g/requests/e', {name:'E', role:'viewer', code:'APPRCODE1', t:1}).allowed, 'regel: godkännande: den som redan är medlem kan inte fråga');
-  check(D('x').update('/', {'groups/g/requests/x':{name:'X', role:'viewer', code:'APPRONCE01', t:1}, 'invites/APPRONCE01/usedBy':'x'}).allowed, 'regel: godkännande med engångskod: förfrågan och markering tillsammans');
-  check(!D('x').write('/groups/g/requests/x', {name:'X', role:'viewer', code:'APPRONCE01', t:1}).allowed, 'regel: godkännande med engångskod: nekas utan markering');
-  check(D('o').read('/groups/g/requests').allowed && !D('e').read('/groups/g/requests').allowed && D('rq').read('/groups/g/requests/rq').allowed && !D('x').read('/groups/g/requests/rq').allowed, 'regel: förfrågningar: admin ser alla, den som frågat ser sin egen');
-  check(D('o').update('/', {'groups/g/members/rq':m('viewer', {code:'APPRCODE1'}), 'groups/g/requests/rq':null}).allowed, 'regel: admin godkänner: medlem och förfrågan bort');
-  check(D('o').write('/groups/g/requests/rq', null).allowed && D('rq').write('/groups/g/requests/rq', null).allowed && !D('e').write('/groups/g/requests/rq', null).allowed, 'regel: admin nekar, den som frågat drar tillbaka, andra kan inte ta bort');
-  check(!D('rq').write('/groups/g/members/rq', m('viewer', {code:'APPRCODE1'})).allowed, 'regel: den som frågat kan inte godkänna sig själv');
-  check(D('o').read('/groups/g/inviteList').allowed && !D('e').read('/groups/g/inviteList').allowed && !D('e').write('/groups/g/inviteList/ABCDEFGH12', {role:'editor', expires:t0 + 1000, t:1}).allowed, 'regel: inbjudningslistan: bara admin');
-  check(D('o').update('/', {'invites/NEWCODE001':{gid:'g', role:'viewer', expires:t0 + 1000, by:'o', once:true, approve:true, team:'L'}, 'groups/g/inviteList/NEWCODE001':{role:'viewer', expires:t0 + 1000, t:1, once:true, approve:true, to:'Kalle'}}).allowed, 'regel: admin skapar inbjudan med engångskod, godkännande och mottagare');
-  check(!D('o').write('/invites/NEWCODE002', {gid:'g', role:'viewer', expires:t0 + 1000, hack:1}).allowed, 'regel: inbjudan: inga okända fält');
-  check(D('o').update('/', {'invites/INVITECODE1':null, 'groups/g/inviteList/INVITECODE1':null}).allowed && !D('e').write('/invites/INVITECODE1', null).allowed, 'regel: admin återkallar en inbjudan, andra kan inte');
-  check(!D('x').write('/groups/g/members/x', m('editor', {code:'OLDINVITE01'})).allowed && !D('x').write('/groups/g/members/x', m('editor')).allowed, 'regel: utgången eller saknad inbjudan nekas');
-  check(!D('e').write('/groups/g/members/e/role', 'admin').allowed && !D('e').write('/groups/g/members/v/role', 'editor').allowed, 'regel: medlem kan inte ändra roller');
-  check(D('a2').write('/groups/g/members/v/role', 'leader').allowed && !D('a2').write('/groups/g/members/o/role', 'viewer').allowed && !D('a2').write('/groups/g/members/o', null).allowed, 'regel: admin ändrar roller men kan inte peta ägaren');
-  check(!D('a2').write('/groups/g', null).allowed && D('o').write('/groups/g', null).allowed, 'regel: bara ägaren kan ta bort laget');
-  check(D('e').write('/groups/g/pins/ar/n', {lat:1, lng:2, typeId:'t'}).allowed && !D('v').write('/groups/g/pins/ar/n', {lat:1, lng:2, typeId:'t'}).allowed && !D('e').write('/groups/g/pins/ar/n', {lat:'x', lng:2, typeId:'t'}).allowed, 'regel: medlem skriver nål, läsare nekas, ogiltig nål nekas');
-  check(!D('e').write('/groups/g/hunts/h2', {name:'J', expires:1, code:'ABCDEFGH'}).allowed && !D('e').write('/huntCodes/NEWCODE1', {gid:'g', hid:'h2', expires:1}).allowed, 'regel: vanlig medlem kan inte skapa jakt');
-  const NP = x => Object.assign({lat:1, lng:2, typeId:'t'}, x);
-  check(D('e').write('/groups/g/pins/ar/n', NP({no:256, ph:t0})).allowed && D('e').write('/groups/g/pins/ar/n', NP({no:65535})).allowed && [{no:0}, {no:70000}, {no:1.5}, {no:'S'}, {ph:'x'}, {ph:0}].every(x => !D('e').write('/groups/g/pins/ar/n', NP(x)).allowed), 'regel: passets skjutriktningar (heltal 1–65535) och bildens tid på nålen');
-  const PIC = {d:'data:image/jpeg;base64,/9j/AAAA', t:t0, by:'e'};
-  check(D('e').write('/groups/g/photos/ar/n', PIC).allowed && D('a2').write('/groups/g/photos/ar/n', PIC).allowed && !D('v').write('/groups/g/photos/ar/n', PIC).allowed && !D('gu').write('/groups/g/photos/ar/n', PIC).allowed && !D('x').write('/groups/g/photos/ar/n', PIC).allowed, 'regel: de som får ändra nålar sparar bilder, läsare, gäster och utomstående kan inte');
-  check([{d:'data:image/png;base64,AAAA', t:t0}, {d:'data:image/jpeg;base64,' + 'A'.repeat(400000), t:t0}, {d:PIC.d}, {d:PIC.d, t:'nu'}, Object.assign({x:1}, PIC), {d:'<script>', t:t0}].every(x => !D('e').write('/groups/g/photos/ar/n', x).allowed) && !D('e').write('/groups/g/photos/a r/n', PIC).allowed, 'regel: bara JPEG upp till 400 000 tecken, med tid, utan andra fält');
-  check(D('v').read('/groups/g/photos/ar').allowed && D('gu').read('/groups/g/photos/ar').allowed && !D('gu').read('/groups/g/photos').allowed && !D('x').read('/groups/g/photos/ar').allowed && !D('gu', t0 + 2000).read('/groups/g/photos/ar').allowed, 'regel: lagets medlemmar och jaktens gäster ser bilderna i jaktens områden, ingen annan');
-  check(D('e').write('/groups/g/photos/ar/n', null).allowed && D('e').write('/groups/g/photos/ar', null).allowed && !D('v').write('/groups/g/photos/ar', null).allowed, 'regel: bilder tas bort av den som får ändra nålar');
-  check(D('gu').read('/groups/g/pins/ar').allowed && D('gu').read('/groups/g/hunts/h').allowed && !D('gu', t0 + 2000).read('/groups/g/pins/ar').allowed && !D('gu', t0 + 2000).read('/groups/g/meta').allowed, 'regel: gäståtkomst upphör av sig själv när tiden gått ut');
-  check(D('y').write('/groups/g/guests/y', {hid:'h', code:'HUNTCODE', name:'Y', expires:t0 + 1000}).allowed && !D('y').write('/groups/g/guests/y', {hid:'h', code:'HUNTCODE', name:'Y', expires:t0 + 9e9}).allowed && !D('y', t0 + 2000).write('/groups/g/guests/y', {hid:'h', code:'HUNTCODE', name:'Y', expires:t0 + 1000}).allowed, 'regel: gäst kan inte förlänga sin tid eller gå med efter sluttid');
-  const P = {lat:1, lng:1, t:1};
-  check(!D('e').write('/groups/g/huntPos/h/v', P).allowed && D('e').write('/groups/g/huntPos/h/e', P).allowed && !D('x').write('/groups/g/huntPos/h/x', P).allowed && D('gu').write('/groups/g/huntPos/h/gu', P).allowed, 'regel: man kan bara skriva sin egen position, och bara med åtkomst');
-  // Storleksgränser för lagets nålar, områden och typer
-  const PN = x => Object.assign({lat:58.7, lng:14.6, typeId:'t', name:'Pass 1', note:'', created:1, updated:1, by:'e', easy:true, ammo:'kula', no:3, ph:1}, x || {});
-  check(D('e').write('/groups/g/pins/ar/p', PN()).allowed && [{name:'x'.repeat(201)}, {note:'x'.repeat(5001)}, {lat:91}, {lng:-181}, {typeId:'a b'}, {ammo:'pil'}, {easy:'ja'}, {x:1}].every(x => !D('e').write('/groups/g/pins/ar/p', PN(x)).allowed), 'regel: nålar: giltiga fält och längder, inga extra fält');
-  const AR2 = x => Object.assign({name:'Hemmaskogen', updated:1, border:'1,1;1,2;2,2', lines:{l1:{k:'road', p:'1,1;1,2', n:'Vägen'}}}, x || {});
-  check(D('e').write('/groups/g/areas/ar', AR2()).allowed && [{name:'x'.repeat(81)}, {border:5}, {border:'x'.repeat(1000001)}, {lines:{l1:{k:'motorväg', p:'1,1;1,2'}}}, {lines:{l1:{k:'road', p:'1,1', x:1}}}, {color:'#000'}].every(x => !D('e').write('/groups/g/areas/ar', AR2(x)).allowed), 'regel: områden: giltig gräns, vägar och längder, inga extra fält');
-  const TY = x => Object.assign({name:'Pass', color:'#d97706', icon:'tower', text:'', svamp:false, updated:1}, x || {});
-  check(D('e').write('/groups/g/types/t', TY()).allowed && [{name:'x'.repeat(81)}, {color:'x'.repeat(33)}, {text:'x'.repeat(9)}, {svamp:'nej'}, {visible:true}].every(x => !D('e').write('/groups/g/types/t', TY(x)).allowed), 'regel: typer: giltiga fält och längder, inga extra fält');
-  check(!D('a2').write('/huntCodes/SHORT12', {gid:'g', hid:'h2', expires:t0 + 1000}).allowed && D('a2').write('/huntCodes/LONGER12', {gid:'g', hid:'h2', expires:t0 + 1000}).allowed, 'regel: jaktkoder har minst 8 tecken, som appen skapar');
-  check(!D('e').write('/groups/g/positions/e', P).allowed && !D('e').read('/groups/g/positions').allowed && !D('e').write('/groups/g/huntPos/nojakt/e', P).allowed, 'regel: positioner utanför en jakt nekas');
-  check(D('v').read('/groups/g/huntPos/h').allowed && D('gu').read('/groups/g/huntPos/h').allowed && !D('gu').read('/groups/g/huntPos/h2').allowed && !D('x').read('/groups/g/huntPos/h').allowed, 'regel: lagets medlemmar och jaktens gäster ser positionerna, inte gäster i andra jakter eller utomstående');
-  check(!D('v').read('/groups/g/huntPos/h2').allowed && !D('e').write('/groups/g/huntPos/h2/e', P).allowed && D('v', t0 + 600).read('/groups/g/huntPos/h2').allowed && D('e', t0 + 600).write('/groups/g/huntPos/h2/e', P).allowed, 'regel: positioner går inte att se eller dela innan jakten startat');
-  check(!D('v', t0 + 2000).read('/groups/g/huntPos/h').allowed && !D('e', t0 + 2000).write('/groups/g/huntPos/h/e', P).allowed, 'regel: positioner går inte att se eller dela efter att jakten slutat');
-  check(D('a2').write('/groups/g/huntPos/h', null).allowed && !D('e').write('/groups/g/huntPos/h', null).allowed, 'regel: bara jaktledare och admin kan radera en jakts positioner');
-  { const late = t0 + 1000 + 3600000 + 1;
-    check(['huntPos', 'huntTrail', 'huntMsg', 'huntCheck', 'huntPhone'].every(k => D('v', late).write(`/groups/g/${k}/h`, null).allowed && !D('v', late - 2).write(`/groups/g/${k}/h`, null).allowed && !D('gu', late).write(`/groups/g/${k}/h`, null).allowed && !D('x', late).write(`/groups/g/${k}/h`, null).allowed && D('v').write(`/groups/g/${k}/nojakt`, null).allowed), 'regel: städning: en timme efter sluttiden (eller när jakten är borttagen) får alla medlemmar ta bort jaktens delade data, inte gäster eller utomstående');
-    check(!D('v', late).write('/groups/g/huntObs/h', null).allowed && !D('v', late).write('/groups/g/hunts/h', null).allowed && !D('v', late).write('/groups/g/huntPos/h', {v:{lat:1, lng:1, t:1}}).allowed, 'regel: städning: observationer och själva jakten lämnas åt jaktledaren, och man kan bara ta bort'); }
-  check(D('e').write('/groups/g/huntPos/h/e', {lat:58.7, lng:14.6, acc:5, t:t0, name:'E'}).allowed && [{lat:91, lng:1, t:1}, {lat:1, lng:-181, t:1}, {lat:1, lng:1}, {lat:1, lng:1, t:t0 + 3600000}, {lat:1, lng:1, t:1, name:'x'.repeat(61)}, {lat:1, lng:1, t:1, acc:-1}, {lat:1, lng:1, t:1, x:1}].every(v => !D('e').write('/groups/g/huntPos/h/e', v).allowed), 'regel: position: bara giltiga koordinater, tid, noggrannhet och namn, inga extra fält');
-  const T = {lat:1, lng:1, t:t0}, TU = (k, pt) => { pt = pt || T; return {[k]:pt, last:{k, t:pt.t}}; };
-  check(D('e').update('/groups/g/huntTrail/h/e', TU('k2')).allowed && D('gu').update('/groups/g/huntTrail/h/gu', TU('k2')).allowed && !D('e').update('/groups/g/huntTrail/h/v', TU('k2')).allowed && !D('x').update('/groups/g/huntTrail/h/x', TU('k2')).allowed, 'regel: spår skrivs bara av personen själv, med åtkomst till jakten');
-  check(D('v').read('/groups/g/huntTrail/h').allowed && D('gu').read('/groups/g/huntTrail/h').allowed && !D('x').read('/groups/g/huntTrail/h').allowed && !D('v', t0 + 2000).read('/groups/g/huntTrail/h').allowed && !D('e', t0 + 2000).update('/groups/g/huntTrail/h/e', TU('k2')).allowed && !D('e').update('/groups/g/huntTrail/h2/e', TU('k2')).allowed, 'regel: spår syns och skrivs bara medan jakten pågår');
-  // Spårpunkterna: en i taget, minst 4 sekunder isär, med last som pekar på punkten
-  { const dE = targaryen.database(rules, base, t0).as(tok('e')), up = (db, v, now) => db.update('/groups/g/huntTrail/h/e', v, now);
-    const r1 = up(dE, TU('t1', {lat:1, lng:1, t:t0}), t0), d1 = r1.allowed ? r1.newDatabase.as(tok('e')) : dE;
-    check(r1.allowed && up(d1, TU('t2', {lat:1, lng:1, t:t0 + 4000}), t0 + 500).allowed, 'regel: spår: en ny punkt 4 sekunder efter den förra tas emot');
-    check(!up(d1, TU('t2', {lat:1, lng:1, t:t0 + 1000}), t0 + 500).allowed && !up(d1, TU('t0', {lat:1, lng:1, t:t0 - 60000}), t0).allowed, 'regel: spår: punkter tätare än 4 sekunder, eller äldre än den senaste, nekas');
-    check(!up(dE, {a1:T, a2:Object.assign({}, T, {t:t0 + 1}), last:{k:'a2', t:t0 + 1}}, t0).allowed && !up(dE, {a1:T}, t0).allowed && !d1.write('/groups/g/huntTrail/h/e/t9', {lat:1, lng:1, t:t0 + 9000}, undefined, t0 + 500).allowed, 'regel: spår: bara en punkt per skrivning, och aldrig utan last');
-    check(!up(dE, {last:{k:'k1', t:t0}}, t0).allowed && !up(dE, {last:{k:'last', t:t0}}, t0).allowed && !up(dE, TU('t1', {lat:1, lng:1, t:t0 - 3700000}), t0).allowed, 'regel: spår: last måste peka på en punkt med samma tid, och punkten får vara högst en timme gammal');
-    check(!up(dE, TU('t1', {lat:91, lng:1, t:t0}), t0).allowed && !up(dE, TU('t1', {lat:1, lng:181, t:t0}), t0).allowed && !up(dE, TU('t1', {lat:1, lng:1, t:t0, x:1}), t0).allowed && !up(dE, TU('t1', {lat:'1', lng:1, t:t0}), t0).allowed, 'regel: spår: ogiltiga koordinater och extra fält nekas'); }
-  const O = u => ({sp:'Älg', n:1, lat:1, lng:1, t:t0, by:u});
-  check(D('e').write('/groups/g/huntObs/h/n1', O('e')).allowed && D('v').write('/groups/g/huntObs/h/n1', O('v')).allowed && D('gu').write('/groups/g/huntObs/h/n1', O('gu')).allowed && !D('x').write('/groups/g/huntObs/h/n1', O('x')).allowed, 'regel: alla jaktens deltagare kan lägga in observationer, inte utomstående');
-  check(!D('e').write('/groups/g/huntObs/h/n1', O('v')).allowed && !D('v').write('/groups/g/huntObs/h/o1', O('v')).allowed && !D('v').write('/groups/g/huntObs/h/o1', null).allowed, 'regel: man kan inte skriva i någon annans namn eller ändra och ta bort andras observationer');
-  check(D('e').write('/groups/g/huntObs/h/o1', Object.assign(O('e'), {n:3})).allowed && D('e').write('/groups/g/huntObs/h/o1', null).allowed && D('a2').write('/groups/g/huntObs/h/o1', null).allowed && D('a2').write('/groups/g/huntObs/h', null).allowed && !D('e').write('/groups/g/huntObs/h', null).allowed, 'regel: egna observationer ändras och tas bort, jaktledare och admin tar bort alla');
-  check(!D('e').write('/groups/g/huntObs/h2/n1', O('e')).allowed && !D('e', t0 + 2000).write('/groups/g/huntObs/h/n1', O('e')).allowed && !D('v', t0 + 2000).read('/groups/g/huntObs/h').allowed && D('v').read('/groups/g/huntObs/h').allowed && D('gu').read('/groups/g/huntObs/h').allowed && !D('gu').read('/groups/g/huntObs/h2').allowed && !D('x').read('/groups/g/huntObs/h').allowed, 'regel: observationer finns bara medan jakten pågår och bara för dess deltagare');
-  check(!D('e').write('/groups/g/huntObs/h/n1', Object.assign(O('e'), {n:0})).allowed && !D('e').write('/groups/g/huntObs/h/n1', Object.assign(O('e'), {sp:'x'.repeat(41)})).allowed && !D('e').write('/groups/g/huntObs/h/n1', Object.assign(O('e'), {t:t0 + 3600000})).allowed && !D('e').write('/groups/g/huntObs/h/n1', {sp:'Älg', n:1, by:'e'}).allowed, 'regel: ogiltiga observationer nekas');
-  const AR = {sp:'Älg', n:1, lat:1, lng:1, t:t0, hid:'h'};
-  check(D('a2').read('/groups/g/obsArchive').allowed && !D('e').read('/groups/g/obsArchive').allowed && !D('v').read('/groups/g/obsArchive').allowed && !D('gu').read('/groups/g/obsArchive').allowed && !D('x').read('/groups/g/obsArchive').allowed, 'regel: bara jaktledare och admin läser observationsarkivet');
-  check(D('a2').write('/groups/g/obsArchive/a2x', AR).allowed && !D('e').write('/groups/g/obsArchive/a2x', AR).allowed && D('a2').write('/groups/g/obsArchive/a1', null).allowed && !D('e').write('/groups/g/obsArchive/a1', null).allowed, 'regel: bara jaktledare och admin skriver och tar bort i arkivet');
-  check(!D('a2').write('/groups/g/obsArchive/a2x', Object.assign({by:'e'}, AR)).allowed && !D('a2').write('/groups/g/obsArchive/a2x', Object.assign({name:'Eva'}, AR)).allowed && !D('a2').write('/groups/g/obsArchive/a2x', Object.assign({note:'x'}, AR)).allowed, 'regel: arkivet tar inte emot namn eller andra uppgifter om personen');
-  check(D('a2', t0 + 2000).read('/groups/g/huntObs/h').allowed && !D('e', t0 + 2000).read('/groups/g/huntObs/h').allowed, 'regel: jaktledare och admin kan läsa en avslutad jakts observationer för att arkivera dem');
-  check(!D('e').update('/groups/g/huntTrail/h/e', TU('k3', {lat:1, lng:1, t:t0 + 3600000})).allowed && D('a2').write('/groups/g/huntTrail/h', null).allowed && !D('e').write('/groups/g/huntTrail/h', null).allowed, 'regel: spårpunkter kan inte framtidsdateras, bara jaktledare raderar jaktens spår');
-  const PL = {stands:{p:{who:'O', uid:'o', no:3}}, drives:{d1:{name:'Såt 1', ring:'1,1;1,2;2,2'}}, routes:{r1:{kind:'hund', who:'E', pts:'1,1;1,2'}}};
-  check(D('a2').write('/groups/g/huntPlan/h2', PL).allowed && D('a2').write('/groups/g/huntPlan/h/stands/p/no', 5).allowed, 'regel: jaktledare och admin planerar, även innan jakten startat');
-  check(!D('e').write('/groups/g/huntPlan/h2', PL).allowed && !D('v').write('/groups/g/huntPlan/h/stands/p', {who:'V'}).allowed && !D('gu').write('/groups/g/huntPlan/h/stands/p', {who:'G'}).allowed && !D('x').write('/groups/g/huntPlan/h2', PL).allowed, 'regel: medlemmar, gäster och utomstående kan inte ändra planen');
-  check(D('v').read('/groups/g/huntPlan').allowed && D('gu').read('/groups/g/huntPlan/h').allowed && !D('gu').read('/groups/g/huntPlan/h2').allowed && !D('gu').read('/groups/g/huntPlan').allowed && !D('x').read('/groups/g/huntPlan/h').allowed && !D('gu', t0 + 2000).read('/groups/g/huntPlan/h').allowed, 'regel: lagets medlemmar och jaktens gäster läser planen, ingen annan');
-  check(!D('a2').write('/groups/g/huntPlan/nojakt', PL).allowed && D('a2').write('/groups/g/huntPlan/nojakt', null).allowed, 'regel: plan kan bara finnas för en jakt som finns');
-  const PL2 = {next:'d1', drives:{d1:{name:'Såt 1', ring:'1,1;1,2;2,2', ord:0, done:t0, meet:'m1', pass:{p:{who:'E', uid:'e', ok:true}}}}, routes:{r1:{kind:'hund', pts:'1,1;1,2', drive:'d1'}}, meets:{m1:{name:'Boden', lat:1, lng:2}}, cur:{did:'d1', on:false, t:t0}, call:{mid:'m1', name:'Boden', lat:1, lng:2, t:t0}, stands:{p:{who:'E', uid:'e', ok:true}}};
-  check(D('a2').write('/groups/g/huntPlan/h2', PL2).allowed, 'regel: såtar med ordning och pass, samlingsplatser, pågående såt och återsamling');
-  const bad2 = [{drives:{d1:{name:'S', ring:'1,1', meet:'m 1'}}}, {next:'d 1'}, {next:5}, {cur:{did:'d1', on:'ja', t:t0}}, {cur:{did:'d 1', on:true, t:t0}}, {call:{name:'B', lat:200, lng:1, t:t0}}, {meets:{m1:{name:'B', lat:1}}}, {drives:{d1:{name:'S', ring:'1,1', pass:{p:{who:'E', x:1}}}}}, {routes:{r:{kind:'hund', pts:'1,1;1,2', drive:'<b>'}}}, {cur:{did:'d1', on:true, t:t0 + 3600000}}];
-  check(bad2.every(b => !D('a2').write('/groups/g/huntPlan/h2', b).allowed), 'regel: såtar, samlingsplatser och återsamling tar bara emot rätt fält och typer');
-  check(D('a2').write('/groups/g/gear/e', {name:'E', gun:'both', easy:true}).allowed && !D('a2').write('/groups/g/gear/e', {name:'E', gun:'pil'}).allowed && !D('a2').write('/groups/g/gear/e', {name:'E', vikt:80}).allowed, 'regel: utrustning med hagel, kula eller båda och lättillgängligt pass');
-  check(!D('e').write('/groups/g/gear/e', {name:'E', gun:'kula'}).allowed && !D('e').read('/groups/g/gear').allowed && !D('gu').read('/groups/g/gear').allowed && D('a2').read('/groups/g/gear').allowed, 'regel: bara jaktledare och admin läser och skriver utrustningen');
-  const bad = [{stands:{p:{who:'O', note:'x'}}}, {stands:{p:{no:70000}}}, {stands:{p:{no:1.5}}}, {stands:{p:{who:'x'.repeat(61)}}}, {routes:{r:{kind:'bil', pts:'1,1;1,2'}}}, {routes:{r:{kind:'hund'}}}, {drives:{d:{ring:'1,1;1,2;2,2'}}}, {drives:{d:{name:'S', ring:'1,1;1,2;2,2', by:'x'}}}, {foo:1}];
-  check(bad.every(b => !D('a2').write('/groups/g/huntPlan/h2', b).allowed), 'regel: planen tar bara emot kända fält med rätt typ');
-  check(D('a2').write('/groups/g/huntPlan/h/show/p', true).allowed && D('a2').write('/groups/g/huntPlan/h/show/p', null).allowed && !D('a2').write('/groups/g/huntPlan/h/show/p', false).allowed && !D('a2').write('/groups/g/huntPlan/h/show/p', 'ja').allowed && !D('a2').write('/groups/g/huntPlan/h/show/' + 'x" onmouseover="alert(1)', true).allowed, 'regel: pass som syns under jakten sparas som true per pass');
-  check(!D('e').write('/groups/g/huntPlan/h/show/p', true).allowed && !D('gu').write('/groups/g/huntPlan/h/show/p', true).allowed && !D('x').write('/groups/g/huntPlan/h/show/p', true).allowed, 'regel: bara jaktledare och admin väljer vilka pass som syns');
-  check(D('e').write('/groups/g/huntRsvp/h2/e', {name:'E', t:t0}).allowed && D('gu').read('/groups/g/huntRsvp').allowed === false && D('v').read('/groups/g/huntRsvp').allowed, 'regel: medlemmar svarar Jag deltar, och laget ser alla svar');
-  check(D('gu').read('/groups/g/huntRsvp/h').allowed && !D('gu').read('/groups/g/huntRsvp/h2').allowed && !D('x').read('/groups/g/huntRsvp/h').allowed && !D('gu', t0 + 2000).read('/groups/g/huntRsvp/h').allowed, 'regel: en gäst ser vilka som deltar i sin egen jakt (även före start), inte i andra jakter, och inte när gäståtkomsten har gått ut');
-  check(!D('e').write('/groups/g/huntRsvp/h2/v', {name:'V', t:t0}).allowed && !D('x').write('/groups/g/huntRsvp/h2/x', {name:'X', t:t0}).allowed && !D('e').write('/groups/g/huntRsvp/nojakt/e', {name:'E', t:t0}).allowed && !D('e').write('/groups/g/huntRsvp/h2/e', {name:'E', t:t0, extra:1}).allowed, 'regel: man svarar bara för sig själv, för en jakt som finns, utan extra fält');
-  check(D('e').write('/groups/g/huntRsvp/h2/e', {name:'E', t:t0, no:true}).allowed && !D('e').write('/groups/g/huntRsvp/h2/e', {name:'E', t:t0, no:'ja'}).allowed, 'regel: man kan avböja en jakt (no:true)');
-  check(D('a2').write('/groups/g/huntRsvp/h2', null).allowed && !D('e').write('/groups/g/huntRsvp/h2', null).allowed, 'regel: bara jaktledare och admin raderar alla svar för en jakt');
-  check(D('a2').write('/huntCodes/HUNTCODE', {gid:'g', hid:'h', expires:t0 + 5000}).allowed && !D('a2').write('/huntCodes/HUNTCODE', {gid:'g', hid:'h2', expires:t0 + 5000}).allowed && !D('a2').write('/huntCodes/HUNTCODE', {gid:'n2', hid:'h', expires:t0 + 5000}).allowed && !D('e').write('/huntCodes/HUNTCODE', {gid:'g', hid:'h', expires:t0 + 5000}).allowed, 'regel: jaktledaren kan ändra jaktkodens sluttid, men inte flytta den till en annan jakt, och en vanlig medlem kan inte ändra den');
-  const K = (extra) => Object.assign({k:'A'.repeat(88), name:'N', t:t0}, extra || {});
-  check(D('e').write('/groups/g/msgKeys/e/d1', K()).allowed && !D('e').write('/groups/g/msgKeys/v/d1', K()).allowed && !D('x').write('/groups/g/msgKeys/x/d1', K()).allowed && !D('e').write('/groups/g/msgKeys/e/d1', K({extra:1})).allowed && !D('e').write('/groups/g/msgKeys/e/d1', K({k:'kort'})).allowed, 'regel: man publicerar bara sin egen nyckel, i rätt form');
-  check(D('gu').write('/groups/g/msgKeys/gu/d1', K({hid:'h'})).allowed && !D('gu').write('/groups/g/msgKeys/gu/d1', K({hid:'h2'})).allowed && !D('gu').write('/groups/g/msgKeys/gu/d1', K()).allowed, 'regel: en gäst märker sin nyckel med sin egen jakt');
-  check(D('gu').read('/groups/g/msgKeys').allowed && D('v').read('/groups/g/msgKeys').allowed && !D('x').read('/groups/g/msgKeys').allowed && D('a2').write('/groups/g/msgKeys/gu', null).allowed && !D('e').write('/groups/g/msgKeys/gu', null).allowed, 'regel: laget och gästerna läser nycklarna, jaktledaren kan ta bort en gästs nyckel');
-  const MS = (u, extra) => Object.assign({from:u, name:'N', t:t0, iv:'x', ct:'y', spk:'z', keys:{a:'b'}, all:true}, extra || {});
-  check(D('e').write('/groups/g/huntMsg/h/m1', MS('e')).allowed && D('gu').write('/groups/g/huntMsg/h/m1', MS('gu')).allowed && !D('e').write('/groups/g/huntMsg/h/m1', MS('v')).allowed && !D('x').write('/groups/g/huntMsg/h/m1', MS('x')).allowed, 'regel: jaktens deltagare skriver meddelanden, bara i eget namn');
-  check(!D('e').write('/groups/g/huntMsg/h2/m1', MS('e')).allowed && !D('e', t0 + 2000).write('/groups/g/huntMsg/h/m1', MS('e')).allowed && !D('v', t0 + 2000).read('/groups/g/huntMsg/h').allowed && D('v').read('/groups/g/huntMsg/h').allowed && D('gu').read('/groups/g/huntMsg/h').allowed && !D('gu').read('/groups/g/huntMsg/h2').allowed && !D('x').read('/groups/g/huntMsg/h').allowed, 'regel: meddelanden finns bara medan jakten pågår, och bara för jaktens deltagare');
-  check(D('e').write('/groups/g/huntMsg/h/m1', MS('e', {re:'m0'})).allowed && !D('e').write('/groups/g/huntMsg/h/m1', MS('e', {re:'<img>'})).allowed && !D('e').write('/groups/g/huntMsg/h/m1', MS('e', {re:5})).allowed, 'regel: ett svar får bara hänvisa med ett giltigt id');
-  check(!D('e').write('/groups/g/huntMsg/h/m1', MS('e', {text:'klartext'})).allowed && !D('e').write('/groups/g/huntMsg/h/m1', MS('e', {all:null})).allowed && D('e').write('/groups/g/huntMsg/h/m1', MS('e', {all:null, to:{v:true}})).allowed, 'regel: inga extra fält (ingen klartext), och mottagare måste anges');
-  check(!D('e').write('/groups/g/huntMsg/h/m0', MS('e')).allowed && D('e').write('/groups/g/huntMsg/h/m0', null).allowed && !D('v').write('/groups/g/huntMsg/h/m0', null).allowed && D('a2').write('/groups/g/huntMsg/h/m0', null).allowed && D('a2').write('/groups/g/huntMsg/h', null).allowed, 'regel: ett meddelande kan inte ändras, avsändaren och jaktledaren kan ta bort det');
-  { const bad = 'x" onmouseover="alert(1)';
-    check(!D('e').write('/groups/g/pins/ar/' + bad, {lat:1, lng:2, typeId:'t'}).allowed && !D('e').write('/groups/g/areas/' + bad, {name:'X'}).allowed && !D('e').write('/groups/g/types/' + bad, {name:'X', color:'#000'}).allowed && !D('gu').write('/groups/g/huntObs/h/' + bad, O('gu')).allowed && !D('e').write('/groups/g/huntMsg/h/' + bad, MS('e')).allowed && !D('a2').write('/groups/g/huntPlan/h2/drives/' + bad, {name:'S', ring:'1,1;1,2;2,2'}).allowed && !D('e').write('/groups/g/huntTrail/h/e/' + bad, T).allowed && !D('e').write('/groups/g/msgKeys/e/' + bad, K()).allowed, 'regel: nycklar med andra tecken än bokstäver, siffror, - och _ nekas');
-    check(D('e').write('/groups/g/pins/ar/-Nab_c1', {lat:1, lng:2, typeId:'t'}).allowed && D('gu').write('/groups/g/huntObs/h/-Nab_c1', O('gu')).allowed && !D('e').write('/groups/g/pins/ar/' + 'a'.repeat(65), {lat:1, lng:2, typeId:'t'}).allowed, 'regel: vanliga nycklar (även Firebase push-nycklar) godtas, för långa nekas'); }
-  const CK = (pid, extra) => Object.assign({pid, in:true, t:t0, name:'N'}, extra || {});
-  check(D('e').write('/groups/g/huntCheck/h/e', CK('p')).allowed && D('gu').write('/groups/g/huntCheck/h/gu', CK('p2')).allowed && !D('v').write('/groups/g/huntCheck/h/v', CK('p')).allowed && !D('e').write('/groups/g/huntCheck/h/e', CK('p2')).allowed, 'regel: man checkar bara in på det pass man är tilldelad');
-  check(D('e').write('/groups/g/huntCheck/h/e', CK('p3', {did:'d1'})).allowed && !D('e').write('/groups/g/huntCheck/h/e', CK('p3')).allowed && !D('e').write('/groups/g/huntCheck/h/e', CK('p3', {did:'d2'})).allowed && !D('gu').write('/groups/g/huntCheck/h/gu', CK('p3', {did:'d1'})).allowed && !D('e').write('/groups/g/huntCheck/h/e', CK('p3', {did:'d/1'})).allowed && D('e').write('/groups/g/huntCheck/h/e', CK('p', {did:'d1'})).allowed, 'regel: med pass per såt checkar man in på sitt pass i såten (did), inte på någon annans');
-  check(!D('e').write('/groups/g/huntCheck/h/v', CK('p')).allowed && !D('x').write('/groups/g/huntCheck/h/x', CK('p')).allowed && !D('e').write('/groups/g/huntCheck/h/e', CK('p', {extra:1})).allowed && !D('e', t0 + 2000).write('/groups/g/huntCheck/h/e', CK('p')).allowed, 'regel: bara sig själv, inga extra fält, och bara medan jakten pågår');
-  check(D('v').read('/groups/g/huntCheck/h').allowed && D('gu').read('/groups/g/huntCheck/h').allowed && !D('gu').read('/groups/g/huntCheck/h2').allowed && !D('x').read('/groups/g/huntCheck/h').allowed && !D('v', t0 + 2000).read('/groups/g/huntCheck/h').allowed && D('a2').write('/groups/g/huntCheck/h', null).allowed && !D('e').write('/groups/g/huntCheck/h', null).allowed, 'regel: jaktens deltagare ser incheckningarna medan jakten pågår, jaktledaren raderar dem');
-  const SO = extra => Object.assign({t:t0, name:'N', lat:1, lng:2}, extra || {});
-  check(D('e').write('/groups/g/sos/e', SO()).allowed && D('gu').write('/groups/g/sos/gu', SO()).allowed && !D('e').write('/groups/g/sos/v', SO()).allowed && !D('x').write('/groups/g/sos/x', SO()).allowed && !D('e').write('/groups/g/sos/e', SO({extra:1})).allowed && !D('e').write('/groups/g/sos/e', SO({lat:200})).allowed, 'regel: nödlarm bara för sig själv, i rätt form');
-  check(D('v').read('/groups/g/sos').allowed && D('gu').read('/groups/g/sos').allowed && !D('x').read('/groups/g/sos').allowed && !D('gu', t0 + 2000).read('/groups/g/sos').allowed && D('a2').write('/groups/g/sos/e', null).allowed && !D('e').write('/groups/g/sos/v', null).allowed, 'regel: hela laget och giltiga gäster läser larmen, jaktledaren tar bort gamla');
-  check(D('e').write('/groups/g/huntObs/h/k1', Object.assign(O('e'), {kind:'kill', sex:'m', age:'juv', shooter:'E'})).allowed && !D('e').write('/groups/g/huntObs/h/k1', Object.assign(O('e'), {kind:'skott'})).allowed && !D('e').write('/groups/g/huntObs/h/k1', Object.assign(O('e'), {age:'gammal'})).allowed, 'regel: fällt vilt med giltigt kön, ålder och skytt');
-  check(!D('x').write('/groups/n2/meta', {name:'N', owner:'x'}).allowed && !D('e').write('/groups/n2/meta', {name:'N', owner:'e'}).allowed && D('o').write('/groups/n2/meta', {name:'N', owner:'o'}).allowed && D('c1').write('/groups/n2/meta', {name:'N', owner:'c1'}).allowed, 'regel: bara ägaren och godkända kan skapa jaktlag');
-  check(!D('x').write('/owner', 'x').allowed && !D('o').write('/owner', 'x').allowed && !D('x').write('/creators/x', true).allowed && D('o').write('/creators/x', true).allowed, 'regel: ägarskapet kan inte tas över, bara ägaren godkänner fler');
-  { const e0 = targaryen.database(rules, {}, t0); check(e0.as(tok('first')).write('/owner', 'first', undefined, t0).allowed && !e0.as(tok('anon-z')).write('/owner', 'anon-z', undefined, t0).allowed && !e0.as(tok('first')).write('/owner', 'other', undefined, t0).allowed, 'regel: första Google-inloggade blir ägare, inte en gäst och inte åt någon annan'); }
-  check(!D('x').write('/groups/new/meta', {name:'N', owner:'o'}).allowed && !D('x').write('/groups/g/meta', {name:'Kapad', owner:'x'}).allowed, 'regel: kan inte skapa lag åt någon annan eller ta över ett lag');
-
   // ---- Jakttider ----
   const V = await mkPage(browser, 'vera');
   const law = (id, lan, md) => V.evaluate(([i, l, d]) => __fk.viltLawful(__fk.VILT.find(v => v.id === i), l, d).map(r => (r.cls || '') + '|' + (r.sub || '')), [id, lan, md]);
@@ -2089,7 +1907,7 @@ async function inviteRevokeAll(){
       r.onsuccess = () => { const db = r.result; if(!db.objectStoreNames.contains('teams')){ db.close(); res(null); return; }
         const q = db.transaction('teams').objectStore('teams').getAll(); q.onsuccess = () => { db.close(); res(q.result); }; q.onerror = () => { db.close(); res(null); }; }; }));
     const rec = async () => ((await idb()) || []).find(x => x.uid === 'alice') || null;
-    const until = async (f, ms) => { for(let i = 0; i < (ms || 4000) / 100; i++){ if(await f()) return true; await W(O, 100); } return false; };
+    const until = (f, ms) => waitFor(f, ms || 4000);
     const myPins = async () => (await st(O)).pins.filter(p => p.areaId === aid).map(p => p.id).sort();
     await O.evaluate(() => localStorage.setItem('__fbKeep', '1')); drop(); await O.reload(); await W(O, 500);
     await go(O, 'konto'); await O.click('[data-j="login-google"]'); await W(O, 700);
