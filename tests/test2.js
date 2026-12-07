@@ -103,7 +103,7 @@ window.Capacitor = {
 window.__natEmit = (lat, lng, acc) => Object.values(window.__nat.cbs).forEach(cb => cb({latitude:lat, longitude:lng, accuracy:acc, time:Date.now()}));
 window.__natErr = code => { const cbs = window.__nat.cbs; window.__nat.cbs = {}; Object.values(cbs).forEach(cb => cb(null, {code, message:'Permission denied.'})); };`;
 async function mkPage(browser, who, hash, opts){
-  opts = Object.assign({}, opts || {}); const native = opts.native, appCheck = opts.appCheck; delete opts.native; delete opts.appCheck;
+  opts = Object.assign({}, opts || {}); const native = opts.native, appCheck = opts.appCheck, folds = opts.folds; delete opts.native; delete opts.appCheck; delete opts.folds;
   const ctx = await browser.newContext(Object.assign({viewport:{width:1280, height:900}, geolocation:{latitude:58.72, longitude:14.61, accuracy:12}, permissions:['geolocation', 'accelerometer', 'gyroscope', 'magnetometer']}, opts || {}));
   await ctx.route('**/*', r => { const u = r.request().url();
     if(u.includes('firebase-app-compat')) return r.fulfill({status:200, contentType:'text/javascript', body:FAKE});
@@ -116,6 +116,7 @@ async function mkPage(browser, who, hash, opts){
     if(u.includes('fonts.')) return r.abort();
     return r.fulfill({status:200, contentType:'image/png', body:tile}); });
   if(native) await ctx.addInitScript(NATIVE);
+  await ctx.addInitScript(() => { window.__jkIntroSeen = true; });   // introduktionen är redan visad (se tests/offline.py)
   // App Check: av i testerna (tom nyckel), utom 'baked' = appens inbyggda nyckel, eller en egen testnyckel
   if(appCheck !== 'baked') await ctx.addInitScript(k => { window.JK_APPCHECK = k; }, appCheck || '');
   // Allt som sidans Content-Security-Policy stoppar samlas här (ska vara tomt)
@@ -152,6 +153,8 @@ async function mkPage(browser, who, hash, opts){
     if(r.allowed){ data = r.newDatabase.snapshot('/').val() || {}; await pump(); return true; }
     page.denied = (page.denied || 0) + 1; await pump(page); return false; });
   await page.goto(APP + '?u=' + who + (hash || '')); await page.waitForTimeout(700);
+  // Jaktkortets fällbara delar är öppna i testerna, utom på sidor som prövar dem (opts.folds). Sparas som om användaren valt det.
+  if(!folds) await page.evaluate(() => { __fk.hcOpen['*'] = true; localStorage.setItem('jk.hc', JSON.stringify(__fk.hcOpen)); });
   return page;
 }
 const W = (p, ms) => p.waitForTimeout(ms || 350);
@@ -184,7 +187,7 @@ async function inviteRevokeAll(){
   check((await A.innerText('#paneJakt')).toLowerCase().includes('älglaget') && await A.locator(`#paneJakt .team-row[data-g="${gid}"]`).count() === 1, 'laget visas som en rad under Jakt');
   await A.click('#btnMenu'); await W(A, 150);
   check(await A.isVisible('#drawer') && await A.locator(`#drTeams [data-team="${gid}"]`).count() === 1 && (await A.innerText('#drawer')).includes('Älglaget'), 'sidomenyn visar jaktlaget under Jakt');
-  check((await A.locator('#drawer .dr-item').allInnerTexts()).join() === 'Mitt konto,Kalender,Jakt,Vilt,Sök och filter,Data,Svamp', `menyns ordning: ${(await A.locator('#drawer .dr-item').allInnerTexts()).join()}`);
+  check((await A.locator('#drawer .dr-item').allInnerTexts()).join() === 'Mitt konto,Kalender,Jakt,Vilt,Sök och filter,Data,Svamp,Introduktion', `menyns ordning: ${(await A.locator('#drawer .dr-item').allInnerTexts()).join()}`);
   await A.click(`#drTeams [data-team="${gid}"]`); await W(A, 300);
   check(!(await A.isVisible('#drawer')) && (await A.innerText('#pTitle')) === 'Älglaget' && await A.isVisible('#subTabs') && (await A.locator('#subTabs .stab').allInnerTexts()).join() === 'JAKT,PLANERA,OMRÅDEN,MEDLEMMAR', 'jaktlaget öppnas nerifrån med flikarna Jakt, Planera, Områden och Medlemmar');
   await A.click('#sub-med'); await W(A, 200);
@@ -357,7 +360,9 @@ async function inviteRevokeAll(){
   check((await A.innerText('#paneJakt')).includes(hunt.code) && await A.isVisible('#shareToggle'), 'Alice ser jakten, koden och Dela min position under fliken Jakt');
   // ---- Carl: gäst utan konto ----
   const C = await mkPage(browser, 'carl', '#j-' + hunt.code);
-  await C.fill('#gName', 'Carl Gäst'); await C.click('[data-j="login-guest"]'); await W(C, 900); await team(C, 'jakt');
+  await C.fill('#gName', 'Carl Gäst'); await C.click('[data-j="login-guest"]'); await W(C, 900);
+  for(let i = 0; i < 25 && !(await C.evaluate(g => !!(__fk.cloud.groups[g] && __fk.cloud.groups[g].meta), gids()[0])); i++) await W(C, 200);   // jaktlaget har kommit fram
+  await team(C, 'jakt');
   check(data.groups[gid].guests && data.groups[gid].guests['anon-carl'] && data.groups[gid].guests['anon-carl'].expires === hunt.expires, 'Carl gick med som gäst, åtkomsten slutar när jakten slutar');
   // Gästens områden och nålar hämtas efter att gästposten finns: vänta på dem (högst 5 s) i stället för en fast tid
   for(let i = 0; i < 25 && (await st(C)).pins.filter(p => p.areaId === aid).length < 6; i++) await W(C, 200);
@@ -369,7 +374,7 @@ async function inviteRevokeAll(){
   // Jaktkortet ritas när jakten har kommit fram, oberoende av nålarna ovan: vänta på det (högst 5 s)
   for(let i = 0; i < 25 && !(await C.innerText('#paneJakt')).includes('Vildsvin'); i++) await W(C, 200);
   const txtC = await C.innerText('#paneJakt');
-  if(!(txtC.includes('Rådjur') && txtC.includes('Vildsvin') && !txtC.includes(hunt.code) && !txtC.includes('Medlemmar'))) console.log('DBG txtC', JSON.stringify(txtC), hunt.code);
+  if(!(txtC.includes('Rådjur') && txtC.includes('Vildsvin') && !txtC.includes(hunt.code) && !txtC.includes('Medlemmar'))) console.log('DBG txtC', JSON.stringify(txtC), hunt.code, JSON.stringify(C.errs));
   check(txtC.includes('Rådjur') && txtC.includes('Vildsvin') && !txtC.includes(hunt.code) && !txtC.includes('Medlemmar'), 'gästen ser jaktbart vilt men inte kod eller medlemslista');
   const g1 = await C.evaluate(([g, a]) => Promise.all(['members', 'hunts', 'guests', 'pins/' + a, 'pins', 'areas'].map(p => firebase.database().ref('groups/' + g + '/' + p).get().then(() => 'ok', () => 'denied'))), [gid, aid2]);
   check(g1.every(x => x === 'denied'), 'gästen nekas läsa medlemmar, alla jakter, andra gäster och övriga områden');
@@ -759,6 +764,32 @@ async function inviteRevokeAll(){
     check(P().cur.on && P().cur.did === 'n1' && !P().next && !P().drives.n1.done && await B.inputValue(sel) === 'n2' && !(await B.locator(`${sel} option[value="n1"]`).count()), 'när såten startar tas valet bort, och nästa blir den första som inte är bruten');
     await B.selectOption(sel, 'n3'); await W(B, 600);
     check(P().next === 'n3' && P().cur.on && P().cur.did === 'n1', 'nästa såt kan väljas medan en såt pågår, utan att den som pågår ändras');
+    // Jaktkortet på mobilen, med de fällbara delarna stängda som från början: det viktigaste för den pågående jakten överst
+    { const BF = B, folds = sec => BF.evaluate(o => { const h = __fk.hcOpen; Object.keys(h).forEach(k => delete h[k]); Object.assign(h, o); localStorage.setItem('jk.hc', JSON.stringify(h)); __fk.renderAll(); }, sec);
+      await BF.setViewportSize({width:390, height:844}); await folds({}); await team(BF, 'jakt'); await W(BF, 400);
+      await BF.evaluate(() => __fk.setSheet('full', true)); await W(BF, 300);
+      const card = `#hc-${gid}-${hid}`, vis = s => BF.isVisible(`${card} ${s}`);
+      const secs = await BF.evaluate(c => [...document.querySelectorAll(c + ' details.hc-sec')].map(d => d.dataset.sec + ':' + d.open), card);
+      check(secs.join() === 'plan:false,del:false,obs:false,info:false,gst:false', `jaktkortet har fällbara delar för såtar och pass, deltagare, observationer, skjutljus och vilt, och gäster, stängda från början (${secs})`);
+      const top = await BF.locator(`${card} .hc-top`).innerText();
+      check(top.includes('Såt Ett') && top.includes('pågår') && await vis('[data-j="drive-stop"]') && await vis('select[data-j="drive-next"]') && await vis('[data-j="team-sub"][data-s="chat"]') && await vis('[data-j="plan"]') && await vis('[data-j="hunt-end"]'),
+        `överst syns såten som pågår, Bryt såten, Nästa såt, Chatt, Planera och Avsluta (${JSON.stringify(top)})`);
+      check(!(await vis('.drive-list')) && !(await vis('.rsvp-list')) && !(await vis('.codebox')) && !(await vis('.sunbox')) && !(await vis('.obs-row')), 'såtlistan, deltagarna, jaktkoden, skjutljuset och observationerna ligger i stängda delar');
+      const sum = await BF.evaluate(c => Object.fromEntries([...document.querySelectorAll(c + ' details.hc-sec')].map(d => [d.dataset.sec, d.querySelector('summary').innerText])), card);
+      check(/pass tillsatta/.test(sum.plan) && /deltar/.test(sum.del) && /Skjutljus \d\d\.\d\d–\d\d\.\d\d/.test(sum.info) && sum.info.includes('Rådjur') && sum.gst.includes(hunt.code) && /fällt|observation|inga ännu/.test(sum.obs),
+        `rubrikerna sammanfattar delarna (${JSON.stringify(sum)})`);
+      const h0 = await BF.evaluate(c => document.querySelector(c).getBoundingClientRect().height, card);
+      await BF.locator(card).screenshot({path:shot('m_jaktkort.png')});
+      await BF.click(`${card} details.hc-sec[data-sec="del"] > summary`); await W(BF, 300);
+      check(await vis('.rsvp-list') && JSON.parse(await BF.evaluate(() => localStorage.getItem('jk.hc'))).del === true, 'ett tryck på Deltagare öppnar delen, och valet sparas på enheten');
+      await BF.evaluate(() => __fk.renderAll()); await team(BF, 'jakt'); await W(BF, 300);
+      check(await vis('.rsvp-list') && !(await vis('.drive-list')), 'delen är öppen även när panelen ritas om');
+      await BF.evaluate(c => document.querySelectorAll(c + ' details.hc-sec').forEach(d => { d.open = true; }), card); await W(BF, 300);
+      const h1 = await BF.evaluate(c => document.querySelector(c).getBoundingClientRect().height, card);
+      check(h1 > h0 * 2 && await vis('.drive-list') && await vis('.codebox') && await vis('.sunbox'), `med alla delar öppna syns allt som förut (kortet ${Math.round(h0)} px stängt, ${Math.round(h1)} px öppet)`);
+      await BF.locator(card).screenshot({path:shot('m_jaktkort_open.png')});
+      check(await BF.evaluate(() => document.documentElement.scrollWidth) <= 390, 'mobil: jaktkortet utan sidscroll');
+      await folds({'*':true}); await BF.setViewportSize({width:1280, height:900}); await W(BF, 300); }
     await B.click(`[data-j="drive-stop"][data-h="${hid}"]`); await W(B, 150); await B.click(`[data-j="drive-stop"][data-h="${hid}"]`); await W(B, 800);
     check(!P().cur.on && (await B.innerText(`[data-j="drive-start"][data-h="${hid}"]`)).includes('Såt Tre'), 'när såten bryts är den valda såten nästa');
     // I planen: Gör till nästa såt

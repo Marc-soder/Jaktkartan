@@ -78,6 +78,7 @@ GitHub → Settings → Branches → Add branch ruleset (eller *Branch protectio
 | `src/docs.js` | Mina dokument: jaktkort, jägarexamensbevis och vapenlicenser (bild, JPG, PNG eller PDF), krypterade och sparade bara på enheten. |
 | `src/vendor/firebase/`, `firebase/<version>/` | Firebase JS SDK (compat, Apache-2.0). Byggs till `firebase/<version>/` och laddas från sidans egen domän, så att sidan bara kör egna skript (se Content-Security-Policy i `src/src.html`). |
 | `pdfjs/` | PDF-läsaren pdf.js (Mozilla, Apache-2.0) för Mina dokument. Byggs från `node_modules/pdfjs-dist` av `npm run build`. Ändra inte här. |
+| `src/intro.js` | Introduktionen: inställningar som behövs och hur appen används. Visas första gången appen startas, och finns i menyn. |
 | `src/sos.js` | Nödlarm till jaktlaget, med navigering till den som larmar. |
 | `src/native.js` | Kopplingen till Android-appen: position med släckt skärm, inloggning med Google och aviseringar. Gör ingenting i en vanlig webbläsare. |
 | `android/`, `app/www/`, `capacitor.config.json` | Android-appen, ett tunt skal (Capacitor) som öppnar sidan. Se [ANDROID.md](ANDROID.md). |

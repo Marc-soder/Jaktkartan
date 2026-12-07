@@ -1,6 +1,6 @@
 import json, os, sys
 from playwright.sync_api import sync_playwright
-from offline import offline
+from offline import offline, context
 B=os.path.dirname(os.path.abspath(__file__)); APP='file://'+os.path.join(os.path.dirname(B),'index.html')
 CHROME=os.environ.get('CHROME_PATH') or None
 os.makedirs(os.path.join(B,'shots'),exist_ok=True)
@@ -26,7 +26,7 @@ def route(r):
 with sync_playwright() as p:
     br=p.chromium.launch(executable_path=CHROME)
     for name,vp in (('desktop',dict(viewport={'width':1280,'height':820})),('mobil',dict(viewport={'width':390,'height':844},is_mobile=True,has_touch=True,device_scale_factor=2))):
-        ctx=br.new_context(**vp); ctx.route('**/*',route); pg=ctx.new_page(); errs=[]; pg.on('pageerror',lambda e:errs.append(str(e)))
+        ctx=context(br, **vp); ctx.route('**/*',route); pg=ctx.new_page(); errs=[]; pg.on('pageerror',lambda e:errs.append(str(e)))
         pg.goto(APP); pg.wait_for_timeout(1200)
         ha=pg.evaluate('__fk.areaHa([[59.00,17.00],[59.00,17.01],[59.01,17.01],[59.01,17.00]])')
         check(63.0<ha<64.8, f'{name}: areal för 0,01° ruta vid 59°N = {ha:.2f} ha (väntat ca 63,9)')
@@ -364,7 +364,7 @@ with sync_playwright() as p:
         check(not errs, f'{name}: inga JS-fel {errs[:2]}')
         ctx.close()
     # skärmbild
-    ctx=br.new_context(viewport={'width':390,'height':844},is_mobile=True,has_touch=True,device_scale_factor=2); ctx.route('**/*',route); pg=ctx.new_page(); pg.goto(APP); pg.wait_for_timeout(1000)
+    ctx=context(br, viewport={'width':390,'height':844},is_mobile=True,has_touch=True,device_scale_factor=2); ctx.route('**/*',route); pg=ctx.new_page(); pg.goto(APP); pg.wait_for_timeout(1000)
     aid=pg.evaluate('__fk.state().areas[0].id'); pg.evaluate(f'__fk.startDrawing("{aid}")'); pg.wait_for_timeout(300)
     for x,y in ((80,160),(300,150),(310,380),(120,420)): pg.touchscreen.tap(x,y); pg.wait_for_timeout(300)
     pg.screenshot(path=os.path.join(B,'shots/m_draw.png')); br.close()

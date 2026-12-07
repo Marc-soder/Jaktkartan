@@ -25,3 +25,17 @@ def offline(r):
         r.fulfill(status=200, content_type='text/css', body='')
         return True
     return False
+
+
+# Introduktionen visas av sig själv första gången appen startas. Testerna börjar som om den redan är visad
+# (utom testet av introduktionen i test.py, som använder br.new_context direkt). Det görs med en flagga i window och inte
+# i localStorage: ett skript som rör localStorage innan sidan laddats klart kan vid en omladdning läsa in lagringen innan
+# det som sidan sparade precis före omladdningen har kommit fram, och då försvinner det.
+INTRO_SEEN = "window.__jkIntroSeen = true;"
+
+
+def context(br, **kw):
+    """En ny webbläsarkontext där introduktionen redan är visad."""
+    ctx = br.new_context(**kw)
+    ctx.add_init_script(INTRO_SEEN)
+    return ctx

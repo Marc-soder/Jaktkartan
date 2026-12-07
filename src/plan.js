@@ -581,53 +581,69 @@ function planOnData(g, prev){
   }
 }
 
-/* ---------- Planen i jaktkortet ---------- */
-function driveCardHtml(g, hid, plan, ds, f, live, lead){
+/* ---------- Planen i jaktkortet ----------
+   Kortet visar planen i två delar (se huntCard i cloud.js):
+   - top: det som gäller just nu, överst i kortet: återsamling eller bruten såt, vilken såt som pågår eller är nästa,
+     jaktledarens knappar för såtarna, mitt pass med incheckningen, och min väg som hundförare eller drevkarl.
+   - body: hela planen i den fällbara delen Såtar och pass: såtarna, passöversikten (jaktledaren), vem som står var
+     och vägarna, med knappen Pass och såtar. (Jaktledarens knapp Planera ligger längst ned i kortet.)
+   sum är en kort rad om planen som står i den fällbara delens rubrik. */
+function driveListHtml(plan, ds, f){
   const nx = planNext(plan);
-  let h = `<div class="drive-list">${ds.map(([did, d], i) => {
+  return `<div class="drive-list">${ds.map(([did, d], i) => {
     const on = f && f.did === did && f.on, next = !on && nx && nx.did === did;
     return `<div class="drive-li${on ? ' on' : next ? ' next' : d.done ? ' done' : ''}"><span class="dn"${dcAttr(i)}>${i + 1}</span><span>${esc(driveName(d))}</span><span class="small muted">${on ? 'pågår sedan ' + esc(fmtClock(plan.cur.t)) : next ? 'nästa' : d.done ? 'bruten ' + esc(fmtClock(d.done)) : ''}</span></div>`;
   }).join('')}</div>`;
-  const c = plan.cur, call = activeCall(plan);
-  if(live && call) h += `<div class="drive-msg call">Återsamling vid <b>${esc(call.name)}</b> <span class="muted">${esc(fmtClock(call.t))}</span> <a class="btn sm" href="${esc(navUrl(call.lat, call.lng))}" target="_blank" rel="noopener">${ICON_NAV}Navigera</a></div>`;
-  else if(live && c && !c.on && Date.now() - c.t < 60 * 60000) h += `<div class="drive-msg stop">Såten är bruten, patron ur. <span class="muted">${esc(fmtClock(c.t))}</span></div>`;
-  if(lead && live){
+}
+/* Överst under jakten: händelsen (återsamling eller bruten såt), såten som pågår eller är nästa, och jaktledarens knappar. */
+function driveTopHtml(g, hid, plan, ds, f, live, lead){
+  if(!live) return '';
+  const nx = planNext(plan), c = plan.cur, call = activeCall(plan);
+  let h = '';
+  if(call) h += `<div class="drive-msg call">Återsamling vid <b>${esc(call.name)}</b> <span class="muted">${esc(fmtClock(call.t))}</span> <a class="btn sm" href="${esc(navUrl(call.lat, call.lng))}" target="_blank" rel="noopener">${ICON_NAV}Navigera</a></div>`;
+  else if(c && !c.on && Date.now() - c.t < 60 * 60000) h += `<div class="drive-msg stop">Såten är bruten, patron ur. <span class="muted">${esc(fmtClock(c.t))}</span></div>`;
+  const idx = did => ds.findIndex(([k]) => k === did) + 1;
+  if(f && f.on) h += `<div class="drive-now"><span class="dn"${dcAttr(idx(f.did) - 1)}>${idx(f.did)}</span><span><b>${esc(driveName(f.d))}</b> pågår</span><span class="small muted">sedan ${esc(fmtClock(c.t))}</span></div>`;
+  else if(nx) h += `<div class="drive-now next"><span class="dn"${dcAttr(idx(nx.did) - 1)}>${idx(nx.did)}</span><span>Nästa såt: <b>${esc(driveName(nx.d))}</b></span></div>`;
+  if(lead){
     const meets = Object.entries(plan.meets || {}).filter(([, m]) => m);
-    h += `<div class="btnrow" style="margin-top:6px">${f && f.on ? `<button class="btn sm danger" type="button" data-j="drive-stop" data-g="${esc(g.id)}" data-h="${esc(hid)}">Bryt såten</button>`
-      : f ? `<button class="btn sm primary" type="button" data-j="drive-start" data-g="${esc(g.id)}" data-h="${esc(hid)}" data-d="${esc(f.did)}">Starta ${esc(driveName(f.d))}</button>` : ''}
-      ${!(f && f.on) ? meets.map(([mid, m]) => `<button class="btn sm" type="button" data-j="drive-call" data-g="${esc(g.id)}" data-h="${esc(hid)}" data-m="${esc(mid)}">Återsamling vid ${esc(m.name)}</button>`).join('') : ''}</div>`;
+    const btns = (f && f.on ? `<button class="btn sm danger" type="button" data-j="drive-stop" data-g="${esc(g.id)}" data-h="${esc(hid)}">Bryt såten</button>`
+      : f ? `<button class="btn sm primary" type="button" data-j="drive-start" data-g="${esc(g.id)}" data-h="${esc(hid)}" data-d="${esc(f.did)}">Starta ${esc(driveName(f.d))}</button>` : '')
+      + (!(f && f.on) ? meets.map(([mid, m]) => `<button class="btn sm" type="button" data-j="drive-call" data-g="${esc(g.id)}" data-h="${esc(hid)}" data-m="${esc(mid)}">Återsamling vid ${esc(m.name)}</button>`).join('') : '');
+    if(btns) h += `<div class="btnrow" style="margin-top:6px">${btns}</div>`;
     // Nästa såt kan vara vilken såt som helst, även en som redan är bruten
     if(ds.length > 1) h += `<label class="drive-next"><span class="small">Nästa såt</span><select class="input" data-j="drive-next" data-g="${esc(g.id)}" data-h="${esc(hid)}" aria-label="Välj nästa såt">${nx ? '' : '<option value="" selected>Välj såt</option>'}${ds.filter(([did]) => !(f && f.on && f.did === did)).map(([did, d]) => `<option value="${esc(did)}"${nx && nx.did === did ? ' selected' : ''}>${ds.findIndex(([k]) => k === did) + 1}. ${esc(driveName(d))}${d.done ? ' (bruten)' : ''}</option>`).join('')}</select></label>`;
   }
   return h;
 }
-function planCardHtml(g, hid, hunt, lead){
+function planParts(g, hid, hunt, lead){
   const plan = planOf(g, hid), stands = planStands(plan), passes = planPasses(g, hunt), ds = driveList(plan), f = planFocus(plan), live = huntLive(hunt);
   const shown = passes.filter(p => (stands[p.id] && stands[p.id].who) || noOf(stands[p.id], p));
   const routes = focusRoutes(plan).map(([, r]) => r);
-  if(!lead && !shown.length && !routes.length && !ds.length) return '';
+  if(!lead && !shown.length && !routes.length && !ds.length) return null;
   const me = myUid(), mine = passes.filter(p => stands[p.id] && stands[p.id].uid === me), myRoutes = routes.filter(r => r.uid === me);
   const inDrive = ds.length && perDrive(plan) && f ? (f.on ? ` i ${esc(driveName(f.d))}` : ` i nästa såt, ${esc(driveName(f.d))}`) : '';
-  let h = `<div class="lbl">Jaktplan</div>`;
-  if(ds.length) h += driveCardHtml(g, hid, plan, ds, f, live, lead);
-  const pmx = lead ? passMatrixHtml(g, hid, plan) : '';
-  if(pmx) h += `<details class="pmx-box" open><summary>Passöversikt</summary>${pmx}</details>`;
+  let top = ds.length ? driveTopHtml(g, hid, plan, ds, f, live, lead) : '';
   if(mine.length){
     const c = checkOf(g, hid), isIn = !!(c && c.in && mine.some(p => p.id === c.pid));
-    h += `<div class="plan-mine">Ditt pass${inDrive}: <b>${mine.map(p => esc(p.name || 'Pass')).join(', ')}</b>${maskDirs(noOf(stands[mine[0].id], mine[0])).length ? `. Skjut inte mot ${maskDirs(noOf(stands[mine[0].id], mine[0])).join(', ')}.` : ''} <button class="linkbtn" type="button" data-j="plan-go" data-g="${esc(g.id)}" data-p="${esc(mine[0].id)}">Visa</button>
+    top += `<div class="plan-mine">Ditt pass${inDrive}: <b>${mine.map(p => esc(p.name || 'Pass')).join(', ')}</b>${maskDirs(noOf(stands[mine[0].id], mine[0])).length ? `. Skjut inte mot ${maskDirs(noOf(stands[mine[0].id], mine[0])).join(', ')}.` : ''} <button class="linkbtn" type="button" data-j="plan-go" data-g="${esc(g.id)}" data-p="${esc(mine[0].id)}">Visa</button>
       ${live ? `<div class="check-row">${isIn ? `<span class="check-ok">✓ Incheckad ${esc(fmtClock(c.t))}</span> <button class="btn sm ghost" type="button" data-j="check-out" data-g="${esc(g.id)}" data-h="${esc(hid)}" data-p="${esc(c.pid)}">Lämnar passet</button>`
         : `<button class="btn sm primary" type="button" data-j="check-in" data-g="${esc(g.id)}" data-h="${esc(hid)}" data-p="${esc(mine[0].id)}">Jag är på passet</button> <span class="small muted">Du checkas in automatiskt inom ${CHECK_IN} m.</span>`}</div>` : ''}</div>`;
   }
-  for(const r of myRoutes) h += `<div class="plan-mine">Du går som <b>${ROUTE_KIND[r.kind].name.toLowerCase()}</b>${inDrive}.</div>`;
-  if(shown.length) h += `<div class="small plan-list">${shown.map(p => { const s = stands[p.id] || {}, no = maskDirs(noOf(s, p));
+  for(const r of myRoutes) top += `<div class="plan-mine">Du går som <b>${ROUTE_KIND[r.kind].name.toLowerCase()}</b>${inDrive}.</div>`;
+  let body = ds.length ? driveListHtml(plan, ds, f) : '';
+  const pmx = lead ? passMatrixHtml(g, hid, plan) : '';
+  if(pmx) body += `<details class="pmx-box" open><summary>Passöversikt</summary>${pmx}</details>`;
+  if(shown.length) body += `<div class="small plan-list">${shown.map(p => { const s = stands[p.id] || {}, no = maskDirs(noOf(s, p));
     return `<div><span>${esc(p.name || 'Pass')}</span>: ${s.who ? `<b>${esc(s.who)}</b>` : '<span class="muted">ingen</span>'}${no.length ? ` <span class="muted">· ej mot ${no.join(', ')}</span>` : ''}${live ? checkText(g, hid, p, s) : ''}</div>`; }).join('')}</div>`;
-  if(routes.length) h += `<div class="small plan-list">${routes.map(r => `<div>${ROUTE_KIND[r.kind].name}: ${r.who ? `<b>${esc(r.who)}</b>` : '<span class="muted">ingen</span>'} <span class="muted">· ${fmtDist(lineLen(parseBorder(r.pts)))}</span></div>`).join('')}</div>`;
+  if(routes.length) body += `<div class="small plan-list">${routes.map(r => `<div>${ROUTE_KIND[r.kind].name}: ${r.who ? `<b>${esc(r.who)}</b>` : '<span class="muted">ingen</span>'} <span class="muted">· ${fmtDist(lineLen(parseBorder(r.pts)))}</span></div>`).join('')}</div>`;
   const set = passes.filter(p => stands[p.id] && stands[p.id].who).length;
   const withUid = passes.filter(p => stands[p.id] && stands[p.id].uid), manned = withUid.filter(p => { const c = checkOf(g, hid, stands[p.id].uid); return c && c.in && c.pid === p.id; }).length;
-  h += `<div class="small muted">${set} av ${passes.length} pass tillsatta${live && withUid.length ? ` · ${manned} av ${withUid.length} på plats` : ''} · ${ds.length} ${ds.length === 1 ? 'såt' : 'såtar'} · ${routes.length} ${routes.length === 1 ? 'väg' : 'vägar'}</div>`;
-  const info = passes.length ? `<button class="btn sm" type="button" data-j="hunt-info" data-g="${esc(g.id)}" data-h="${esc(hid)}">${ds.length ? 'Pass och såtar' : 'Alla pass'}</button>` : '';
-  if(lead || info) h += `<div class="btnrow" style="margin-top:6px">${lead ? `<button class="btn sm" type="button" data-j="plan" data-g="${esc(g.id)}" data-h="${esc(hid)}">Planera</button>` : ''}${info}</div>`;
-  return h;
+  const sum = `${set} av ${passes.length} pass tillsatta${live && withUid.length ? ` · ${manned} av ${withUid.length} på plats` : ''}`;
+  body += `<div class="small muted">${sum} · ${ds.length} ${ds.length === 1 ? 'såt' : 'såtar'} · ${routes.length} ${routes.length === 1 ? 'väg' : 'vägar'}</div>`;
+  // Planera ligger bland jaktledarens knappar längst ned i kortet
+  if(passes.length) body += `<div class="btnrow" style="margin-top:6px"><button class="btn sm" type="button" data-j="hunt-info" data-g="${esc(g.id)}" data-h="${esc(hid)}">${ds.length ? 'Pass och såtar' : 'Alla pass'}</button></div>`;
+  return {top, body, sum, title:ds.length ? 'Såtar och pass' : 'Pass'};
 }
 
 /* ---------- Planera (jaktledare och admin) ---------- */

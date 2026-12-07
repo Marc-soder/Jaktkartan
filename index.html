@@ -1187,6 +1187,14 @@ h3.sec:first-child{margin-top:2px}
 .muted{color:var(--muted)}
 .small{font-size:13px}
 .note{font-size:13px;color:var(--muted);margin:8px 0 0;line-height:1.45}
+/* Introduktion (intro.js) */
+.in-lead{font-size:15px;line-height:1.45;margin:2px 0 0}
+.in-item{padding:8px 0;border-bottom:1px solid var(--line)}
+.in-item:last-of-type{border-bottom:0}
+.in-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;font-size:15px}
+.in-where{font-size:12px;color:var(--muted)}
+.in-ok{margin-left:auto;font:600 12px/1.2 var(--font-body);color:var(--ok,#2f7d4f)}
+.in-b{font-size:14px;line-height:1.45;margin-top:2px}
 .btn{border:1px solid var(--line);background:var(--surface-2);color:var(--fg);border-radius:10px;padding:10px 14px;font-weight:600;font-size:15px;min-height:42px;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;white-space:nowrap}
 .btn:hover{border-color:var(--muted)}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
@@ -1257,6 +1265,21 @@ textarea.input{min-height:84px;resize:vertical}
 /* Jakt och vilt */
 .card{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;background:var(--surface-2)}
 .card.dim{opacity:.65}
+/* Jaktkortet (huntCard): överst det som gäller nu, sedan fällbara delar med en sammanfattning i rubriken */
+.card.hc.live{border-color:var(--accent)}
+.hc-top{margin-top:6px}
+.drive-now{display:flex;gap:8px;align-items:center;margin:6px 0;font:500 15px/1.3 var(--font-body)}
+.drive-now .small{margin-left:auto}
+details.hc-sec{border-top:1px solid var(--line);margin-top:8px}
+details.hc-sec>summary{display:flex;align-items:center;gap:4px 10px;flex-wrap:wrap;min-height:44px;padding:4px 22px 4px 0;cursor:pointer;list-style:none;position:relative}
+details.hc-sec>summary::-webkit-details-marker{display:none}
+details.hc-sec>summary::after{content:'›';position:absolute;right:4px;top:50%;transform:translateY(-50%);color:var(--muted);font:700 20px/1 var(--font-body);transition:transform .15s}
+details.hc-sec[open]>summary::after{transform:translateY(-50%) rotate(90deg)}
+.hc-t{font:700 13px/1.2 var(--font-body);letter-spacing:.05em;text-transform:uppercase}
+.hc-sum{font-size:13px;color:var(--muted);margin-left:auto;text-align:right}
+.hc-sum b{font-family:var(--font-mono);letter-spacing:.06em;color:var(--fg)}
+.hc-in{padding-bottom:8px}
+.hc-in>.lbl:first-child,.hc-in>.sunbox:first-child{margin-top:0}
 .card-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:2px}
 .card-h strong{font:700 18px/1.15 var(--font-display);letter-spacing:.02em;min-width:0;overflow-wrap:anywhere}
 .card-t{display:inline-flex;align-items:center;gap:6px;min-width:0;border:0;background:none;padding:2px 0;margin:0;color:inherit;text-align:left;cursor:pointer;font:inherit;text-transform:none;letter-spacing:0}
@@ -1525,6 +1548,7 @@ input[type=color].color-opt::-webkit-color-swatch{border:0;border-radius:50%}
     <button class="tab dr-item" type="button" data-tab="filter" aria-selected="false" id="tab-filter">Sök och filter</button>
     <button class="tab dr-item" type="button" data-tab="data" aria-selected="false" id="tab-data">Data</button>
     <button class="tab dr-item" type="button" data-tab="svamp" aria-selected="false" id="tab-svamp">Svamp</button>
+    <button class="tab dr-item" type="button" data-tab="intro" aria-selected="false" id="tab-intro">Introduktion</button>
   </div>
 </nav>
 
@@ -1546,6 +1570,7 @@ input[type=color].color-opt::-webkit-color-swatch{border:0;border-radius:50%}
     <section data-pane="svamp" id="paneSvamp" hidden></section>
     <section data-pane="data" id="paneData" hidden></section>
     <section data-pane="area" id="paneArea" hidden></section>
+    <section data-pane="intro" id="paneIntro" hidden></section>
   </div>
 </aside>
 
@@ -2242,12 +2267,12 @@ function swipeDown(root, o){
   });
 })();
 /* ---------- Navigering: sidomenyn och panelen ----------
-   Sidomenyn väljer vad panelen visar (Mitt konto, Sök och filter, Svamp, Data, Jakt, Kalender, Vilt).
-   Appen startar i Jakt. (En egen flik Nålar fanns tidigare: sökningen finns nu överst i Sök och filter.)
+   Sidomenyn väljer vad panelen visar (Mitt konto, Sök och filter, Svamp, Data, Jakt, Kalender, Vilt, Introduktion).
+   Appen startar i Jakt, och första gången på enheten i Introduktion (se intro.js). (En egen flik Nålar fanns tidigare: sökningen finns nu överst i Sök och filter.)
    Under Jakt finns en rad per jaktlag: jaktlagets egen vy har flikarna Jakt, Planera, Områden och Medlemmar.
    Pennan vid ett område öppnar områdets vy. Tillbaka-pilen går ett steg tillbaka. */
 const nav = {tab:'jakt', team:null, sub:'jakt', area:null, from:null};
-const NAV_TITLE = {konto:'Mitt konto', filter:'Sök och filter', jakt:'Jakt', kalender:'Kalender', vilt:'Vilt', svamp:'Svamp', data:'Data', area:'Område'};
+const NAV_TITLE = {konto:'Mitt konto', filter:'Sök och filter', jakt:'Jakt', kalender:'Kalender', vilt:'Vilt', svamp:'Svamp', data:'Data', area:'Område', intro:'Introduktion'};
 function showPane(tab){
   $$('.tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
   $$('[data-pane]').forEach(p => { p.hidden = p.dataset.pane !== tab; });
@@ -2259,6 +2284,7 @@ function setTab(tab){
   showPane(tab);
   if(tab === 'jakt' || tab === 'konto') renderJakt();
   if(tab === 'kalender' && typeof renderKalender === 'function') renderKalender();
+  if(tab === 'intro' && typeof renderIntro === 'function') renderIntro();
   renderNav();
 }
 function openTeam(gid, sub){
@@ -4715,33 +4741,66 @@ const HUNT_TAG = {live:'Pågår', planned:'Planerad', upcoming:'Kommande', ended
 function huntChips(hunt){ const ids = Object.keys(hunt.species || {}).filter(k => hunt.species[k]); return ids.length ? `<div class="chips">${ids.map(id => `<span class="chip">${esc((viltById(id) || {name:id}).name)}</span>`).join('')}</div>` : '<div class="small muted">Inget vilt valt.</div>'; }
 const fmtDay = d => d ? `${+d.slice(8)} ${MON[+d.slice(5,7) - 1]} ${d.slice(0,4)}` : '';
 const fmtTime = t => { const d = new Date(t); return `${fmtDay(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`)} kl. ${String(d.getHours()).padStart(2,'0')}.${String(d.getMinutes()).padStart(2,'0')}`; };
+/* Jaktkortet: det viktigaste överst, resten i fällbara delar.
+   Överst: namn, dag och tider, väderprognosen (före jakten), det som gäller just nu i planen (återsamling, såten,
+   mitt pass och incheckningen, jaktledarens knappar för såtarna), chatten och svaret på inbjudan.
+   Fällbara delar (hcFold): Såtar och pass, Deltagare, Observationer och fällt vilt, Skjutljus och vilt, Gäster och jaktkod.
+   Varje del har en kort sammanfattning i rubriken. Vilka delar som är öppna gäller alla jaktkort och sparas på enheten
+   (localStorage 'jk.hc', {del: true, ...}). Från början är alla stängda. */
+const HC_KEY = 'jk.hc';
+const hcOpen = (() => { try { const v = JSON.parse(lsGet(HC_KEY) || '{}'); return v && typeof v === 'object' ? v : {}; } catch(e){ return {}; } })();
+const hcIsOpen = sec => sec in hcOpen ? !!hcOpen[sec] : !!hcOpen['*'];
+function hcFold(sec, title, sum, body){
+  return `<details class="hc-sec" data-sec="${esc(sec)}"${hcIsOpen(sec) ? ' open' : ''}><summary><span class="hc-t">${title}</span>${sum ? `<span class="hc-sum">${sum}</span>` : ''}</summary><div class="hc-in">${body}</div></details>`;
+}
+document.addEventListener('toggle', e => {
+  const d = e.target; if(!(d.matches && d.matches('details.hc-sec'))) return;
+  const sec = d.dataset.sec; if(hcIsOpen(sec) === d.open) return;
+  hcOpen[sec] = d.open; lsSet(HC_KEY, JSON.stringify(hcOpen));
+  $$('details.hc-sec').forEach(x => { if(x.dataset.sec === sec && x.open !== d.open) x.open = d.open; });   // samma del i de andra korten
+}, true);
 function huntCard(g, hid, hunt, lead){
   const now = Date.now(), st = huntState(hunt, now), live = st !== 'ended', upcoming = st === 'planned' || st === 'upcoming';
   const guests = Object.entries(g.guests || {}).filter(([, v]) => v && v.hid === hid);
   const areas = Object.keys(hunt.areas || {}).map(a => (g.areas[a] || {}).name).filter(Boolean);
-  return `<div class="card${live ? '' : ' dim'}" id="hc-${esc(g.id)}-${esc(hid)}"><div class="card-h"><button class="card-t" type="button" data-j="hunt-info" data-g="${esc(g.id)}" data-h="${esc(hid)}" aria-label="Visa ${esc(hunt.name)}: pass och såtar"><strong>${esc(hunt.name)}</strong><span class="chev" aria-hidden="true">›</span></button><span class="tag${st === 'live' ? ' on' : st === 'planned' ? ' plan' : ''}">${HUNT_TAG[st]}</span></div>
+  const plan = live ? planParts(g, hid, hunt, lead) : null, rs = live ? rsvpParts(g, hid) : null;
+  const unread = msgUnread(g), chat = live && !upcoming && msgCryptoOk();
+  // Fällt vilt och observationer: antal i rubriken
+  const obs = Object.values((g.huntObs || {})[hid] || {}).filter(Boolean), kills = obs.filter(o => o.kind === 'kill').reduce((n, o) => n + (o.n || 1), 0), seen = obs.filter(o => o.kind !== 'kill').length;
+  const place = live ? huntPlace(g, hunt) : null, sun = place ? sunTimes(hunt.day || todayISO(), place.lat, place.lng) : null;
+  const sunSum = sun && !sun.polar ? `Skjutljus ${hm(sun.rise - 3600000)}–${hm(sun.set + 3600000)}` : '';
+  // Tider på jaktdagen skrivs bara som klockslag (dagen står redan först på raden)
+  const at = t => hunt.day && fmtTime(t).startsWith(fmtDay(hunt.day) + ' ') ? 'kl. ' + fmtClock(t) : fmtTime(t);
+  const vilt = Object.keys(hunt.species || {}).filter(k => hunt.species[k]).map(id => (viltById(id) || {name:id}).name);
+  const viltSum = vilt.length > 3 ? `${vilt.slice(0, 2).join(', ')} och ${vilt.length - 2} till` : vilt.join(', ');
+  let h = `<div class="card hc${live ? '' : ' dim'}${st === 'live' ? ' live' : ''}" id="hc-${esc(g.id)}-${esc(hid)}"><div class="card-h"><button class="card-t" type="button" data-j="hunt-info" data-g="${esc(g.id)}" data-h="${esc(hid)}" aria-label="Visa ${esc(hunt.name)}: pass och såtar"><strong>${esc(hunt.name)}</strong><span class="chev" aria-hidden="true">›</span></button><span class="tag${st === 'live' ? ' on' : st === 'planned' ? ' plan' : ''}">${HUNT_TAG[st]}</span></div>
     ${!live ? `<div class="small muted">Tas bort automatiskt ${esc(fmtTime(hunt.expires + cloud.cleanAfter))}, och observationerna sparas till värmekartan.</div>` : ''}
-    <div class="small muted">${esc(fmtDay(hunt.day))}${hunt.lan ? ' · ' + esc(hunt.lan) : ''}${st === 'planned' ? ' · startas av jaktledaren' : st === 'upcoming' ? ` · startar automatiskt ${esc(fmtTime(hunt.starts))}` : hunt.starts && st === 'live' ? ` · startade ${esc(fmtTime(hunt.starts))}` : ''} · gäller till ${esc(fmtTime(hunt.expires))}</div>
-    ${live ? sunHtml(hunt.day || todayISO(), huntPlace(g, hunt)) : ''}
-    ${upcoming ? fcBoxHtml(g, hid, hunt, 'card') : ''}
-    <div class="lbl">Jaktbart vilt</div>${huntChips(hunt)}
-    ${live ? rsvpHtml(g, hid) : ''}
-    ${live ? planCardHtml(g, hid, hunt, lead) : ''}
-    ${live && !upcoming && msgCryptoOk() ? `<div class="btnrow" style="margin-top:8px"><button class="btn sm" type="button" data-j="team-sub" data-s="chat">Chatt${msgUnread(g) ? ` (${msgUnread(g)} olästa)` : ''}</button></div>` : ''}
-    ${live && !upcoming ? obsList(g, hid) : ''}
-    ${areas.length ? `<div class="lbl">Områden</div><div class="small">${areas.map(esc).join(', ')}</div>` : ''}
-    ${lead && live ? `<div class="lbl">Tillfällig åtkomst för gäster</div><div class="codebox"><span>Jaktkod <b>${esc(hunt.code)}</b></span><button class="btn sm" type="button" data-j="hunt-link" data-g="${esc(g.id)}" data-h="${esc(hid)}">Kopiera länk</button></div>
-      ${guests.length ? `<div class="small" style="margin-top:6px">${guests.map(([gu, v]) => `<span class="gst">${esc(v.name)}<button class="x" type="button" data-j="guest-del" data-g="${esc(g.id)}" data-u="${esc(gu)}" aria-label="Ta bort ${esc(v.name)}">×</button></span>`).join(' ')}</div>` : '<div class="small muted" style="margin-top:6px">Inga gäster har gått med.</div>'}` : ''}
-    ${lead ? `<div class="btnrow" style="margin-top:10px">${upcoming ? `<button class="btn sm primary" type="button" data-j="hunt-start" data-g="${esc(g.id)}" data-h="${esc(hid)}">Starta jakten</button>` : ''}${live ? `<button class="btn sm" type="button" data-j="hunt-edit" data-g="${esc(g.id)}" data-h="${esc(hid)}">Ändra jakt</button>` : ''}<button class="btn sm danger" type="button" data-j="hunt-end" data-g="${esc(g.id)}" data-h="${esc(hid)}">${st === 'live' ? 'Avsluta jakten' : upcoming ? 'Ta bort jakten' : 'Ta bort'}</button></div>` : ''}</div>`;
+    <div class="small muted">${esc(fmtDay(hunt.day))}${hunt.lan ? ' · ' + esc(hunt.lan) : ''}${st === 'planned' ? ' · startas av jaktledaren' : st === 'upcoming' ? ` · startar automatiskt ${esc(at(hunt.starts))}` : hunt.starts && st === 'live' ? ` · startade ${esc(at(hunt.starts))}` : ''} · gäller till ${esc(at(hunt.expires))}</div>
+    ${upcoming ? fcBoxHtml(g, hid, hunt, 'card') : ''}`;
+  if(plan && plan.top) h += `<div class="hc-top">${plan.top}</div>`;
+  if(chat) h += `<div class="btnrow hc-chat" style="margin-top:8px"><button class="btn sm${unread ? ' primary' : ''}" type="button" data-j="team-sub" data-s="chat">Chatt${unread ? ` (${unread} olästa)` : ''}</button></div>`;
+  if(rs && rs.act) h += rs.act;
+  if(plan) h += hcFold('plan', plan.title, esc(plan.sum), plan.body);
+  if(rs) h += hcFold('del', 'Deltagare', rs.sum, rs.list);
+  if(live && !upcoming) h += hcFold('obs', 'Observationer och fällt vilt', kills || seen ? [kills ? `${kills} fällt` : '', seen ? `${seen} ${seen === 1 ? 'observation' : 'observationer'}` : ''].filter(Boolean).join(' · ') : 'inga ännu', obsList(g, hid));
+  h += hcFold('info', live ? 'Skjutljus och vilt' : 'Vilt och områden', [sunSum, esc(viltSum)].filter(Boolean).join(' · '),
+    `${place ? sunHtml(hunt.day || todayISO(), place) : ''}<div class="lbl">Jaktbart vilt</div>${huntChips(hunt)}${areas.length ? `<div class="lbl">Områden</div><div class="small">${areas.map(esc).join(', ')}</div>` : ''}`);
+  if(lead && live) h += hcFold('gst', 'Gäster och jaktkod', `kod <b class="hc-code">${esc(hunt.code)}</b>${guests.length ? ` · ${guests.length} ${guests.length === 1 ? 'gäst' : 'gäster'}` : ''}`,
+    `<div class="small muted" style="margin-bottom:6px">Tillfällig åtkomst för gäster, bara till den här jakten.</div><div class="codebox"><span>Jaktkod <b>${esc(hunt.code)}</b></span><button class="btn sm" type="button" data-j="hunt-link" data-g="${esc(g.id)}" data-h="${esc(hid)}">Kopiera länk</button></div>
+      ${guests.length ? `<div class="small" style="margin-top:6px">${guests.map(([gu, v]) => `<span class="gst">${esc(v.name)}<button class="x" type="button" data-j="guest-del" data-g="${esc(g.id)}" data-u="${esc(gu)}" aria-label="Ta bort ${esc(v.name)}">×</button></span>`).join(' ')}</div>` : '<div class="small muted" style="margin-top:6px">Inga gäster har gått med.</div>'}`);
+  if(lead) h += `<div class="btnrow" style="margin-top:10px">${upcoming ? `<button class="btn sm primary" type="button" data-j="hunt-start" data-g="${esc(g.id)}" data-h="${esc(hid)}">Starta jakten</button>` : ''}${live ? `<button class="btn sm" type="button" data-j="plan" data-g="${esc(g.id)}" data-h="${esc(hid)}">Planera</button><button class="btn sm" type="button" data-j="hunt-edit" data-g="${esc(g.id)}" data-h="${esc(hid)}">Ändra jakt</button>` : ''}<button class="btn sm danger" type="button" data-j="hunt-end" data-g="${esc(g.id)}" data-h="${esc(hid)}">${st === 'live' ? 'Avsluta jakten' : upcoming ? 'Ta bort jakten' : 'Ta bort'}</button></div>`;
+  return h + '</div>';
 }
-/* Vilka som deltar, och knappen Jag deltar. Gäster deltar alltid (de har gått med via jaktkoden). */
 /* Skjutljus för jakten: min position, annars mitten av jaktens första område med gräns, annars kartans mitt. */
 function huntPlace(g, hunt){
   if(myPos) return {lat:myPos.lat, lng:myPos.lng, mine:true};
   for(const aid of Object.keys(hunt.areas || {})){ const a = areaById(aid), r = a ? areaRings(a)[0] : null; if(r && r.length){ const c = L.latLngBounds(r).getCenter(); return {lat:c.lat, lng:c.lng, mine:false}; } }
   return sunPlace();
 }
-function rsvpHtml(g, hid){
+/* Vilka som deltar, och knappen Jag deltar. Gäster deltar alltid (de har gått med via jaktkoden).
+   act: svaret på inbjudan (överst i kortet). list: deltagarna, de som avböjt och de som inte svarat (i delen Deltagare).
+   sum: antalen, i rubriken på delen Deltagare. */
+function rsvpParts(g, hid){
   const auto = 'Din position delas automatiskt med jaktlaget medan jakten pågår och appen är öppen.';
   const ph = (g.huntPhone || {})[hid] || {}, rs = (g.huntRsvp || {})[hid] || {}, h = (g.hunts || {})[hid] || {};
   const person = (pu, name) => esc(name) + (ph[pu] && ph[pu].phone ? ` <a class="tel" href="${esc(telHref(ph[pu].phone))}">${esc(ph[pu].phone)}</a>` : '');
@@ -4749,7 +4808,7 @@ function rsvpHtml(g, hid){
   // Gäst: vilka i laget som har svarat Jag deltar, även före start
   if(g.kind !== 'member'){
     const gn = Object.entries(rs).filter(([, r]) => going(r)).map(([u, r]) => [r.name || 'Deltagare', person(u, r.name || 'Deltagare')]).sort(byName).map(x => x[1]);
-    return `${gn.length ? `<div class="lbl">Deltar från laget (${gn.length})</div><div class="small rsvp-list">${gn.join(', ')}</div>` : ''}<p class="note">${auto}</p>`;
+    return {act:'', sum:`${gn.length} från laget`, list:`${gn.length ? `<div class="lbl" style="margin-top:4px">Deltar från laget (${gn.length})</div><div class="small rsvp-list">${gn.join(', ')}</div>` : '<div class="small muted">Ingen från laget har svarat ännu.</div>'}<p class="note">${auto}</p>`};
   }
   // De inbjudna: hela laget, eller de utvalda. Svaren visas för varje inbjuden: deltar, avböjt eller inte svarat.
   const mem = Object.entries(g.members || {}).filter(([, v]) => v), invited = mem.filter(([mu]) => invitedTo(g, hid, mu));
@@ -4761,11 +4820,11 @@ function rsvpHtml(g, hid){
   const waits = invited.filter(([mu]) => !rs[mu]).map(([mu]) => nameOf(mu)).sort((a, b) => a.localeCompare(b, 'sv'));
   const me = accepted(g, hid), no = declined(g, hid);
   const who = h.invited ? `Inbjudna: ${invited.length} av ${mem.length} medlemmar` : 'Inbjudna: hela laget';
-  if(!invitedTo(g, hid)) return `<div class="lbl">Deltar${names.length ? ' (' + names.length + ')' : ''}</div><div class="small rsvp-list">${names.length ? names.join(', ') : '<span class="muted">Ingen deltar ännu.</span>'}<br><span class="muted">${esc(who)}</span></div>
-    <div class="btnrow" style="margin-top:6px"><span class="tag">Du är inte inbjuden</span></div>`;
-  return `<div class="lbl">Deltar${names.length ? ' (' + names.length + ')' : ''}</div><div class="small rsvp-list">${names.length ? names.join(', ') : '<span class="muted">Ingen deltar ännu.</span>'}${nos.length ? `<br><span class="muted">Avböjt: ${nos.map(esc).join(', ')}</span>` : ''}${waits.length ? `<br><span class="muted">Inte svarat: ${waits.map(esc).join(', ')}</span>` : ''}<br><span class="muted">${esc(who)}</span></div>
-    <div class="btnrow" style="margin-top:6px">${me ? `<span class="tag on">Du deltar</span><button class="btn sm ghost" type="button" data-j="rsvp-no" data-g="${esc(g.id)}" data-h="${esc(hid)}">Avböj</button>` : no ? `<span class="tag">Du har avböjt</span><button class="btn sm" type="button" data-j="rsvp" data-g="${esc(g.id)}" data-h="${esc(hid)}">Jag deltar ändå</button>` : `<button class="btn sm primary" type="button" data-j="rsvp" data-g="${esc(g.id)}" data-h="${esc(hid)}">Jag deltar</button><button class="btn sm ghost" type="button" data-j="rsvp-no" data-g="${esc(g.id)}" data-h="${esc(hid)}">Avböj</button>`}</div>
-    <p class="note" style="margin-top:4px">${me ? auto : 'Deltar du delas din position automatiskt med jaktlaget medan jakten pågår.'}</p>`;
+  const sum = [`${names.length} deltar`, nos.length ? `${nos.length} avböjt` : '', waits.length ? `${waits.length} inte svarat` : ''].filter(Boolean).join(' · ');
+  const list = `<div class="lbl" style="margin-top:4px">Deltar${names.length ? ' (' + names.length + ')' : ''}</div><div class="small rsvp-list">${names.length ? names.join(', ') : '<span class="muted">Ingen deltar ännu.</span>'}${nos.length ? `<br><span class="muted">Avböjt: ${nos.map(esc).join(', ')}</span>` : ''}${waits.length ? `<br><span class="muted">Inte svarat: ${waits.map(esc).join(', ')}</span>` : ''}<br><span class="muted">${esc(who)}</span></div>${me ? `<p class="note">${auto}</p>` : ''}`;
+  if(!invitedTo(g, hid)) return {sum, list, act:`<div class="btnrow hc-rsvp" style="margin-top:6px"><span class="tag">Du är inte inbjuden</span></div>`};
+  return {sum, list, act:`<div class="btnrow hc-rsvp" style="margin-top:6px">${me ? `<span class="tag on">Du deltar</span><button class="btn sm ghost" type="button" data-j="rsvp-no" data-g="${esc(g.id)}" data-h="${esc(hid)}">Avböj</button>` : no ? `<span class="tag">Du har avböjt</span><button class="btn sm" type="button" data-j="rsvp" data-g="${esc(g.id)}" data-h="${esc(hid)}">Jag deltar ändå</button>` : `<button class="btn sm primary" type="button" data-j="rsvp" data-g="${esc(g.id)}" data-h="${esc(hid)}">Jag deltar</button><button class="btn sm ghost" type="button" data-j="rsvp-no" data-g="${esc(g.id)}" data-h="${esc(hid)}">Avböj</button>`}</div>
+    ${me ? '' : '<p class="note" style="margin-top:4px">Deltar du delas din position automatiskt med jaktlaget medan jakten pågår.</p>'}`};
 }
 /* ---------- Mitt konto ----------
    Inloggning (Google eller gäst med jaktkod), namn, logga ut, aviseringar och Mina dokument. */
@@ -4867,6 +4926,7 @@ function teamRowHtml(g, i, n){
 }
 function renderJakt(){
   renderKonto();
+  if(nav.tab === 'intro' && typeof renderIntro === 'function') renderIntro();
   if(NAT.on) natReminders();
   const pane = $('#paneJakt'); if(!pane) return;
   const st = cloud.status;
@@ -7253,53 +7313,69 @@ function planOnData(g, prev){
   }
 }
 
-/* ---------- Planen i jaktkortet ---------- */
-function driveCardHtml(g, hid, plan, ds, f, live, lead){
+/* ---------- Planen i jaktkortet ----------
+   Kortet visar planen i två delar (se huntCard i cloud.js):
+   - top: det som gäller just nu, överst i kortet: återsamling eller bruten såt, vilken såt som pågår eller är nästa,
+     jaktledarens knappar för såtarna, mitt pass med incheckningen, och min väg som hundförare eller drevkarl.
+   - body: hela planen i den fällbara delen Såtar och pass: såtarna, passöversikten (jaktledaren), vem som står var
+     och vägarna, med knappen Pass och såtar. (Jaktledarens knapp Planera ligger längst ned i kortet.)
+   sum är en kort rad om planen som står i den fällbara delens rubrik. */
+function driveListHtml(plan, ds, f){
   const nx = planNext(plan);
-  let h = `<div class="drive-list">${ds.map(([did, d], i) => {
+  return `<div class="drive-list">${ds.map(([did, d], i) => {
     const on = f && f.did === did && f.on, next = !on && nx && nx.did === did;
     return `<div class="drive-li${on ? ' on' : next ? ' next' : d.done ? ' done' : ''}"><span class="dn"${dcAttr(i)}>${i + 1}</span><span>${esc(driveName(d))}</span><span class="small muted">${on ? 'pågår sedan ' + esc(fmtClock(plan.cur.t)) : next ? 'nästa' : d.done ? 'bruten ' + esc(fmtClock(d.done)) : ''}</span></div>`;
   }).join('')}</div>`;
-  const c = plan.cur, call = activeCall(plan);
-  if(live && call) h += `<div class="drive-msg call">Återsamling vid <b>${esc(call.name)}</b> <span class="muted">${esc(fmtClock(call.t))}</span> <a class="btn sm" href="${esc(navUrl(call.lat, call.lng))}" target="_blank" rel="noopener">${ICON_NAV}Navigera</a></div>`;
-  else if(live && c && !c.on && Date.now() - c.t < 60 * 60000) h += `<div class="drive-msg stop">Såten är bruten, patron ur. <span class="muted">${esc(fmtClock(c.t))}</span></div>`;
-  if(lead && live){
+}
+/* Överst under jakten: händelsen (återsamling eller bruten såt), såten som pågår eller är nästa, och jaktledarens knappar. */
+function driveTopHtml(g, hid, plan, ds, f, live, lead){
+  if(!live) return '';
+  const nx = planNext(plan), c = plan.cur, call = activeCall(plan);
+  let h = '';
+  if(call) h += `<div class="drive-msg call">Återsamling vid <b>${esc(call.name)}</b> <span class="muted">${esc(fmtClock(call.t))}</span> <a class="btn sm" href="${esc(navUrl(call.lat, call.lng))}" target="_blank" rel="noopener">${ICON_NAV}Navigera</a></div>`;
+  else if(c && !c.on && Date.now() - c.t < 60 * 60000) h += `<div class="drive-msg stop">Såten är bruten, patron ur. <span class="muted">${esc(fmtClock(c.t))}</span></div>`;
+  const idx = did => ds.findIndex(([k]) => k === did) + 1;
+  if(f && f.on) h += `<div class="drive-now"><span class="dn"${dcAttr(idx(f.did) - 1)}>${idx(f.did)}</span><span><b>${esc(driveName(f.d))}</b> pågår</span><span class="small muted">sedan ${esc(fmtClock(c.t))}</span></div>`;
+  else if(nx) h += `<div class="drive-now next"><span class="dn"${dcAttr(idx(nx.did) - 1)}>${idx(nx.did)}</span><span>Nästa såt: <b>${esc(driveName(nx.d))}</b></span></div>`;
+  if(lead){
     const meets = Object.entries(plan.meets || {}).filter(([, m]) => m);
-    h += `<div class="btnrow" style="margin-top:6px">${f && f.on ? `<button class="btn sm danger" type="button" data-j="drive-stop" data-g="${esc(g.id)}" data-h="${esc(hid)}">Bryt såten</button>`
-      : f ? `<button class="btn sm primary" type="button" data-j="drive-start" data-g="${esc(g.id)}" data-h="${esc(hid)}" data-d="${esc(f.did)}">Starta ${esc(driveName(f.d))}</button>` : ''}
-      ${!(f && f.on) ? meets.map(([mid, m]) => `<button class="btn sm" type="button" data-j="drive-call" data-g="${esc(g.id)}" data-h="${esc(hid)}" data-m="${esc(mid)}">Återsamling vid ${esc(m.name)}</button>`).join('') : ''}</div>`;
+    const btns = (f && f.on ? `<button class="btn sm danger" type="button" data-j="drive-stop" data-g="${esc(g.id)}" data-h="${esc(hid)}">Bryt såten</button>`
+      : f ? `<button class="btn sm primary" type="button" data-j="drive-start" data-g="${esc(g.id)}" data-h="${esc(hid)}" data-d="${esc(f.did)}">Starta ${esc(driveName(f.d))}</button>` : '')
+      + (!(f && f.on) ? meets.map(([mid, m]) => `<button class="btn sm" type="button" data-j="drive-call" data-g="${esc(g.id)}" data-h="${esc(hid)}" data-m="${esc(mid)}">Återsamling vid ${esc(m.name)}</button>`).join('') : '');
+    if(btns) h += `<div class="btnrow" style="margin-top:6px">${btns}</div>`;
     // Nästa såt kan vara vilken såt som helst, även en som redan är bruten
     if(ds.length > 1) h += `<label class="drive-next"><span class="small">Nästa såt</span><select class="input" data-j="drive-next" data-g="${esc(g.id)}" data-h="${esc(hid)}" aria-label="Välj nästa såt">${nx ? '' : '<option value="" selected>Välj såt</option>'}${ds.filter(([did]) => !(f && f.on && f.did === did)).map(([did, d]) => `<option value="${esc(did)}"${nx && nx.did === did ? ' selected' : ''}>${ds.findIndex(([k]) => k === did) + 1}. ${esc(driveName(d))}${d.done ? ' (bruten)' : ''}</option>`).join('')}</select></label>`;
   }
   return h;
 }
-function planCardHtml(g, hid, hunt, lead){
+function planParts(g, hid, hunt, lead){
   const plan = planOf(g, hid), stands = planStands(plan), passes = planPasses(g, hunt), ds = driveList(plan), f = planFocus(plan), live = huntLive(hunt);
   const shown = passes.filter(p => (stands[p.id] && stands[p.id].who) || noOf(stands[p.id], p));
   const routes = focusRoutes(plan).map(([, r]) => r);
-  if(!lead && !shown.length && !routes.length && !ds.length) return '';
+  if(!lead && !shown.length && !routes.length && !ds.length) return null;
   const me = myUid(), mine = passes.filter(p => stands[p.id] && stands[p.id].uid === me), myRoutes = routes.filter(r => r.uid === me);
   const inDrive = ds.length && perDrive(plan) && f ? (f.on ? ` i ${esc(driveName(f.d))}` : ` i nästa såt, ${esc(driveName(f.d))}`) : '';
-  let h = `<div class="lbl">Jaktplan</div>`;
-  if(ds.length) h += driveCardHtml(g, hid, plan, ds, f, live, lead);
-  const pmx = lead ? passMatrixHtml(g, hid, plan) : '';
-  if(pmx) h += `<details class="pmx-box" open><summary>Passöversikt</summary>${pmx}</details>`;
+  let top = ds.length ? driveTopHtml(g, hid, plan, ds, f, live, lead) : '';
   if(mine.length){
     const c = checkOf(g, hid), isIn = !!(c && c.in && mine.some(p => p.id === c.pid));
-    h += `<div class="plan-mine">Ditt pass${inDrive}: <b>${mine.map(p => esc(p.name || 'Pass')).join(', ')}</b>${maskDirs(noOf(stands[mine[0].id], mine[0])).length ? `. Skjut inte mot ${maskDirs(noOf(stands[mine[0].id], mine[0])).join(', ')}.` : ''} <button class="linkbtn" type="button" data-j="plan-go" data-g="${esc(g.id)}" data-p="${esc(mine[0].id)}">Visa</button>
+    top += `<div class="plan-mine">Ditt pass${inDrive}: <b>${mine.map(p => esc(p.name || 'Pass')).join(', ')}</b>${maskDirs(noOf(stands[mine[0].id], mine[0])).length ? `. Skjut inte mot ${maskDirs(noOf(stands[mine[0].id], mine[0])).join(', ')}.` : ''} <button class="linkbtn" type="button" data-j="plan-go" data-g="${esc(g.id)}" data-p="${esc(mine[0].id)}">Visa</button>
       ${live ? `<div class="check-row">${isIn ? `<span class="check-ok">✓ Incheckad ${esc(fmtClock(c.t))}</span> <button class="btn sm ghost" type="button" data-j="check-out" data-g="${esc(g.id)}" data-h="${esc(hid)}" data-p="${esc(c.pid)}">Lämnar passet</button>`
         : `<button class="btn sm primary" type="button" data-j="check-in" data-g="${esc(g.id)}" data-h="${esc(hid)}" data-p="${esc(mine[0].id)}">Jag är på passet</button> <span class="small muted">Du checkas in automatiskt inom ${CHECK_IN} m.</span>`}</div>` : ''}</div>`;
   }
-  for(const r of myRoutes) h += `<div class="plan-mine">Du går som <b>${ROUTE_KIND[r.kind].name.toLowerCase()}</b>${inDrive}.</div>`;
-  if(shown.length) h += `<div class="small plan-list">${shown.map(p => { const s = stands[p.id] || {}, no = maskDirs(noOf(s, p));
+  for(const r of myRoutes) top += `<div class="plan-mine">Du går som <b>${ROUTE_KIND[r.kind].name.toLowerCase()}</b>${inDrive}.</div>`;
+  let body = ds.length ? driveListHtml(plan, ds, f) : '';
+  const pmx = lead ? passMatrixHtml(g, hid, plan) : '';
+  if(pmx) body += `<details class="pmx-box" open><summary>Passöversikt</summary>${pmx}</details>`;
+  if(shown.length) body += `<div class="small plan-list">${shown.map(p => { const s = stands[p.id] || {}, no = maskDirs(noOf(s, p));
     return `<div><span>${esc(p.name || 'Pass')}</span>: ${s.who ? `<b>${esc(s.who)}</b>` : '<span class="muted">ingen</span>'}${no.length ? ` <span class="muted">· ej mot ${no.join(', ')}</span>` : ''}${live ? checkText(g, hid, p, s) : ''}</div>`; }).join('')}</div>`;
-  if(routes.length) h += `<div class="small plan-list">${routes.map(r => `<div>${ROUTE_KIND[r.kind].name}: ${r.who ? `<b>${esc(r.who)}</b>` : '<span class="muted">ingen</span>'} <span class="muted">· ${fmtDist(lineLen(parseBorder(r.pts)))}</span></div>`).join('')}</div>`;
+  if(routes.length) body += `<div class="small plan-list">${routes.map(r => `<div>${ROUTE_KIND[r.kind].name}: ${r.who ? `<b>${esc(r.who)}</b>` : '<span class="muted">ingen</span>'} <span class="muted">· ${fmtDist(lineLen(parseBorder(r.pts)))}</span></div>`).join('')}</div>`;
   const set = passes.filter(p => stands[p.id] && stands[p.id].who).length;
   const withUid = passes.filter(p => stands[p.id] && stands[p.id].uid), manned = withUid.filter(p => { const c = checkOf(g, hid, stands[p.id].uid); return c && c.in && c.pid === p.id; }).length;
-  h += `<div class="small muted">${set} av ${passes.length} pass tillsatta${live && withUid.length ? ` · ${manned} av ${withUid.length} på plats` : ''} · ${ds.length} ${ds.length === 1 ? 'såt' : 'såtar'} · ${routes.length} ${routes.length === 1 ? 'väg' : 'vägar'}</div>`;
-  const info = passes.length ? `<button class="btn sm" type="button" data-j="hunt-info" data-g="${esc(g.id)}" data-h="${esc(hid)}">${ds.length ? 'Pass och såtar' : 'Alla pass'}</button>` : '';
-  if(lead || info) h += `<div class="btnrow" style="margin-top:6px">${lead ? `<button class="btn sm" type="button" data-j="plan" data-g="${esc(g.id)}" data-h="${esc(hid)}">Planera</button>` : ''}${info}</div>`;
-  return h;
+  const sum = `${set} av ${passes.length} pass tillsatta${live && withUid.length ? ` · ${manned} av ${withUid.length} på plats` : ''}`;
+  body += `<div class="small muted">${sum} · ${ds.length} ${ds.length === 1 ? 'såt' : 'såtar'} · ${routes.length} ${routes.length === 1 ? 'väg' : 'vägar'}</div>`;
+  // Planera ligger bland jaktledarens knappar längst ned i kortet
+  if(passes.length) body += `<div class="btnrow" style="margin-top:6px"><button class="btn sm" type="button" data-j="hunt-info" data-g="${esc(g.id)}" data-h="${esc(hid)}">${ds.length ? 'Pass och såtar' : 'Alla pass'}</button></div>`;
+  return {top, body, sum, title:ds.length ? 'Såtar och pass' : 'Pass'};
 }
 
 /* ---------- Planera (jaktledare och admin) ---------- */
@@ -9950,6 +10026,61 @@ function docsRemind(){
 }
 setTimeout(docsRemind, 2500);
 
+/* ---------- Introduktion ----------
+   Sidomenyn → Introduktion. Visas av sig själv första gången appen startas på enheten (INTRO_KEY i localStorage),
+   utom när appen öppnas med en inbjudningslänk (då visas Mitt konto med koden, och introduktionen nästa gång).
+   Kort om inställningarna som behövs och hur appen används. Texten ska stämma med koden: ändras ett flöde, ändra här också.
+   Status (✓) visas för det som sidan kan se: inloggning, aviseringar och kontot hos Lantmäteriet. */
+const INTRO_KEY = 'jk.intro';
+// Testerna sätter window.__jkIntroSeen i stället för att skriva i localStorage när sidan laddas (se tests/offline.py).
+function introFirst(){ if(window.__jkIntroSeen || lsGet(INTRO_KEY)) return false; lsSet(INTRO_KEY, '1'); return true; }
+function introNotifOk(){
+  if(NAT.on) return NAT.notif === 'granted';
+  try { return !!window.Notification && Notification.permission === 'granted'; } catch(e){ return false; }
+}
+function introItem(title, where, body, ok){
+  return `<div class="in-item"><div class="in-h"><b>${title}</b>${where ? `<span class="in-where">${where}</span>` : ''}${ok ? `<span class="in-ok">✓ ${ok}</span>` : ''}</div><div class="in-b">${body}</div></div>`;
+}
+function renderIntro(){
+  const pane = $('#paneIntro'); if(!pane) return;
+  const inn = cloud.status === 'in' && cloud.user;
+  const app = NAT.on;
+  const set = [
+    introItem('Inloggning', '', 'Menyn → <b>Mitt konto</b> → <b>Logga in med Google</b>. Det behövs för att vara med i ett jaktlag. Har du bara fått en jaktkod går du med som <b>gäst</b>: då gäller åtkomsten bara den jakten.',
+      inn ? (cloud.user.isAnonymous ? 'Gäst' : 'Inloggad') : ''),
+    introItem('Platsåtkomst', '', 'Tillåt platsen när telefonen frågar. I <b>webbläsaren</b>: Tillåt för sidan. I <b>Android-appen</b>: välj <b>Exakt</b> och <b>När appen används</b>. Det räcker, för appen delar positionen med släckt skärm så länge aviseringen <b>Jaktkartan delar din position</b> syns. <b>Tillåt alltid</b> behövs inte.'),
+    introItem('Batteri', 'Android-appen', 'Inställningar → Appar → Jaktkartan → Batteri → <b>Obegränsad</b> (heter ibland Ingen begränsning eller Optimera inte). Annars stänger telefonen appen efter en stund med släckt skärm, och positionen slutar delas. Samsung: Jaktkartan får inte ligga under Appar i viloläge.'),
+    introItem('Aviseringar', '', '<b>Mitt konto</b> → <b>Tillåt aviseringar</b>. Då når nödlarm och meddelanden dig även när appen ligger i bakgrunden. I appen kommer också en påminnelse när en jakt du deltar i startar.', introNotifOk() ? 'Tillåtna' : ''),
+    introItem('Rörelse och kompass', 'Webbläsaren', 'Kompassen, och varningen när telefonen pekar mot en förbjuden skjutriktning, behöver rörelse och orientering. På <b>iPhone</b> frågar Safari första gången du trycker på kompassen eller positionsknappen: tryck <b>Tillåt</b>. Kommer ingen riktning: tillåt rörelsesensorer för sidan i webbläsarens inställningar.'),
+    introItem('Skärmen på och Fickläge', 'Webbläsaren och iPhone', 'I webbläsaren slutar positionen att delas när skärmen släcks eller du byter app. Sidan håller skärmen tänd medan du delar. Lås inte telefonen: tryck <b>Fickläge</b> (månen på kartan), så blir skärmen svart och tål tryck i fickan. Dra åt höger för att låsa upp. Android-appen behöver inte detta.'),
+    introItem('Lantmäteriets karta', 'Om du vill', 'Kartlager → <b>Kartor offline</b>. Kräver ett eget, kostnadsfritt konto hos Lantmäteriet (Geotorget), som bara sparas på enheten. Ladda ned jaktmarken, så syns kartan utan täckning.', lmCred() ? 'Konto inlagt' : '')
+  ];
+  const use = [
+    introItem('Gå med i laget', '', 'Menyn → <b>Jakt</b> → <b>Gå med med kod</b>. Koden får du av en admin i laget, som ibland måste godkänna dig först.'),
+    introItem('Områden och pass', '', 'Tryck på laget i menyn. Under <b>Områden</b> finns lagets marker. Passen är nålar på kartan: tryck på en nål för att se mer, och navigera dit.'),
+    introItem('Svara på jaktinbjudan', '', 'Nya jakter syns under <b>Jakt</b> och i <b>Kalender</b>. Tryck <b>Jag deltar</b> eller <b>Avböj</b>.'),
+    introItem('Dela position', '', 'Har du svarat Jag deltar delas positionen av sig själv medan jakten pågår. Reglaget <b>Dela min position</b> finns i lagets flik Jakt. Bara jaktens deltagare ser positionerna.'),
+    introItem('Checka in på passet', '', `Du checkas in när du är inom ${CHECK_IN} m från ditt pass, eller trycker <b>Jag är på passet</b>. Går du därifrån: <b>Lämnar passet</b>. Jaktledaren ser vilka som är på plats.`),
+    introItem('Meddelanden och SOS', '', 'Fliken <b>Chatt</b> i laget, och klockan på kartan när något är oläst. Meddelandena är krypterade och syns bara för jaktens deltagare. <b>SOS</b> på kartan skickar ett nödlarm med din position till laget. Ring alltid 112 vid fara.'),
+    introItem('Observationer och fällt vilt', '', 'Under jakten: tryck på kikaren på kartan och välj <b>Viltobservation</b> eller <b>Fällt vilt</b>. Alla i jakten ser dem i jaktkortet.'),
+    introItem('För jaktledaren', '', 'Lagets flik <b>Planera</b> → <b>Ny jakt</b>: dag, vilt, områden och vilka som bjuds in. I planeringen ritar du såtar, väljer pass för varje såt, placerar skyttar på kartan, sätter skjutriktningar och ritar vägar för hundförare och drevkarlar. Under jakten startar och bryter du såtar, väljer nästa såt och kallar till återsamling, direkt i jaktkortet. <b>Jaktkoden</b> ger gäster tillfällig åtkomst.')
+  ];
+  const html = `<p class="in-lead">Jaktkartan är jaktlagets gemensamma karta: områden, pass, jakter, positioner och meddelanden. Gör inställningarna en gång, så fungerar den som den ska i skogen.</p>
+    <h3 class="sec">Inställningar${app ? ' <span class="tag">Android-appen</span>' : ''}</h3>${set.join('')}
+    <div class="btnrow"><button class="btn sm" type="button" data-in="konto">Mitt konto</button><button class="btn sm" type="button" data-in="offline">Kartor offline</button></div>
+    <h3 class="sec">Så använder du appen</h3>${use.join('')}
+    <div class="btnrow" style="margin-top:14px"><button class="btn primary" type="button" data-in="go">Kom igång</button></div>
+    <p class="note">Introduktionen finns kvar i menyn.</p>`;
+  if(pane._html !== html){ pane.innerHTML = html; pane._html = html; }
+}
+$('#paneIntro').addEventListener('click', e => {
+  const b = e.target.closest('[data-in]'); if(!b) return;
+  const k = b.dataset.in;
+  if(k === 'konto') setTab('konto');
+  else if(k === 'offline') openOffline();
+  else setTab(cloud.status === 'in' ? 'jakt' : 'konto');
+});
+
 
 /* ---------- Offline ----------
    Service workern sparar appen och de kartrutor man har tittat på, så att appen startar och visar kartan utan täckning.
@@ -9985,6 +10116,7 @@ setSheet('peek', true);
 readHash();
 renderAll(); roadsUpdate(); renderGbif(); renderDensity();
 if(cloud.pending) setTab('konto');
+else if(introFirst()){ setTab('intro'); if(!isDesktop()) setSheet('full'); }   // första gången på enheten
 cloudInit();
 if(!v && state.pins.length) setTimeout(fitAll, 50);
 if(document.fonts && document.fonts.ready) document.fonts.ready.then(() => setSheet(sheet, true));
@@ -9996,7 +10128,7 @@ document.addEventListener('focusout', () => setTimeout(unscroll, 50));
 window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { setSheet(sheet, true); map.invalidateSize(); }, 120); });
 
 /* Testkrok */
-window.__fk = {scheduleRender, tc, tcLive, canEditGroup, still, findMarker, diagStart, checkState, MR, mrMsgs, mrMapNodes, mrSend, mrUnread, mrTo, pbEnc, pbDec, msgHtml, chatBarHtml, huntHiddenPasses, gotoPin, openHuntInfo, huntUi, driveSets, lblLook, setLblLook, fc, fcGet, fcSum, fcHours, fcMapWind, wmoText, windCur, LM, lmPick, lmPickBounds, lmCred, lmKeys, lmCount, lmGet, lmTile, lmSources, openOffline, openMeshBox, MESH, meshUrl, meshFit, meshSosText, meshMeText, meshOn, meshVia, utf8Len, stopSharing, loc, locFix, locStop, locate, photoShrink, photoSet, photoGet, photoMem, pinNoNow, pinNo:p => pinNo(p), noOf:(s, p) => noOf(s, p), openDirs, ppMini, fromSweref99, parseBorderFile, simplifyRing, pinLook, pinGeom, setPinLook, pinSvg, areaAt, setLastArea:v => { lastAreaId = v; }, driveFocus, passMatrixHtml, planMap, planMapStart, planMapStop, pocket, pocketOn, pocketOff, posLost, gpsPos, webHide, posMarkers:() => posMarkers, calIcs, icsFold, calGcalUrl, natQ, natUpdAsk, NAT, natTok, natId, natGpsStart, checkedIn, huntInvitesCheck, calInvites, joinByCode, renderPositions, follow, posFocus, pinVisible, renderAreaView, nav, setTab, openTeam, navBack, drawerOpen, docsPdf, docs, openDocs, docsLock, docsRemind, planStands, planFocus, driveList, lottery, passIssues, renderDriveBar, driveBarHide:() => driveBar.hide, swUpd, openCal, calHunts, startHunt, isoWeek, huntState, passNeighbors, pinById, roseSvg, neighborList, sosOthers, renderSos, power, powerUpdate, gpsMode:() => ({watch:cloud.watchId != null, timer:!!cloud.gpsTimer}), checkPass, sunTimes, msgPlain:() => msgPlain, msgPeopleFor:(gid, hid) => msgPeople(cloud.groups[gid], hid), compassState:() => ({heading:compass.heading, rot:compass.rot}), planHunts, maskRuns, maskDirs, openPlan, planLayer:() => planLayer, meRings:() => meRings.radii.slice(), meRingRadii, setMeRings, forgetMe, fmtDist, panLine:() => pan.line, renumberPlan, renumberNext, passRest, passNum, passName, openRenumber, undoRenumber, heat, heatPoints, zoomToArea, startCompass, compass, renderObs, wind, pan, measure:() => measure, distM, bearingDeg, crossLatLng, crossPoint, panToCross, setSheet, sheet:() => sheet, renderAll, drawingPts:() => drawing && drawing.pts, shots:() => shots, shotImgToLatLng, loupe, trail, showMe, personColor, areaHa, parseBorder, parseRing, startDrawing, openAreaForm, roads, cloud, VILT, viltLawful, viltRows, parseCfg, state:() => state, toSweref99TM, parseKML, parseGPX, parseCSV, parseGeoJSON, map, gbif, setSvampMode, loadGbifInView, fitAll, startPlacing, openPinForm};
+window.__fk = {hcOpen, scheduleRender, tc, tcLive, canEditGroup, still, findMarker, diagStart, checkState, MR, mrMsgs, mrMapNodes, mrSend, mrUnread, mrTo, pbEnc, pbDec, msgHtml, chatBarHtml, huntHiddenPasses, gotoPin, openHuntInfo, huntUi, driveSets, lblLook, setLblLook, fc, fcGet, fcSum, fcHours, fcMapWind, wmoText, windCur, LM, lmPick, lmPickBounds, lmCred, lmKeys, lmCount, lmGet, lmTile, lmSources, openOffline, openMeshBox, MESH, meshUrl, meshFit, meshSosText, meshMeText, meshOn, meshVia, utf8Len, stopSharing, loc, locFix, locStop, locate, photoShrink, photoSet, photoGet, photoMem, pinNoNow, pinNo:p => pinNo(p), noOf:(s, p) => noOf(s, p), openDirs, ppMini, fromSweref99, parseBorderFile, simplifyRing, pinLook, pinGeom, setPinLook, pinSvg, areaAt, setLastArea:v => { lastAreaId = v; }, driveFocus, passMatrixHtml, planMap, planMapStart, planMapStop, pocket, pocketOn, pocketOff, posLost, gpsPos, webHide, posMarkers:() => posMarkers, calIcs, icsFold, calGcalUrl, natQ, natUpdAsk, NAT, natTok, natId, natGpsStart, checkedIn, huntInvitesCheck, calInvites, joinByCode, renderPositions, follow, posFocus, pinVisible, renderAreaView, nav, setTab, openTeam, navBack, drawerOpen, docsPdf, docs, openDocs, docsLock, docsRemind, planStands, planFocus, driveList, lottery, passIssues, renderDriveBar, driveBarHide:() => driveBar.hide, swUpd, openCal, calHunts, startHunt, isoWeek, huntState, passNeighbors, pinById, roseSvg, neighborList, sosOthers, renderSos, power, powerUpdate, gpsMode:() => ({watch:cloud.watchId != null, timer:!!cloud.gpsTimer}), checkPass, sunTimes, msgPlain:() => msgPlain, msgPeopleFor:(gid, hid) => msgPeople(cloud.groups[gid], hid), compassState:() => ({heading:compass.heading, rot:compass.rot}), planHunts, maskRuns, maskDirs, openPlan, planLayer:() => planLayer, meRings:() => meRings.radii.slice(), meRingRadii, setMeRings, forgetMe, fmtDist, panLine:() => pan.line, renumberPlan, renumberNext, passRest, passNum, passName, openRenumber, undoRenumber, heat, heatPoints, zoomToArea, startCompass, compass, renderObs, wind, pan, measure:() => measure, distM, bearingDeg, crossLatLng, crossPoint, panToCross, setSheet, sheet:() => sheet, renderAll, drawingPts:() => drawing && drawing.pts, shots:() => shots, shotImgToLatLng, loupe, trail, showMe, personColor, areaHa, parseBorder, parseRing, startDrawing, openAreaForm, roads, cloud, VILT, viltLawful, viltRows, parseCfg, state:() => state, toSweref99TM, parseKML, parseGPX, parseCSV, parseGeoJSON, map, gbif, setSvampMode, loadGbifInView, fitAll, startPlacing, openPinForm};
 })();
 </script>
 </body>
