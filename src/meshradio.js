@@ -403,11 +403,13 @@ function mrKontoHtml(){
    Radion lämnar också de senast kända positionerna när Jaktkartan ansluter. De visas som blågröna markörer med
    kortnamnet, så att de inte blandas ihop med jaktlagets positioner i appen. Positioner äldre än ett dygn visas inte.
    Hörd för mer än 30 minuter sedan: markören bleknar och visar hur gammal den är. Kan stängas av under Mitt konto.
+   Precis som jaktlagets positioner syns de bara under en pågående jakt som man deltar i (myLiveHunts i cloud.js).
    Positionerna finns bara i minnet, de sparas inte och skickas aldrig till Firebase. */
 const MR_POS_MAX = 864e5, MR_POS_OLD = 30 * 60e3;
 var mrLayer = null;   // var: renderPositions kan anropa mrMapRender innan den här filen har körts
 const mrMapOn = () => meshOn() && meshCfg().map !== false;
-const mrMapNodes = () => mrMapOn() ? Object.values(MR.nodes).filter(n => n.pos && n.num !== MR.me && Date.now() - n.pos.t < MR_POS_MAX) : [];
+const mrHuntOn = () => typeof cloud !== 'undefined' && Object.values(cloud.groups).some(g => myLiveHunts(g).length > 0);
+const mrMapNodes = () => mrMapOn() && mrHuntOn() ? Object.values(MR.nodes).filter(n => n.pos && n.num !== MR.me && Date.now() - n.pos.t < MR_POS_MAX) : [];
 const mrAgo = t => { const m = Math.max(0, Math.round((Date.now() - t) / 60000)); return m < 60 ? m + ' min' : Math.round(m / 60) + ' h'; };
 function mrMapRender(){
   if(!mrLayer) return;

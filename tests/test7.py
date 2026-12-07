@@ -211,6 +211,11 @@ with sync_playwright() as p:
 
     # ---------- Radioenheternas positioner på kartan ----------
     R("R.pos(0xbada5502, 58.7231, 14.6142, 32)"); W(400)
+    check(pg.evaluate("__fk.mrMapNodes().length") == 0 and pg.locator('.pos-icon.mesh-node').count() == 0, 'utan en pågående jakt syns inga radioenheter på kartan, precis som jaktlagets positioner')
+    # En pågående jakt som man deltar i (som gäst)
+    pg.evaluate("""(() => { const now = Date.now(); __fk.cloud.groups.gx = {id:'gx', kind:'guest', meta:{name:'Laget'}, guest:{hid:'h1', name:'Jag'}, hunts:{h1:{name:'Jakt', starts:now - 3600e3, expires:now + 3600e3}},
+      members:{}, areas:{}, pins:{}, types:{}, guests:{}, refs:[], areaRefs:{}, posRefs:{}, huntPos:{}, trailRefs:{}, huntTrail:{}, obsRefs:{}, huntObs:{}, huntPlan:{}, phoneRefs:{}, huntPhone:{},
+      huntRsvp:{}, msgRefs:{}, huntMsg:{}, msgKeys:{}, checkRefs:{}, huntCheck:{}, sos:{}, disc:{}, live:{}, kills:{}}; __fk.renderPositions(); })()"""); W(300)
     nodes = pg.evaluate("__fk.mrMapNodes().map(n => [n.short, n.pos.lat, n.pos.lng, n.pos.acc]).sort()")
     icons = pg.evaluate("Array.from(document.querySelectorAll('.pos-icon.mesh-node'), e => [e.innerText.replace(/\\s+/g, ' '), e.classList.contains('lost')]).sort()")
     check(nodes == [['BOB2', 58.7231, 14.6142, 0], ['ÄLG1', 58.7215, 14.6075, 0]], f'radioenheternas positioner kommer från radion när den ansluter och från positionspaket i nätet, men inte min egen radio ({nodes})')
@@ -235,6 +240,11 @@ with sync_playwright() as p:
     off = pg.locator('.pos-icon.mesh-node').count()
     pg.check('#meshMap'); W(200)
     check(off == 0 and pg.locator('.pos-icon.mesh-node').count() == 2, 'radioenheterna på kartan går att stänga av under Mitt konto')
+
+    # När jakten är slut försvinner radioenheterna från kartan
+    pg.evaluate("__fk.cloud.groups.gx.hunts.h1.expires = Date.now() - 1000; __fk.renderPositions()"); W(300)
+    check(pg.locator('.pos-icon.mesh-node').count() == 0 and pg.evaluate("__fk.mrMapNodes().length") == 0, 'när jakten är slut syns radioenheterna inte längre på kartan')
+    pg.evaluate("delete __fk.cloud.groups.gx; __fk.renderPositions()"); W(200)
 
     # ---------- I chatten under en jakt ----------
     chat = pg.evaluate("""(() => { const g = {id:'g1', hunts:{h1:{name:'Jakt', starts:Date.now() - 3600e3, expires:Date.now() + 3600e3}}, huntMsg:{}};

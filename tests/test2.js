@@ -1907,8 +1907,8 @@ async function inviteRevokeAll(){
     // Fällt vilt
     await B.click('[data-j="kill-late"]'); await W(B, 400);
     check((await B.innerText('#placeOk')) === 'Viltet fälldes här', 'fällt vilt: placeringen säger var viltet fälldes');
-    await B.click('#placeOk'); await W(B, 300);
-    check(await B.locator('#loShooters option[value="Bob"]').count() === 1, 'skytten kan väljas bland lagets medlemmar');
+    await B.click('#placeOk'); await B.waitForSelector('#loShooters', {state:'attached', timeout:5000}).catch(() => {});
+    check(await B.locator('#loShooters option[value="Bob Test"]').count() === 1, 'skytten kan väljas bland lagets medlemmar');
     await B.selectOption('#loSp', '__other'); await B.fill('#loOther', 'Mårdhund'); await B.selectOption('#loSex', 'f'); await B.selectOption('#loAge', 'juv'); await B.fill('#loShooter', 'Eva Exempel');
     await B.fill('#loT', val); await B.click('#loForm [type="submit"]'); await W(B, 800);
     const kill = Object.entries(data.groups[gid].obsArchive).find(([, o]) => o.sp === 'Mårdhund');
