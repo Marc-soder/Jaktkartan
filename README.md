@@ -97,7 +97,7 @@ pip install -r tests/requirements.txt    # Playwright för Python
 npx playwright install chromium
 python3 -m playwright install chromium
 
-npm run build    # bygger index.html, database.rules.json, sw.js, manifest.webmanifest och icons/ från src/
+npm run build    # bygger index.html (skriptet minifierat), database.rules.json, sw.js, manifest.webmanifest och icons/ från src/
 npm run check    # kontrollerar att de byggda filerna är aktuella och kör ESLint (src/lint.js)
 npm test         # kör alla tester
 ```

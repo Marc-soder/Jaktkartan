@@ -357,14 +357,32 @@ function renderPlan(){
   diagHit('planen på kartan');
   renderCheckChip();
   if(!planLayer) planLayer = L.layerGroup().addTo(map);
-  planLayer.clearLayers();
   planMine = findMyNoFire();
   if(typeof renderCompass === 'function') renderCompass();
   renderDriveBar();
   const foc = planOn() ? driveFocusTargets() : [];
-  driveFocus.key = planViewKey(foc); driveFocus.rings = [];
+  driveFocus.key = planViewKey(foc);
   map.getContainer().classList.toggle('drive-focus', foc.length > 0);
-  if(!planOn()){ planFocusPins(); return; }
+  // Lagret byggs bara om när något som ritas har ändrats (renderPlan körs vid varje händelse från molnet)
+  const sig = planSig(foc);
+  if(sig !== planDrawn){
+    planDrawn = sig; planLayer.clearLayers(); driveFocus.rings = [];
+    if(planOn()) planDraw(foc);
+  }
+  planFocusPins();
+  if(!planOn()) return;
+  planMapRender();
+  huntInfoRender();
+}
+/* Allt som planlagret ritas från: planerna, jakterna, incheckningarna, passens läge och riktningar, vem man är och vad som är i fokus. */
+let planDrawn = null;
+function planSig(foc){
+  if(!planOn()) return 'av';
+  return JSON.stringify([focusKey(foc), myUid(), planMap.on ? [planMap.gid, planMap.hid, planMap.did] : 0,
+    planHunts().map(({g, hid, hunt}) => planShown(g, hid, hunt) ? [g.id, hid, hunt, Object.keys(g.areas || {}), planOf(g, hid), (g.huntCheck || {})[hid] || 0, huntLive(hunt), g.kind === 'member' && canLeadGroup(g)] : 0),
+    state.pins.map(p => [p.id, p.lat, p.lng, p.no || 0, p.areaId || 0, isStandType(typeById(p.typeId))])]);
+}
+function planDraw(foc){
   if(foc.length) focusPanes();
   const pins = new Map(state.pins.map(p => [p.id, p]));
   for(const {g, hid, hunt} of planHunts()){
@@ -414,9 +432,6 @@ function renderPlan(){
   }
   // Mörkare utanför såten (en stor yta med såtarna som hål), i ett lager under såtarna men över kartan och områdena
   if(driveFocus.rings.length) L.polygon([[[-85, -179.9], [85, -179.9], [85, 179.9], [-85, 179.9]], ...driveFocus.rings], {pane:'planMask', stroke:false, fillColor:'#0b1410', fillOpacity:.4, interactive:false, className:'plan-mask'}).addTo(planLayer);
-  planFocusPins();
-  planMapRender();
-  huntInfoRender();
 }
 /* ---------- Såten i fokus ----------
    Såtarna ritas tydligt (grön kant, ljusare yta) och resten av kartan tonas ned: utanför såten blir kartan mörkare och
@@ -447,7 +462,7 @@ function focusPanes(){
    Under planeringen syns alla pass. När jakten pågår syns bara de pass där någon står (i såten som gäller, se planStands),
    där någon har checkat in, och de som jaktledaren har valt att alltid visa: huntPlan/<jakt>/show/<pass> = true.
    Övriga pass och jakttorn i jaktens områden döljs för alla i jakten. Har planen inget sådant pass döljs inget.
-   Inget döljs när Jaktplan är avstängd under Kartlager, och inte i Placera skyttar på kartan.
+   Inget döljs när Jaktplan är avstängd under Inställningar, och inte i Placera skyttar på kartan.
    Ligger ett pass i flera pågående jakter döljs det bara om ingen av dem visar det. Ger id:n för nålarna som döljs. */
 /* Jaktledaren planerar jakten just nu: planen är öppen, eller en såt eller väg ritas från planen. Då syns alla pass,
    även lediga under en pågående jakt, så att man kan placera ut skyttar och ändra såtarna. */

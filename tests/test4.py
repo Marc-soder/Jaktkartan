@@ -5,6 +5,11 @@ from offline import offline, context
 B = os.path.dirname(os.path.abspath(__file__)); APP = 'file://' + os.path.join(os.path.dirname(B), 'index.html')
 CHROME = os.environ.get('CHROME_PATH') or None
 tile = open(os.path.join(B, 'tile_osm.png'), 'rb').read(); fails = []; meteo = []
+def settings(pg):
+    """Sidomenyn → Inställningar."""
+    if pg.evaluate('__fk.sheet()') == 'min': pg.evaluate("__fk.setSheet('peek', true)"); pg.wait_for_timeout(150)   # bara handtaget syns
+    pg.click('#btnMenu'); pg.wait_for_timeout(150); pg.click('#tab-installningar'); pg.wait_for_timeout(250)
+
 def check(c, m):
     print(('PASS ' if c else 'FAIL ') + m)
     if not c: fails.append(m)
@@ -62,6 +67,11 @@ with sync_playwright() as p:
         pg.wait_for_timeout(600)
         f1 = pg.evaluate('__fk.wind.frames || 0'); h1 = pg.evaluate("(() => { const c = document.querySelector('canvas.wind-arrows'); return c.toDataURL().length + ':' + c.toDataURL().slice(-200); })()")
         check(4 <= f1 - f0 <= 8 and h0 != h1, f'{name}: pilarna ritas om tio gånger i sekunden och rör sig ({f1 - f0} bilder på 0,6 s)')
+        # Medan kartlagermenyn är öppen står pilarna still (annars flimrar menyn på en del telefoner)
+        pg.click('#btnLayers'); pg.wait_for_timeout(300)
+        f2 = pg.evaluate('__fk.wind.frames || 0'); pg.wait_for_timeout(700); f3 = pg.evaluate('__fk.wind.frames || 0')
+        pg.keyboard.press('Escape'); pg.wait_for_timeout(800); f4 = pg.evaluate('__fk.wind.frames || 0')
+        check(f3 == f2 and f4 - f3 >= 4, f'{name}: medan kartlagermenyn är öppen står pilarna still, sedan rör de sig igen ({f3 - f2} och {f4 - f3} bilder)')
         px = pg.evaluate("""(() => { const c = document.querySelector('canvas.wind-arrows'), g = c.getContext('2d'), d = g.getImageData(0, 0, c.width, c.height).data;
             let n = 0, a = 0; for(let i = 3; i < d.length; i += 4){ if(d[i]){ n++; a = Math.max(a, d[i]); } } return {n, a, blue: d.findIndex((v, i) => i % 4 === 2 && v > 150 && d[i + 1] > 0)}; })()""")
         op = pg.evaluate("getComputedStyle(document.querySelector('canvas.wind-arrows')).opacity")
@@ -95,6 +105,34 @@ with sync_playwright() as p:
         pg.evaluate("(() => { const e = new Event('deviceorientation'); Object.defineProperty(e, 'webkitCompassHeading', {value: 10}); window.dispatchEvent(e); })()"); pg.wait_for_timeout(200)
         cs = pg.evaluate('__fk.compassState()')
         check(pg.inner_text('#compassTxt') == 'N 10°' and abs(cs['rot'] - r1 - 100) < 1e-6, f'{name}: från väster till norr vrids rosen kortaste vägen, 100° medurs (rot {r1} -> {cs["rot"]})')
+        # i bakgrunden lyssnar kompassen inte
+        hide=lambda h: pg.evaluate(f"(() => {{ Object.defineProperty(document, 'hidden', {{configurable:true, get:() => {'true' if h else 'false'}}}); document.dispatchEvent(new Event('visibilitychange')); }})()")
+        hide(True)
+        pg.evaluate("window.dispatchEvent(new DeviceOrientationEvent('deviceorientationabsolute', {alpha: 90, beta: 0, gamma: 0, absolute: true}))"); pg.wait_for_timeout(200)
+        check(pg.evaluate('__fk.compass.listening') is False and pg.inner_text('#compassTxt') == 'N 10°', f'{name}: i bakgrunden tar kompassen inte emot riktningar')
+        hide(False)
+        pg.evaluate("window.dispatchEvent(new DeviceOrientationEvent('deviceorientationabsolute', {alpha: 90, beta: 0, gamma: 0, absolute: true}))"); pg.wait_for_timeout(200)
+        check(pg.evaluate('__fk.compass.listening') is True and pg.inner_text('#compassTxt') == 'V 270°', f'{name}: när appen syns igen lyssnar kompassen igen')
+        pg.click('#btnLayers'); pg.wait_for_timeout(200)
+        pg.evaluate("window.dispatchEvent(new DeviceOrientationEvent('deviceorientationabsolute', {alpha: 180, beta: 0, gamma: 0, absolute: true}))"); pg.wait_for_timeout(200)
+        still = pg.inner_text('#compassTxt')
+        pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
+        pg.evaluate("window.dispatchEvent(new DeviceOrientationEvent('deviceorientationabsolute', {alpha: 180, beta: 0, gamma: 0, absolute: true}))"); pg.wait_for_timeout(200)
+        check(still == 'V 270°' and pg.inner_text('#compassTxt') == 'S 180°', f'{name}: medan kartlagermenyn är öppen står kompassen still, sedan vrider den sig igen ({still} → {pg.inner_text("#compassTxt")})')
+        pg.evaluate("(() => { delete document.hidden; })()")
+        # ---- Nattläge ----
+        sh0 = pg.evaluate('__fk.sheet()'); settings(pg)
+        check(pg.locator('#paneInst #popNight').is_visible() and pg.inner_text('#pTitle') == 'Inställningar', f'{name}: Nattläge finns under Inställningar')
+        pg.check('#popNight'); pg.wait_for_timeout(200)
+        pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
+        night = pg.evaluate("(() => ({theme: document.documentElement.dataset.theme, blend: getComputedStyle(document.body, '::after').mixBlendMode, bg: getComputedStyle(document.body, '::after').backgroundColor, pe: getComputedStyle(document.body, '::after').pointerEvents, saved: JSON.parse(localStorage.getItem('faltkartan.v1')).settings.night}))()")
+        check(night == {'theme': 'night', 'blend': 'multiply', 'bg': 'rgb(255, 0, 0)', 'pe': 'none', 'saved': True}, f'{name}: nattläget gör allt rött och mörkt, och sparas ({night})')
+        os.makedirs(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'shots'), exist_ok=True)
+        pg.screenshot(path=os.path.join(os.path.dirname(os.path.abspath(__file__)), 'shots', f'night_{name}.png'))
+        settings(pg)
+        pg.uncheck('#popNight'); pg.wait_for_timeout(200)
+        pg.evaluate(f"__fk.setTab('jakt'); __fk.setSheet('{sh0}', true)"); pg.wait_for_timeout(300)
+        check(pg.evaluate("document.documentElement.dataset.theme") is None and pg.evaluate("getComputedStyle(document.body, '::after').mixBlendMode") == 'normal', f'{name}: nattläget går att stänga av')
         db = pg.locator('#compassBtn').bounding_box(); cb = pg.locator('#btnLayers').bounding_box()
         check(db['x'] + db['width'] < cb['x'] and db['y'] < 40, f'{name}: kompassen ligger uppe till vänster, fri från knapparna {db}')
         os.makedirs(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'shots'), exist_ok=True)
@@ -215,7 +253,7 @@ with sync_playwright() as p:
     check(not pg.evaluate('__fk.power.on'), 'mobil: sparläget går att stänga av i inställningarna')
     check(not errs, f'sparläge: inga JS-fel {errs[:2]}')
     ctx.close()
-    # ---- Nålarnas utseende: stil, storlek och synlighet (Kartlager) ----
+    # ---- Nålarnas utseende: stil, storlek och synlighet (Inställningar) ----
     ctx = context(br, viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True); ctx.route('**/*', route)
     pg = ctx.new_page(); errs = []
     pg.on('pageerror', lambda e: errs.append(str(e)))
@@ -230,9 +268,9 @@ with sync_playwright() as p:
     g = pg.evaluate(geo); n0 = g['n']
     check(g['cls'] == 'pin-svg ps-fill' and g['w'] == 30 and g['h'] == 40 and abs(g['cx']) <= 1 and abs(g['bottom'] - 1) <= 1 and pg.evaluate('__fk.state().settings.pinLook') is None,
           f'nålar: från början fyllda nålar, 30×40, spetsen på platsen ({g})')
-    pg.click('#btnLayers'); pg.wait_for_timeout(300)
+    settings(pg)
     check(pg.locator('#pinLooks .pin-look').count() == 4 and pg.locator('#pinLooks input:checked').get_attribute('value') == 'fill' and pg.input_value('#pinSize') == '100' and pg.input_value('#pinOp') == '100' and pg.is_disabled('#pinLookReset'),
-          'nålar: Kartlager har fyra stilar, storlek 100 % och synlighet 100 %')
+          'nålar: Inställningar har fyra stilar, storlek 100 % och synlighet 100 %')
     pg.locator('#pinLooks .pin-look', has_text='Ihålig').click(); pg.wait_for_timeout(200)
     g = pg.evaluate(geo)
     check(g['cls'] == 'pin-svg ps-hollow' and pg.evaluate("document.querySelector('.pin-icon .ps-hollow path:nth-of-type(2)').getAttribute('fill')") == 'none' and abs(g['bottom'] - 1) <= 1 and g['n'] == n0,
@@ -253,7 +291,7 @@ with sync_playwright() as p:
     check(g['cls'] == 'pin-svg ps-dot' and g['w'] == 24 and g['boxW'] == 26 and abs(g['cx']) <= 1 and g['op'] == '0.5', f'nålar: liten prick 24 px med en tryckyta på 26 px ({g})')
     check(pg.evaluate("getComputedStyle(__fk.map.getContainer()).getPropertyValue('--pin-top').trim()") == '12px' and pg.evaluate('__fk.pinGeom().head') == 0,
           'nålar: skyttarnas namn i jaktplanen läggs ovanför pricken (--pin-top)')
-    pg.evaluate('__fk.map.closePopup()'); pg.click('#btnLayers'); pg.wait_for_timeout(200)
+    pg.evaluate("__fk.map.closePopup(); __fk.setSheet('min', true)"); pg.wait_for_timeout(300)
     pg.locator('.pin-icon').first.click(); pg.wait_for_timeout(300)
     check(pg.is_visible('.leaflet-popup .pp'), 'nålar: ett tryck på en prick öppnar nålen')
     pg.reload(); pg.wait_for_timeout(1500)
@@ -262,7 +300,7 @@ with sync_playwright() as p:
           'nålar: utseendet finns kvar efter omladdning')
     pg.evaluate("__fk.setPinLook({style:'fill', size:1})")
     check(pg.evaluate('__fk.pinGeom().head') == 24.5 and pg.evaluate("getComputedStyle(__fk.map.getContainer()).getPropertyValue('--pin-top').trim()") == '39px', 'nålar: fylld nål i 100 % har samma mått som förut')
-    pg.click('#btnLayers'); pg.wait_for_timeout(300)
+    settings(pg)
     pg.click('#pinLookReset'); pg.wait_for_timeout(200)
     g = pg.evaluate(geo)
     check(g['cls'] == 'pin-svg ps-fill' and g['w'] == 30 and g['op'] == '1' and pg.evaluate('__fk.state().settings.pinLook') is None and pg.is_disabled('#pinLookReset'),
@@ -275,8 +313,8 @@ with sync_playwright() as p:
     lbl = "(() => { const e = document.querySelector('.pin-label'), c = getComputedStyle(e); return {show:c.display, bg:c.backgroundColor, sh:c.boxShadow, ts:c.textShadow, op:c.opacity}; })()"
     l = pg.evaluate(lbl)
     check(l['show'] == 'block' and l['bg'] == 'rgba(255, 255, 255, 0.88)' and l['sh'] != 'none' and l['op'] == '1' and pg.evaluate('__fk.state().settings.lblLook') is None, f'namn: från början med vit bakgrund och fullt synliga ({l})')
-    if not pg.is_visible('#layerPop'): pg.click('#btnLayers'); pg.wait_for_timeout(300)
-    check(pg.locator('#lblLooks .pin-look').count() == 3 and pg.locator('#lblLooks input:checked').get_attribute('value') == 'full' and pg.input_value('#lblOp') == '100', 'namn: Kartlager har Hel, Tonad och Ingen bakgrund, och synlighet 100 %')
+    if not pg.is_visible('#paneInst'): settings(pg)
+    check(pg.locator('#lblLooks .pin-look').count() == 3 and pg.locator('#lblLooks input:checked').get_attribute('value') == 'full' and pg.input_value('#lblOp') == '100', 'namn: Inställningar har Hel, Tonad och Ingen bakgrund, och synlighet 100 %')
     pg.locator('#lblLooks .pin-look', has_text='Tonad').click(); pg.wait_for_timeout(200)
     l = pg.evaluate(lbl)
     check(l['bg'] == 'rgba(255, 255, 255, 0.5)' and l['sh'] == 'none' and not pg.is_disabled('#pinLookReset'), f'namn: tonad bakgrund ({l})')
@@ -286,16 +324,71 @@ with sync_playwright() as p:
     pg.fill('#lblOp', '50'); pg.wait_for_timeout(200)
     l = pg.evaluate(lbl)
     check(l['op'] == '0.5' and pg.inner_text('#lblOpTxt') == '50 %' and pg.evaluate("getComputedStyle(document.querySelector('.pin-icon svg')).opacity") == '1', 'namn: synlighet 50 % tonar ned namnen men inte nålarna')
-    check(pg.evaluate("document.querySelector('#lblLooks .lbl-demo.lbl-none').style.opacity") == '0.5', 'namn: förhandsvisningen i Kartlager visar valet')
+    check(pg.evaluate("document.querySelector('#lblLooks .lbl-demo.lbl-none').style.opacity") == '0.5', 'namn: förhandsvisningen i Inställningar visar valet')
     pg.reload(); pg.wait_for_timeout(1500); pg.evaluate("__fk.setSheet('min', true); __fk.map.setView([58.7183, 14.6100], 15, {animate:false})"); pg.wait_for_timeout(400)
     l = pg.evaluate(lbl)
     check(l['bg'] == 'rgba(0, 0, 0, 0)' and l['op'] == '0.5' and pg.evaluate('__fk.state().settings.lblLook') == {'bg': 'none', 'op': 0.5}, f'namn: valet finns kvar efter omladdning ({l})')
     check(pg.evaluate("__fk.setLblLook({bg:'x', op:7}), __fk.lblLook()") == {'bg': 'full', 'op': 1} and pg.evaluate('__fk.state().settings.lblLook') is None, 'namn: ogiltiga värden ger hel bakgrund och 100 %, och då sparas inget')
     pg.evaluate("__fk.setLblLook({bg:'dim', op:0.7})")
-    pg.click('#btnLayers'); pg.wait_for_timeout(300); pg.click('#pinLookReset'); pg.wait_for_timeout(200)
+    settings(pg); pg.click('#pinLookReset'); pg.wait_for_timeout(200)
     l = pg.evaluate(lbl)
     check(l['bg'] == 'rgba(255, 255, 255, 0.88)' and l['op'] == '1' and pg.evaluate('__fk.state().settings.lblLook') is None and pg.is_disabled('#pinLookReset'), 'namn: Återställ ger namnen vit bakgrund igen')
     check(not errs, f'nålar: inga JS-fel {errs[:2]}')
+    ctx.close()
+    # ---- Inställningar, Svampkartan och tangentbordet ----
+    ctx = context(br, viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True); ctx.route('**/*', route)
+    pg = ctx.new_page(); errs = []
+    pg.on('pageerror', lambda e: errs.append(str(e)))
+    pg.goto(APP); pg.wait_for_timeout(1500)
+    pg.click('#btnLayers'); pg.wait_for_timeout(200)
+    moved = ['popPlan', 'popNight', 'popPower', 'popDiag', 'popTrailRec', 'pinLooks', 'lblLooks', 'pinSize', 'pinOp', 'lblOp', 'pinLookReset']
+    check(pg.evaluate(f"{moved}.every(id => document.querySelector('#paneInst #' + id) && !document.querySelector('#layerPop #' + id))")
+          and pg.locator('#layerPop #popSvamp').count() == 0 and pg.locator('#layerPop #trailMin').count() == 1 and pg.locator('#layerPop #popWind').count() == 1,
+          'Kartlager har bara kartlagren: jaktplan, nattläge, spår, sparläge, nålarnas utseende och felsökning ligger under Inställningar, svampkartan har ingen ruta')
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
+    pg.click('#btnMenu'); pg.wait_for_timeout(150)
+    check(pg.inner_text('#tab-svamp') == 'Svampkartan' and pg.inner_text('#tab-installningar') == 'Inställningar', 'sidomenyn har Svampkartan och Inställningar')
+    pg.click('#tab-svamp'); pg.wait_for_timeout(250)
+    check(pg.inner_text('#pTitle') == 'Svampkartan' and pg.is_visible('#svampToggle'), 'Svampkartan slås på och av i sin egen flik')
+    settings(pg)
+    pg.check('#popPower'); pg.wait_for_timeout(100); pg.uncheck('#popPower'); pg.wait_for_timeout(100)
+    check(pg.evaluate('__fk.state().settings.powerSave') is False, 'Sparläge på passet fungerar från Inställningar')
+    pg.locator('#pinLooks .pin-look', has_text='Ring').click(); pg.wait_for_timeout(200)
+    check(pg.evaluate('__fk.state().settings.pinLook.style') == 'ring', 'Nålarnas utseende fungerar från Inställningar')
+    pg.click('#pinLookReset'); pg.wait_for_timeout(200)
+    # Tangentbordet: bara höjden ändras medan man skriver. Då ska panelen, knapparna och kartan stå still.
+    lay = """(() => { const m = __fk.map, c = m.getCenter(), p = document.getElementById('panel'), r = p.getBoundingClientRect();
+      return {mh: m.getSize().y, lat: +c.lat.toFixed(6), ph: p.style.height, sh: getComputedStyle(document.documentElement).getPropertyValue('--sheet-h').trim(),
+              cs: document.documentElement.style.getPropertyValue('--cs'), top: Math.round(r.top), bottom: Math.round(r.bottom), vh: innerHeight}; })()"""
+    pg.evaluate("__fk.setTab('filter'); __fk.setSheet('full', true)"); pg.wait_for_timeout(400)
+    l0 = pg.evaluate(lay)
+    pg.focus('#listSearch'); pg.wait_for_timeout(100)
+    pg.set_viewport_size({'width': 390, 'height': 500}); pg.wait_for_timeout(500)
+    l1 = pg.evaluate(lay)
+    check(l1['vh'] == 500 and (l1['mh'], l1['lat'], l1['ph'], l1['sh'], l1['cs']) == (l0['mh'], l0['lat'], l0['ph'], l0['sh'], l0['cs']),
+          f'tangentbordet öppnas: kartan, panelen och knapparna räknas inte om ({l0} → {l1})')
+    check(l1['top'] >= 0 and l1['bottom'] == 500 and pg.locator('#listSearch').is_visible(), f'tangentbordet öppnas: panelen hålls inom skärmen och sökfältet syns ({l1})')
+    pg.set_viewport_size({'width': 390, 'height': 844}); pg.wait_for_timeout(500)
+    pg.evaluate('document.activeElement.blur()'); pg.wait_for_timeout(1800)
+    l2 = pg.evaluate(lay)
+    check(l2 == l0, f'tangentbordet stängs: allt är som innan ({l2})')
+    # Ändras höjden av något annat än tangentbordet räknas allt om som förut
+    pg.set_viewport_size({'width': 390, 'height': 700}); pg.wait_for_timeout(500)
+    l3 = pg.evaluate(lay)
+    check(l3['mh'] == 700 and l3['ph'] != l0['ph'], f'utan tangentbord räknas kartan och panelen om när höjden ändras ({l3})')
+    pg.focus('#listSearch'); pg.wait_for_timeout(100)
+    pg.set_viewport_size({'width': 700, 'height': 390}); pg.wait_for_timeout(500)
+    check(pg.evaluate(lay)['mh'] == 390, 'vrids telefonen medan man skriver räknas allt om')
+    pg.set_viewport_size({'width': 700, 'height': 300}); pg.wait_for_timeout(500)
+    check(pg.evaluate(lay)['mh'] == 390, 'medan man skriver: höjden ändras utan omritning')
+    pg.evaluate('document.activeElement.blur()'); pg.wait_for_timeout(1900)
+    check(pg.evaluate(lay)['mh'] == 300, 'slutar man skriva och höjden är en annan räknas allt om')
+    # Kronvilt och Dovvilt, också för observationer som sparades med de gamla namnen
+    names = pg.evaluate("__fk.VILT.filter(v => ['kronhjort', 'dovhjort'].includes(v.id)).map(v => v.name).sort().join()")
+    old = pg.evaluate("__fk.heat.data = {x:{a:{sp:'Kronhjort', n:1, lat:1, lng:1, t:Date.now()}, b:{sp:'Dovhjort', n:2, lat:1, lng:1, t:Date.now()}}}, __fk.heatPoints().map(o => o.sp).sort().join()")
+    pg.evaluate("__fk.heat.data = {}")
+    check(names == 'Dovvilt,Kronvilt' and old == 'Dovvilt,Kronvilt', f'kronhjort och dovhjort heter Kronvilt och Dovvilt, också i värmekartan för gamla observationer ({names}; {old})')
+    check(not errs, f'inställningar och tangentbord: inga JS-fel {errs[:2]}')
     ctx.close()
     br.close()
 print('\n' + ('ALLA OK' if not fails else f'{len(fails)} FEL: ' + '; '.join(fails)))

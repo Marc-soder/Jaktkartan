@@ -134,6 +134,17 @@ const rules = { rules: {
           n: {'.validate': 'newData.isString() && newData.val().length <= 80'},
           '$other': {'.validate': false}
         }},
+        // Egen text på kartan: t text, var den står, s storlek i pixlar, c färg och o synlighet (0,1–1)
+        texts: {'$xid': {
+          '.validate': `${KEY('$xid')} && newData.hasChildren(['t','lat','lng'])`,
+          t: {'.validate': 'newData.isString() && newData.val().length >= 1 && newData.val().length <= 80'},
+          lat: {'.validate': 'newData.isNumber() && newData.val() >= -90 && newData.val() <= 90'},
+          lng: {'.validate': 'newData.isNumber() && newData.val() >= -180 && newData.val() <= 180'},
+          s: {'.validate': 'newData.isNumber() && newData.val() >= 10 && newData.val() <= 72'},
+          c: {'.validate': 'newData.isString() && newData.val().matches(/^#[0-9a-f]{6}$/)'},
+          o: {'.validate': 'newData.isNumber() && newData.val() >= 0.1 && newData.val() <= 1'},
+          '$other': {'.validate': false}
+        }},
         '$other': {'.validate': false} }
     },
     pins: {
@@ -250,6 +261,23 @@ const rules = { rules: {
         sp: {'.validate': true}, n: {'.validate': true}, lat: {'.validate': true}, lng: {'.validate': true}, t: {'.validate': true},
         hid: {'.validate': 'newData.isString() && newData.val().length <= 40'},
         kind: {'.validate': "newData.val() === 'obs' || newData.val() === 'kill'"},
+        '$other': {'.validate': false}
+      }
+    },
+    // Fällt vilt för lagets statistik: art, antal, tid, skytt, kön, ålder och jakten. Ingen plats: den finns bara i obsArchive,
+    // som bara jaktledare och admin läser. Alla medlemmar läser listan. Jaktledare och admin skriver: när en jakt avslutas,
+    // när fällt vilt efterregistreras och när något rättas. Nyckeln är densamma som i obsArchive.
+    kills: {
+      '.read': isMember,
+      '$kid': {
+        '.write': canLead,
+        '.validate': `${KEY('$kid')} && newData.hasChildren(['sp','n','t']) && newData.child('sp').isString() && newData.child('sp').val().length >= 1 && newData.child('sp').val().length <= 40 && newData.child('n').isNumber() && newData.child('n').val() >= 1 && newData.child('n').val() <= 999 && newData.child('n').val() % 1 === 0 && newData.child('t').isNumber() && newData.child('t').val() <= now + 60000`,
+        sp: {'.validate': true}, n: {'.validate': true}, t: {'.validate': true},
+        shooter: {'.validate': 'newData.isString() && newData.val().length >= 1 && newData.val().length <= 60'},
+        sex: {'.validate': "newData.val() === 'm' || newData.val() === 'f' || newData.val() === 'u'"},
+        age: {'.validate': "newData.val() === 'ad' || newData.val() === 'juv' || newData.val() === 'u'"},
+        hid: {'.validate': 'newData.isString() && newData.val().length <= 40'},
+        hunt: {'.validate': 'newData.isString() && newData.val().length <= 60'},
         '$other': {'.validate': false}
       }
     },

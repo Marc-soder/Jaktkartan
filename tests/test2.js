@@ -158,6 +158,9 @@ async function mkPage(browser, who, hash, opts){
   return page;
 }
 const W = (p, ms) => p.waitForTimeout(ms || 350);
+// Stänger öppna rutor. Kopieringen kan öppna en ruta en stund efteråt (när urklipp inte är tillåtet),
+// så vänta tills ingen ruta har varit öppen på 0,6 s.
+const closeModals = async P => { for(let i = 0, calm = 0; i < 40 && calm < 3; i++){ if(await P.locator('.modal-back').first().isVisible()){ calm = 0; await P.keyboard.press('Escape'); } else calm++; await W(P, 200); } };
 /* Väntar tills villkoret är sant (eller tiden gått ut) i stället för en fast väntetid. Svarar true om villkoret uppfylldes. */
 const waitFor = async (cond, ms = 5000, step = 100) => { const end = Date.now() + ms;
   for(;;){ if(await cond()) return true; if(Date.now() >= end) return false; await new Promise(r => setTimeout(r, step)); } };
@@ -190,9 +193,9 @@ async function inviteRevokeAll(){
   check((await A.innerText('#paneJakt')).toLowerCase().includes('älglaget') && await A.locator(`#paneJakt .team-row[data-g="${gid}"]`).count() === 1, 'laget visas som en rad under Jakt');
   await A.click('#btnMenu'); await W(A, 150);
   check(await A.isVisible('#drawer') && await A.locator(`#drTeams [data-team="${gid}"]`).count() === 1 && (await A.innerText('#drawer')).includes('Älglaget'), 'sidomenyn visar jaktlaget under Jakt');
-  check((await A.locator('#drawer .dr-item').allInnerTexts()).join() === 'Mitt konto,Kalender,Jakt,Vilt,Sök och filter,Data,Svamp,Introduktion', `menyns ordning: ${(await A.locator('#drawer .dr-item').allInnerTexts()).join()}`);
+  check((await A.locator('#drawer .dr-item').allInnerTexts()).join() === 'Mitt konto,Kalender,Jakt,Vilt,Sök och filter,Data,Svampkartan,Inställningar,Introduktion', `menyns ordning: ${(await A.locator('#drawer .dr-item').allInnerTexts()).join()}`);
   await A.click(`#drTeams [data-team="${gid}"]`); await W(A, 300);
-  check(!(await A.isVisible('#drawer')) && (await A.innerText('#pTitle')) === 'Älglaget' && await A.isVisible('#subTabs') && (await A.locator('#subTabs .stab').allInnerTexts()).join() === 'JAKT,PLANERA,OMRÅDEN,MEDLEMMAR', 'jaktlaget öppnas nerifrån med flikarna Jakt, Planera, Områden och Medlemmar');
+  check(!(await A.isVisible('#drawer')) && (await A.innerText('#pTitle')) === 'Älglaget' && await A.isVisible('#subTabs') && (await A.locator('#subTabs .stab').allInnerTexts()).join() === 'JAKT,PLANERA,OMRÅDEN,MEDLEMMAR,STATISTIK', 'jaktlaget öppnas nerifrån med flikarna Jakt, Planera, Områden, Medlemmar och Statistik');
   await A.click('#sub-med'); await W(A, 200);
   check((await A.innerText('#paneJakt')).toLowerCase().includes('medlemmar och rättigheter') && await A.locator('#paneJakt [data-j="invite"]').count() === 1, 'fliken Medlemmar visar medlemmarna och Bjud in');
   await A.click('#pBack'); await W(A, 200);
@@ -214,6 +217,10 @@ async function inviteRevokeAll(){
   check(((data.groups[gid].areas[aid].lines || {})['l-1'] || {}).n === 'Stigen till tornet', 'egen stig i delat område sparas i laget');
   await A.evaluate(a => { const ar = __fk.state().areas.find(x => x.id === a); delete ar.lines['l-1']; ar.lines['l-2'] = {k:'road', p:'58.72000,14.60000;58.72300,14.60800'}; ar.updated = Date.now(); document.querySelector('#btnZoomOut').click(); }, aid); await W(A, 600);
   check(JSON.stringify(Object.keys(data.groups[gid].areas[aid].lines || {})) === '["l-2"]', 'ändrade vägar i delat område synkas (borttagen stig försvinner)');
+  await A.evaluate(a => { const ar = __fk.state().areas.find(x => x.id === a); ar.texts = {'x-1': {t:'Gamla tallen', lat:58.7225, lng:14.6075, s:24, c:'#1d4ed8', o:0.7}}; ar.updated = Date.now(); document.querySelector('#btnZoomIn').click(); }, aid); await W(A, 600);
+  const tx1 = (data.groups[gid].areas[aid].texts || {})['x-1'] || {}, tx1s = JSON.stringify(Object.keys(tx1).sort().map(k => [k, tx1[k]]));
+  check(tx1s === JSON.stringify([['c', '#1d4ed8'], ['lat', 58.7225], ['lng', 14.6075], ['o', 0.7], ['s', 24], ['t', 'Gamla tallen']]), `text på kartan i delat område sparas i laget, med storlek, färg och synlighet (${tx1s})`);
+  await A.click('#btnZoomOut'); await W(A, 400);   // samma zoom som förut för resten av testet
   // ---- Inbjudan ----
   await team(A, 'omr');
   check((await A.innerText('#paneJakt')).includes('Exempel: Jaktmarken') && await A.locator(`#paneJakt [data-act="area-edit"][data-id="${aid}"]`).count() === 1, 'fliken Områden visar lagets delade område');
@@ -247,7 +254,7 @@ async function inviteRevokeAll(){
   check(data.groups[gid].members.bob && data.groups[gid].members.bob.role === 'editor' && !rq() && data.userGroups.bob[gid] === 'member', 'Alice godkänner: Bob blev medlem med rätt roll');
   check((await B.innerText('#toast')).includes('godkänd') && !(await B.innerText('#paneJakt')).toLowerCase().includes('väntar på godkännande'), 'Bob får besked om att han är godkänd');
   // Kod som flera kan använda, utan godkännande: återkallas när en medlem som använt den tas bort
-  await A.click('[data-j="invite"]'); await A.selectOption('#ivRole', 'viewer'); await A.uncheck('#ivOnce'); await A.uncheck('#ivApprove'); await A.click('#ivOk'); await W(A, 400); await A.keyboard.press('Escape');
+  await A.click('[data-j="invite"]'); await A.selectOption('#ivRole', 'viewer'); await A.uncheck('#ivOnce'); await A.uncheck('#ivApprove'); await A.click('#ivOk'); await W(A, 400); await closeModals(A);
   const inv2 = Object.keys(data.invites).find(c => c !== inv);
   await E.evaluate(c => __fk.joinByCode(c), inv2); await W(E, 600);
   check(data.groups[gid].members.eve && data.groups[gid].members.eve.role === 'viewer' && !data.invites[inv2].usedBy, 'en kod för flera utan godkännande ger medlemskap direkt, som förut');
@@ -256,7 +263,8 @@ async function inviteRevokeAll(){
   await W(E, 600); await E.evaluate(c => __fk.joinByCode(c), inv2); await W(E, 500);
   check(!data.groups[gid].members.eve && (await E.innerText('#toast')).includes('hittades inte'), 'den borttagna kan inte gå med igen med samma kod');
   // Återkalla en inbjudan, och neka en förfrågan
-  await A.click('[data-j="invite"]'); await A.click('#ivOk'); await W(A, 400); await A.keyboard.press('Escape');
+  { const n = Object.keys(data.invites || {}).length;   // vänta tills inbjudan är sparad (rutan stängs och koden kopieras då)
+    await A.click('[data-j="invite"]'); await A.click('#ivOk'); await waitFor(() => Object.keys(data.invites || {}).length > n, 4000); await W(A, 400); await closeModals(A); }
   const inv3 = Object.keys(data.invites).find(c => c !== inv);
   await team(A, 'med'); await A.click(`[data-j="inv-del"][data-c="${inv3}"]`); await A.click(`[data-j="inv-del"][data-c="${inv3}"]`); await W(A, 500);
   await E.evaluate(c => __fk.joinByCode(c), inv3); await W(E, 500);
@@ -273,6 +281,7 @@ async function inviteRevokeAll(){
   let sb = await st(B);
   check((sb.areas.find(a => a.id === aid) || {}).border === data.groups[gid].areas[aid].border && await B.evaluate(() => { let n = 0; __fk.map.eachLayer(l => { if(l instanceof L.Polygon && l.options.className !== 'wind-sector') n++; }); return n; }) === 2, 'Bob ser lagets gräns på kartan');
   check((((sb.areas.find(a => a.id === aid) || {}).lines || {})['l-2'] || {}).k === 'road' && await B.evaluate(() => { let n = 0; __fk.map.eachLayer(l => { if(l instanceof L.Polyline && !(l instanceof L.Polygon) && l.options.color === '#8a4b12') n++; }); return n; }) === 1, 'Bob ser lagets egna väg på kartan');
+  check(await B.evaluate(() => { const e = document.querySelector('.map-text.user-text span'); return e && e.textContent === 'Gamla tallen' && getComputedStyle(e).fontSize === '24px' && getComputedStyle(e).opacity === '0.7'; }), 'Bob ser lagets text på kartan i samma storlek och synlighet');
   check(sb.pins.length === 13 && sb.areas.length === 3, `Bob ser sina 8 egna + 5 delade nålar (${sb.pins.length}) och 3 områden`);
   // Bob lägger till en nål i det delade området
   await B.evaluate(a => __fk.openPinForm({lat:58.73, lng:14.6, areaId:a}), aid); await W(B, 200);
@@ -822,7 +831,7 @@ async function inviteRevokeAll(){
     await B.click('.leaflet-popup [data-pk="next"][data-d="k2"]'); await W(B, 600);
     check(P().next === 'k2', 'Nästa såt i passets ruta gör den såten till nästa');
     await popPin(B);
-    await B.click('.leaflet-popup [data-pk="call"]'); await W(B, 800);
+    await B.click('.leaflet-popup [data-pk="call"]'); await waitFor(() => P().call, 4000);   // två skrivningar efter varandra: samlingsplatsen, sedan kallelsen
     const pinName = await B.evaluate(k => __fk.pinById(k).name, pA), ms = Object.entries(P().meets || {});
     check(ms.length === 1 && ms[0][1].name === pinName && Math.abs(ms[0][1].lat - pa.lat) < 1e-9 && P().call && P().call.mid === ms[0][0] && P().call.name === pinName, `Återsamling här skapar en samlingsplats vid passet och kallar alla dit (${JSON.stringify(P().call)})`);
     await popPin(B);
@@ -831,6 +840,14 @@ async function inviteRevokeAll(){
     // Såtens namn på kartan
     const lbl = (Q, t) => Q.evaluate(t => { let r = null; __fk.planLayer().eachLayer(l => { const e = l.getElement && l.getElement(); if(e && e.classList.contains('plan-lbl') && e.textContent.includes(t)) r = {tap:e.classList.contains('leaflet-interactive')}; }); return r; }, t);
     const tapLbl = (Q, t) => Q.evaluate(t => { __fk.planLayer().eachLayer(l => { const e = l.getElement && l.getElement(); if(e && e.classList.contains('plan-lbl') && e.textContent.includes(t)) l.fire('click', {latlng:l.getLatLng()}); }); }, t);
+    // Planlagret byggs inte om när inget i planen har ändrats, men direkt när planen ändras
+    { const mark = () => B.evaluate(() => { let n = 0, all = 0; __fk.planLayer().eachLayer(l => { all++; if(l._jk) n++; l._jk = 1; }); return [n, all]; });
+      const [, all0] = await mark(); await B.evaluate(() => __fk.renderAll()); await W(B, 100);
+      const [kept] = await mark();
+      await B.evaluate(([g, h]) => firebase.database().ref(`groups/${g}/huntPlan/${h}/show/zz`).set(true), [gid, hid]); await W(B, 400);
+      const [kept2] = await mark();
+      await B.evaluate(([g, h]) => firebase.database().ref(`groups/${g}/huntPlan/${h}/show/zz`).remove(), [gid, hid]); await W(B, 400);
+      check(all0 > 0 && kept === all0 && kept2 === 0, `planen på kartan ritas bara om när planen ändras (${all0} lager, ${kept} kvar efter omritning, ${kept2} kvar efter ändring)`); }
     check((await lbl(B, 'Såt Syd') || {}).tap && !((await lbl(C, 'Såt Syd')) || {tap:true}).tap, 'såtens namn på kartan går att trycka på för jaktledaren, inte för gästen');
     await tapLbl(B, 'Såt Syd'); await W(B, 300);
     check(await B.locator('.leaflet-popup .drive-pp [data-dk="start"]').count() === 1 && await B.locator('.leaflet-popup .drive-pp [data-dk="next"]').count() === 0 && await B.inputValue('.leaflet-popup select[data-dk="meet"]') === ms[0][0], 'såtens ruta har Starta såten och visar samlingsplatsen efter den');
@@ -921,7 +938,7 @@ async function inviteRevokeAll(){
   check(Object.keys(keys().alice || {}).length === 1 && Object.keys(keys().bob || {}).length === 1 && carlKey && carlKey.hid === hid && carlKey.name === 'Carl Gäst', 'varje deltagare har publicerat sin nyckel, gästens är märkt med jakten');
   const msgs = () => Object.values(((data.groups[gid].huntMsg || {})[hid]) || {});
   await team(B, 'jakt');
-  check((await B.locator('#subTabs .stab').allInnerTexts()).join() === 'JAKT,CHATT,OMRÅDEN,MEDLEMMAR' && await B.isVisible('#btnBell'), `under en pågående jakt har laget fliken Chatt i stället för Planera, och klockan syns (${(await B.locator('#subTabs .stab').allInnerTexts()).join()})`);
+  check((await B.locator('#subTabs .stab').allInnerTexts()).join() === 'JAKT,CHATT,OMRÅDEN,MEDLEMMAR,STATISTIK' && await B.isVisible('#btnBell'), `under en pågående jakt har laget fliken Chatt i stället för Planera, och klockan syns (${(await B.locator('#subTabs .stab').allInnerTexts()).join()})`);
   check(await B.locator(`#hc-${gid}-${hid} [data-j="plan"]`).count() === 1, 'planeringen nås med knappen Planera i jakten');
   await team(B, 'chat');
   await B.click(`[data-j="msg-new"][data-h="${hid}"]`); await W(B, 200);
@@ -1611,20 +1628,20 @@ async function inviteRevokeAll(){
   // Kommande jakt: delningen startar själv när jakten startar och slutar när den är slut
   const h2 = 'h2kvall', t2 = Date.now();
   await B.evaluate(() => { __fk.cloud.cleanAfter = 3000; });   // i appen: en timme efter sluttiden
-  await B.evaluate(([g, h, t]) => firebase.database().ref().update({[`groups/${g}/hunts/${h}`]: {name:'Kvällsjakt', day:'2026-11-14', starts:t + 5000, expires:t + 16000, code:'KVALL234', by:'bob', created:t, areas:{}, species:{}}, 'huntCodes/KVALL234': {gid:g, hid:h, expires:t + 16000}}), [gid, h2, t2]); await W(A, 500);
+  await B.evaluate(([g, h, t]) => firebase.database().ref().update({[`groups/${g}/hunts/${h}`]: {name:'Kvällsjakt', day:'2026-11-14', starts:t + 9000, expires:t + 20000, code:'KVALL234', by:'bob', created:t, areas:{}, species:{}}, 'huntCodes/KVALL234': {gid:g, hid:h, expires:t + 20000}}), [gid, h2, t2]); await W(A, 500);
   check((await A.innerText('#paneJakt')).includes('Kvällsjakt') && (await A.innerText('#paneJakt')).includes('startar automatiskt'), 'Alice ser den kommande jakten under fliken Jakt');
   await team(A, 'plan');
   check((await A.innerText('#paneJakt')).includes('Kvällsjakt') && (await A.innerText('#paneJakt')).includes('KOMMANDE'), 'och med kort och svarsknappar under Planera');
   await A.click(`[data-j="rsvp"][data-h="${h2}"]`); await W(A, 600); await team(A, 'jakt');
   const hp2 = () => ((data.groups[gid].huntPos || {})[h2] || {});
   check(((data.groups[gid].huntRsvp || {})[h2] || {}).alice && !(await A.isChecked('#shareToggle')) && !hp2().alice, 'Alice deltar i kvällsjakten, men inget delas innan den startar');
-  await A.waitForTimeout(Math.max(0, t2 + 5000 - Date.now()) + 1800);
+  await A.waitForTimeout(Math.max(0, t2 + 9000 - Date.now()) + 1800);
   check(await A.isChecked('#shareToggle') && hp2().alice && !hp().alice, 'när kvällsjakten startar delas Alices position automatiskt, bara i den jakten');
-  await A.waitForTimeout(Math.max(0, t2 + 16000 - Date.now()) + 1800);
+  await A.waitForTimeout(Math.max(0, t2 + 20000 - Date.now()) + 1800);
   check(!(await A.isChecked('#shareToggle')) && (await A.evaluate(() => __fk.cloud.sharing)) === false, 'när kvällsjakten är slut slutar delningen av sig själv');
   await team(B, 'jakt');
   check(!!data.groups[gid].hunts[h2] && (await B.innerText('#paneJakt')).includes('Tas bort automatiskt'), 'en jakt som passerat sluttiden finns kvar en stund, med besked om när den tas bort');
-  await B.waitForTimeout(Math.max(0, t2 + 16000 + 3000 - Date.now()) + 2500);
+  await B.waitForTimeout(Math.max(0, t2 + 20000 + 3000 - Date.now()) + 2500);
   check(!data.groups[gid].hunts[h2] && !(data.groups[gid].huntRsvp || {})[h2] && !(data.groups[gid].huntPos || {})[h2] && !(data.huntCodes || {})['KVALL234'], 'kvällsjakten städas bort av sig själv efter sluttiden, med kod, svar och positioner');
   await B.evaluate(() => { __fk.cloud.cleanAfter = 3600000; });
   // Ingen jaktledare öppnar appen: en vanlig medlem tar bort jaktens delade data en timme efter sluttiden
@@ -1822,12 +1839,31 @@ async function inviteRevokeAll(){
     check(H3().day === `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}` && H3().expires === want && H3().starts <= Date.now() && data.huntCodes[H3().code].expires === want && exp0 !== want, 'jakten startar i dag, med samma sluttid på dagen, och jaktkoden följer med'); }
   await team(B, 'jakt'); await B.click(`[data-j="hunt-end"][data-h="${h3}"]`); await B.click(`[data-j="hunt-end"][data-h="${h3}"]`); await W(B, 900);
   check(!data.groups[gid].hunts[h3] && !(data.groups[gid].huntRsvp || {})[h3], 'den extra jakten är avslutad');
+  // Ett fällt vilt i jakten (långt från jaktmarken, så att värmekartans filter nedan inte påverkas)
+  const killT = Date.now() - 60000, huntName = data.groups[gid].hunts[hid].name;
+  ((data.groups[gid].huntObs = data.groups[gid].huntObs || {})[hid] = data.groups[gid].huntObs[hid] || {}).kx1 = {sp:'Älg', n:1, lat:59.5, lng:15.5, t:killT, by:'bob', name:'Bob', kind:'kill', sex:'m', age:'ad', shooter:'Bob'};
+  await pump(); await W(B, 300);
   // ---- Avsluta jakten ----
   await B.click('[data-j="hunt-end"]'); await B.click('[data-j="hunt-end"]'); await W(B, 900);
   check(!data.groups[gid].hunts && !data.huntCodes && !(data.groups[gid].guests || {})['anon-carl'], 'jakten, koden och gästposten är borta');
   check(!data.groups[gid].huntPos && !data.groups[gid].huntTrail && !data.groups[gid].huntObs && !data.groups[gid].huntPlan && !data.groups[gid].huntRsvp && !data.groups[gid].huntMsg && !data.groups[gid].huntCheck && !data.groups[gid].huntPhone && !(data.groups[gid].msgKeys || {})['anon-carl'], 'jaktens positioner, spår, observationer, plan, svar, meddelanden, telefonnummer och gästens nyckel raderades när jakten avslutades');
-  const arch = Object.values(data.groups[gid].obsArchive || {});
+  const arch = Object.entries(data.groups[gid].obsArchive || {}).filter(([k]) => k !== 'kx1').map(([, o]) => o);
   check(arch.length === 2 && arch.every(o => !o.by && !o.name && !o.note && o.hid === hid && o.kind === 'obs') && arch.map(o => o.sp + o.n).sort().join() === 'Rådjur2,Vildsvin1', 'observationerna arkiverades utan namn när jakten avslutades');
+  // ---- Statistik över fällt vilt ----
+  { const srt = o => JSON.stringify(Object.entries(o || {}).sort());
+    check(srt((data.groups[gid].kills || {}).kx1) === srt({sp:'Älg', n:1, t:killT, shooter:'Bob', sex:'m', age:'ad', hid, hunt:huntName}) && data.groups[gid].obsArchive.kx1.kind === 'kill' && !data.groups[gid].obsArchive.kx1.shooter,
+      `fällt vilt följer med till lagets statistik med skytt, kön, ålder och jakt, men arkivet får ingen skytt (${srt((data.groups[gid].kills || {}).kx1)})`);
+    await team(A, 'stat'); await W(A, 300);
+    const sa = await A.innerText('#paneJakt');
+    check(sa.includes('1\ndjur fällt') || sa.includes('1 djur fällt'), `statistiken visar antalet för jaktåret (${sa.slice(0, 80).replace(/\n/g, ' ')})`);
+    check(sa.includes('Älg') && sa.includes('1 hane') && sa.includes('Bob') && sa.includes(huntName) && await A.locator('[data-j="kill-del"]').count() === 1, 'statistiken visar art, kön, skytt och jakt, och admin kan ta bort');
+    await A.screenshot({path:shot('a_stat.png')});
+    data.groups[gid].members.alice.role = 'viewer'; await pump(); await W(A, 400); await team(A, 'stat');
+    check((await A.innerText('#paneJakt')).includes('Bob') && await A.locator('[data-j="kill-del"]').count() === 0, 'en vanlig medlem ser statistiken men kan inte ta bort');
+    data.groups[gid].members.alice.role = 'admin'; await pump(); await W(A, 400);
+    await team(B, 'stat'); await B.click('[data-j="kill-del"]'); await B.click('[data-j="kill-del"]'); await W(B, 800);
+    check(!(data.groups[gid].kills || {}).kx1 && !data.groups[gid].obsArchive.kx1 && (await B.innerText('#paneJakt')).includes('Inget fällt vilt'), 'jaktledaren tar bort ett felaktigt fällt vilt ur både statistiken och arkivet');
+    await team(A, 'jakt'); await team(B, 'jakt'); }
   // ---- Värmekarta ----
   await A.click('#btnLayers'); await W(A, 200);
   check(await A.isVisible('#heatBox') && !(await A.isChecked('#popHeat')), 'admin ser värmekartan i lagermenyn, avstängd från början');
@@ -1852,6 +1888,49 @@ async function inviteRevokeAll(){
   await B.click('#btnLayers'); await W(B, 200);
   check(await B.isVisible('#heatBox'), 'jaktledaren ser värmekartan');
   await B.keyboard.press('Escape');
+  // ---- Efterregistrering: en skytt missade att lägga in en observation, jaktledaren lägger in den i efterhand ----
+  { await team(B, 'jakt');
+    check(await B.isVisible('[data-j="obs-late"]') && await B.isVisible('[data-j="kill-late"]'), 'jaktledaren kan efterregistrera observationer och fällt vilt efter jakten');
+    data.groups[gid].members.alice.role = 'viewer'; await pump(); await W(A, 300); await team(A, 'jakt');
+    check(!(await A.isVisible('[data-j="obs-late"]')), 'en medlem som inte är jaktledare ser inte efterregistreringen');
+    data.groups[gid].members.alice.role = 'admin'; await pump(); await W(A, 300);
+    const n0 = Object.keys(data.groups[gid].obsArchive).length;
+    await B.click('[data-j="obs-late"]'); await W(B, 400);
+    check((await B.innerText('#placeOk')) === 'Viltet sågs här', 'efterregistreringen börjar med var viltet sågs');
+    const at = await B.evaluate(() => { const c = __fk.crossLatLng(); return {lat:+c.lat.toFixed(6), lng:+c.lng.toFixed(6)}; });
+    await B.click('#placeOk'); await W(B, 300);
+    const p2 = v => String(v).padStart(2, '0'), d = new Date(Date.now() - 2 * 3600000), when = new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()).getTime();
+    const val = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`;
+    // Senare än nu går inte
+    const fut = new Date(Date.now() + 2 * 86400000);
+    await B.fill('#loT', `${fut.getFullYear()}-${p2(fut.getMonth() + 1)}-${p2(fut.getDate())}T08:00`); await B.click('#loForm [type="submit"]'); await W(B, 400);
+    check((await B.innerText('#toast')).includes('senare än nu') && Object.keys(data.groups[gid].obsArchive).length === n0, 'en tid i framtiden sparas inte');
+    await B.selectOption('#loSp', 'Älg'); await B.fill('#loN', '2'); await B.fill('#loT', val); await B.click('#loForm [type="submit"]'); await W(B, 800);
+    const added = Object.entries(data.groups[gid].obsArchive).filter(([, o]) => o.sp === 'Älg');
+    check(added.length === 1 && JSON.stringify(Object.entries(added[0][1]).sort()) === JSON.stringify(Object.entries({sp:'Älg', n:2, lat:at.lat, lng:at.lng, t:when, kind:'obs'}).sort()),
+      `observationen sparas i arkivet utan namn, med platsen och tiden man valde (${JSON.stringify(added[0] && added[0][1])})`);
+    check((await B.innerText('#toast')).startsWith('Efterregistrerat: Älg × 2') && await B.isVisible('[data-j="late-undo"]'), 'jaktledaren får besked och kan ångra');
+    await W(A, 400);
+    check((await A.innerText('#heatNote')).includes('5 djur i 3 observationer'), `den syns i värmekartan: ${await A.innerText('#heatNote')}`);
+    // Fällt vilt
+    await B.click('[data-j="kill-late"]'); await W(B, 400);
+    check((await B.innerText('#placeOk')) === 'Viltet fälldes här', 'fällt vilt: placeringen säger var viltet fälldes');
+    await B.click('#placeOk'); await B.waitForSelector('#loShooters', {state:'attached', timeout:5000}).catch(() => {});
+    check(await B.locator('#loShooters option[value="Bob Test"]').count() === 1, 'skytten kan väljas bland lagets medlemmar');
+    await B.selectOption('#loSp', '__other'); await B.fill('#loOther', 'Mårdhund'); await B.selectOption('#loSex', 'f'); await B.selectOption('#loAge', 'juv'); await B.fill('#loShooter', 'Eva Exempel');
+    await B.fill('#loT', val); await B.click('#loForm [type="submit"]'); await W(B, 800);
+    const kill = Object.entries(data.groups[gid].obsArchive).find(([, o]) => o.sp === 'Mårdhund');
+    check(kill && kill[1].kind === 'kill' && kill[1].n === 1 && kill[1].t === when && !kill[1].shooter, 'fällt vilt efterregistreras som fällt i arkivet, även med eget namn på viltet');
+    const kk = kill && (data.groups[gid].kills || {})[kill[0]];
+    check(kk && JSON.stringify(Object.entries(kk).sort()) === JSON.stringify(Object.entries({sp:'Mårdhund', n:1, t:when, shooter:'Eva Exempel', sex:'f', age:'juv'}).sort()), `och i statistiken med skytt, kön och ålder (${JSON.stringify(kk)})`);
+    await team(B, 'stat');
+    check((await B.innerText('#paneJakt')).includes('Eva Exempel'), 'skytten syns i statistiken');
+    await team(B, 'jakt');
+    // Ångra tar bara bort den senaste
+    await B.click('[data-j="late-undo"]'); await W(B, 800);
+    check(!Object.values(data.groups[gid].obsArchive).some(o => o.sp === 'Mårdhund') && !Object.values(data.groups[gid].kills || {}).some(o => o.sp === 'Mårdhund') && Object.values(data.groups[gid].obsArchive).some(o => o.sp === 'Älg') && !(await B.isVisible('[data-j="late-undo"]')),
+      'Ångra tar bort den senaste efterregistreringen');
+    delete data.groups[gid].obsArchive[added[0][0]]; await pump(); await W(A, 300); }
   await W(A, 300);
   check(await A.locator('.obs-icon').count() === 0 && !(await A.isVisible('#btnObs')), 'efter jakten syns inga observationer och ingen kikare');
   await W(B, 300); await team(A, 'jakt');

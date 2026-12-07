@@ -729,13 +729,13 @@ with sync_playwright() as p:
     c3 = pg.evaluate(ctrls)
     check(c3['cs'] == 44 and c3['cols'] == 1, f'döljs knappar blir de stora igen {c3}')
     # Felsökning: en ruta som räknar vad appen gör
-    pg.evaluate("__fk.setSheet('peek', true)"); pg.click('#btnLayers'); pg.wait_for_timeout(300)
+    pg.evaluate("__fk.setSheet('peek', true)"); nav(pg, 'installningar'); pg.wait_for_timeout(300)
     pg.check('#popDiag'); pg.wait_for_timeout(100); pg.evaluate('__fk.renderAll(); __fk.renderAll()'); pg.wait_for_timeout(1200)
     dg = pg.inner_text('#diagBox') if pg.is_visible('#diagBox') else ''
     check('Felsökning' in dg and 'renderAll: ' in dg and 'sparläge av' in dg and pg.evaluate("localStorage.getItem('jk.diag')") == '1', f'Felsökning visar en ruta som räknar omritningar ({dg[:80]!r})')
     pg.reload(); pg.wait_for_timeout(1200)
     check(pg.is_visible('#diagBox'), 'felsökningen är kvar efter omstart')
-    pg.click('#btnLayers'); pg.wait_for_timeout(300); pg.uncheck('#popDiag'); pg.wait_for_timeout(200)
+    nav(pg, 'installningar'); pg.wait_for_timeout(300); pg.uncheck('#popDiag'); pg.wait_for_timeout(200)
     check(not pg.is_visible('#diagBox') and pg.evaluate("window.__diag") is None, 'och går att stänga av')
     check(not errs, f'kartknapparna: inga JS-fel {errs[:2]}')
     ctx.close()

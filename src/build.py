@@ -21,15 +21,9 @@ INJECT = ['vilt.js', 'native.js', 'cloud.js', 'loupe.js', 'border.js', 'overlay.
           'mesh.js', 'meshradio.js', 'offmap.js', 'sos.js', 'cal.js', 'docs.js', 'intro.js']
 
 
-def parts(rules):
-    """(filnamn, kod) för varje fil i INJECT. cloud.js får reglerna inbyggda."""
-    out = []
-    for name in INJECT:
-        code = read(os.path.join(SRC, name))
-        if name == 'cloud.js':
-            code = code.replace("/*RULES_JSON*/''", json.dumps(rules, ensure_ascii=False))
-        out.append((name, code))
-    return out
+def parts():
+    """(filnamn, kod) för varje fil i INJECT."""
+    return [(name, read(os.path.join(SRC, name))) for name in INJECT]
 
 
 def rules_json():
@@ -42,12 +36,21 @@ def build():
     css = read(os.path.join(LEAFLET, 'leaflet.css'))
     js = read(os.path.join(LEAFLET, 'leaflet.js')).replace('//# sourceMappingURL=leaflet.js.map', '')
     rules = rules_json()
-    inj = '\n'.join(code for _, code in parts(rules))
+    inj = '\n'.join(code for _, code in parts())
     for k in ('/*LEAFLET_CSS*/', '/*LEAFLET_JS*/', '/*INJECT*/'):
         assert src.count(k) == 1, k
     assert '</script' not in inj
-    html = src.replace('/*INJECT*/', inj).replace('/*LEAFLET_CSS*/', css).replace('/*LEAFLET_JS*/', js.replace('</script', '<\\/script'))
+    # Sidans skript (det med /*INJECT*/) minifieras med terser (src/minify.js). Reglerna ligger bredvid i database.rules.json.
+    at = src.index('/*INJECT*/')
+    a = src.rindex('<script>\n', 0, at) + len('<script>\n'); b = src.index('\n</script>', at)
+    main = minify(src[a:b].replace('/*INJECT*/', inj))
+    assert '</script' not in main
+    html = (src[:a] + main + src[b:]).replace('/*LEAFLET_CSS*/', css).replace('/*LEAFLET_JS*/', js.replace('</script', '<\\/script'))
     return html, rules
+
+
+def minify(code):
+    return subprocess.run(['node', os.path.join(SRC, 'minify.js')], input=code.encode('utf-8'), capture_output=True, check=True).stdout.decode('utf-8')
 
 
 def outputs():

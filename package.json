@@ -30,6 +30,7 @@
     "leaflet": "1.9.4",
     "pdfjs-dist": "6.5.438",
     "playwright": "1.56.1",
-    "targaryen": "3.1.0"
+    "targaryen": "3.1.0",
+    "terser": "5.51.4"
   }
 }
