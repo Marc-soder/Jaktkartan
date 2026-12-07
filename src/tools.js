@@ -70,9 +70,13 @@ function windAnim(on){
   wind.canvas.hidden = false;
   if(!wind.raf && !wind.tmo) wind.raf = requestAnimationFrame(windFrame);
 }
+/* Medan kartlagermenyn, sidomenyn eller en ruta är öppen står vindpilarna och kompassen still. Annars ritas kartan under
+   menyn om 10–20 gånger i sekunden, och på en del Android-telefoner flimrar menyn då. De fortsätter när menyn stängs. */
+const calm = () => !$('#layerPop').hidden || !$('#drawer').hidden || !!modalEl;
 function windFrame(t){
   wind.raf = 0;
   const d = windCur(), cv = wind.canvas; if(!d || !cv || cv.hidden) return;
+  if(calm()){ wind.tmo = setTimeout(() => { wind.tmo = 0; wind.raf = requestAnimationFrame(windFrame); }, 300); return; }
   // Kom skärmuppdateringen för tidigt: vänta på nästa (aldrig tätare än WIND_FRAME_MS)
   if(t - (wind.lastT || 0) < WIND_FRAME_MS - 4){ wind.raf = requestAnimationFrame(windFrame); return; }
   wind.lastT = t;
@@ -104,7 +108,7 @@ function windFrame(t){
       }
     }
     g.restore();
-    wind.frames = (wind.frames || 0) + 1;
+    wind.frames = (wind.frames || 0) + 1; diagHit('vindpilar ritas');
   }
   // Pilarna ritas om tio gånger i sekunden, med eller utan sparläge. Nästa bild väntar på skärmuppdateringen
   // (requestAnimationFrame), därför startas väntan en halv skärmuppdatering tidigare. Med släckt skärm pausar
@@ -322,10 +326,10 @@ function onOrient(e){
   if(hd == null) return;
   diagHit('kompass');
   compass.heading = ((hd + screenAngle()) % 360 + 360) % 360;
-  if(compass.raf || (typeof pocket !== 'undefined' && pocket.on)) return;
+  if(compass.raf || (typeof pocket !== 'undefined' && pocket.on) || calm()) return;
   // Kompassen ritas om högst 20 gånger i sekunden, i sparläget högst tio
   const wait = Math.max(0, (power.on ? POWER_FRAME_MS : COMPASS_FRAME_MS) - (Date.now() - compass.last));
-  const draw = () => { compass.raf = 0; compass.last = Date.now(); const was = compass.bad; renderHeading(); if(compass.bad !== was) powerUpdate(); };
+  const draw = () => { compass.raf = 0; compass.last = Date.now(); diagHit('kompassen ritas'); const was = compass.bad; renderHeading(); if(compass.bad !== was) powerUpdate(); };
   compass.raf = wait ? setTimeout(() => requestAnimationFrame(draw), wait) : requestAnimationFrame(draw);
 }
 /* Kompassen uppe till vänster. Syns på telefon (och på dator om den ger en riktning). */
@@ -437,7 +441,7 @@ function inRing(pt, ring){
   }
   return inside;
 }
-function heatAll(){ const out = []; for(const [gid, d] of Object.entries(heat.data)) for(const o of Object.values(d || {})) if(o && typeof o.lat === 'number') out.push(Object.assign({gid}, o)); return out; }
+function heatAll(){ const out = []; for(const [gid, d] of Object.entries(heat.data)) for(const o of Object.values(d || {})) if(o && typeof o.lat === 'number') out.push(Object.assign({gid}, o, {sp:spName(o.sp)})); return out; }
 function heatPoints(){
   const f = heatFilter(), [t0, t1] = heatRange(f.period), area = f.area && areaById(f.area), rings = area ? areaRings(area) : null;
   return heatAll().filter(o => (!f.sp || o.sp === f.sp) && o.t >= t0 && o.t < t1 && (!rings || rings.some(r => inRing(o, r))));

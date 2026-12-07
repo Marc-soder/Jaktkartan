@@ -698,7 +698,7 @@ const seasonName = y => `${y}/${String(y + 1).slice(2)}`;
 let statSeason = null;   // valt jaktår i statistiken (null: det här jaktåret)
 function statsHtml(g){
   if(g.killsErr) return '<p class="note">Statistiken kunde inte läsas. Jaktledaren eller admin behöver publicera de nya reglerna i Firebase.</p>';
-  const all = Object.entries(g.kills || {}).filter(([, k]) => k && typeof k.t === 'number').map(([kid, k]) => Object.assign({kid}, k));
+  const all = Object.entries(g.kills || {}).filter(([, k]) => k && typeof k.t === 'number').map(([kid, k]) => Object.assign({kid}, k, {sp:spName(k.sp)}));
   const now = seasonOf(Date.now()), years = [...new Set([now, ...all.map(k => seasonOf(k.t))])].sort((a, b) => b - a), y = years.includes(statSeason) ? statSeason : now;
   const ks = all.filter(k => seasonOf(k.t) === y).sort((a, b) => b.t - a.t), lead = canLeadGroup(g);
   const tot = ks.reduce((n, k) => n + (k.n || 1), 0);

@@ -36,8 +36,8 @@ const VILT = (() => {
     S('alg','Älg','d',623,[],{lic:'Jakttid och tilldelning beslutas av länsstyrelsen (licens- eller älgskötselområde).'}),
     S('radjur','Rådjur','d',565,[all([['08-16','09-30'],['05-01','06-15']],{cls:'Hornbärande',note:SV}), all(['09-01','09-30'],{cls:'Kid',note:SV}), all(['10-01','01-31'],{cls:'Alla djur'})]),
     S('vildsvin','Vildsvin','d',612,[all(['04-01','01-31'],{cls:'Alla utom sugga som följs av randiga eller bruna små kultingar'}), all(['07-01','06-30'],{cls:'Årsunge'})]),
-    S('dovhjort','Dovhjort','d',499,[all([['10-01','10-20'],['11-16','02-29']],{cls:'Alla djur'}), all(['09-01','09-30'],{cls:'Hornbärande djur och kalv',note:SV}), all([['10-21','11-15'],['03-01','03-31']],{cls:'Hind och kalv',note:'1–31 mars endast smyg- eller vaktjakt'})]),
-    S('kronhjort','Kronhjort','d',537,[
+    S('dovhjort','Dovvilt','d',499,[all([['10-01','10-20'],['11-16','02-29']],{cls:'Alla djur'}), all(['09-01','09-30'],{cls:'Hornbärande djur och kalv',note:SV}), all([['10-21','11-15'],['03-01','03-31']],{cls:'Hind och kalv',note:'1–31 mars endast smyg- eller vaktjakt'})]),
+    S('kronhjort','Kronvilt','d',537,[
       R(['Skåne'],['10-08','01-31'],{sub:'utanför kronhjortsområden',note:'Inom kronhjortsområden krävs licens. Kontrollera vilka djur som får fällas.'}),
       rest(['Skåne'],['08-16','01-31'],{cls:'Årskalv',sub:'utanför kronhjortsskötselområden',note:'16 aug–30 sep endast smyg- eller vaktjakt'}),
       rest(['Skåne'],[['08-16','10-07'],['02-01','02-29']],{cls:'Hind och årskalv',sub:'inom kronhjortsskötselområde',note:'Till 30 sep och i februari endast smyg- eller vaktjakt'}),
@@ -70,6 +70,10 @@ const VILT = (() => {
     S('gratrut','Gråtrut','f',406,[all(['08-01','03-31'])]),
   ];
 })();
+/* Kronhjort och dovhjort heter Kronvilt och Dovvilt i appen. Observationer och fällt vilt som sparades med de gamla namnen
+   visas med de nya, så att samma art inte syns två gånger i värmekartan och statistiken. */
+const SP_ALIAS = {Kronhjort:'Kronvilt', Dovhjort:'Dovvilt'};
+const spName = s => SP_ALIAS[s] || s;
 const viltById = id => VILT.find(v => v.id === id);
 const MON = ['jan','feb','mar','apr','maj','jun','jul','aug','sep','okt','nov','dec'];
 const fmtMD = md => md === '02-29' ? '28/29 feb' : `${+md.slice(3)} ${MON[+md.slice(0,2) - 1]}`;
