@@ -644,7 +644,7 @@ function startLateObs(g, kind){
 const localDT = t => { const d = new Date(t), p = v => String(v).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
 function openLateObsForm(g, ll, kind){
   const kill = kind === 'kill', now = Date.now();
-  openModal(`<h2>${kill ? 'Efterregistrera fällt vilt' : 'Efterregistrera observation'}</h2><form id="loForm">
+  openModal(`<h2>${kill ? 'Efterregistrera fällt vilt' : 'Efterregistrera observation'}</h2><form id="loForm" novalidate>
     <p class="note" style="margin-top:0">Sparas utan namn i arkivet för <b>${esc(gname(g))}</b> och syns i värmekartan.</p>
     <div class="row2"><label class="field"><span>Vilt</span><select class="input" id="loSp">${VILT.map(v => `<option>${esc(v.name)}</option>`).join('')}<option value="__other">Annat …</option></select></label>
     <label class="field"><span>Antal</span><input class="input" id="loN" type="number" inputmode="numeric" min="1" max="999" value="1"></label></div>
@@ -663,8 +663,7 @@ function openLateObsForm(g, ll, kind){
       const o = {sp:name.slice(0, 40), n:Math.max(1, Math.min(999, parseInt(m.querySelector('#loN').value, 10) || 1)), lat:+ll.lat.toFixed(6), lng:+ll.lng.toFixed(6), t, kind:kill ? 'kill' : 'obs'};
       const text = `${kill ? 'fällt ' : ''}${o.sp}${o.n > 1 ? ' × ' + o.n : ''}, ${new Date(t).toLocaleString('sv-SE', {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'})}`;
       closeModal();
-      const ref = fb.db.ref(`groups/${g.id}/obsArchive`).push();
-      ref.set(o).then(() => { lateLast = {gid:g.id, key:ref.key, text}; toast(`Efterregistrerat: ${text}. Syns i värmekartan.`, 5000); renderJakt(); })
+      fb.db.ref(`groups/${g.id}/obsArchive`).push(o).then(r => { lateLast = {gid:g.id, key:r.key, text}; toast(`Efterregistrerat: ${text}. Syns i värmekartan.`, 5000); renderJakt(); })
         .catch(fail('Det gick inte att spara. Bara jaktledare och admin kan efterregistrera.'));
     });
   });
