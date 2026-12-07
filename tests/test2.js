@@ -1226,6 +1226,18 @@ async function inviteRevokeAll(){
   await go(BN, 'konto'); await BN.click('[data-j="login-google"]'); await W(BN, 700);
   const updNs = (await nat('LocalNotifications', 'schedule')).flatMap(c => c.opts.notifications).filter(n => n.title === 'Ny version av Jaktkartan: 1.6');   // aviserades när appen startade
   check((await BN.evaluate(() => __fk.cloud.user && __fk.cloud.user.uid)) === 'bob' && (await BN.evaluate(() => window.__popup)) === 0 && (await nat('FirebaseAuthentication', 'signInWithGoogle'))[0].opts.skipNativeAuth === true, 'i appen loggar man in med Google i telefonens eget system, utan popup');
+  // Introduktionen i appen: aviseringarna beskrivs efter läget (inte svarat, nekat, tillåtna)
+  { const intro = () => BN.innerText('#paneIntro'), set = v => BN.evaluate(v => { __fk.NAT.notif = v; __fk.renderAll(); __fk.setTab('intro'); }, v);
+    await go(BN, 'intro');
+    check((await intro()).includes('Tryck på knappen och välj Tillåt när telefonen frågar') && await BN.isVisible('#paneIntro [data-in="notif"]'), 'introduktionen i appen: utan svar finns knappen Tillåt aviseringar');
+    await set('denied'); await W(BN, 200);
+    const t = await intro();
+    check(t.includes('Du har nekat aviseringar') && t.includes('Inställningar → Appar → Jaktkartan → Aviseringar') && (await BN.innerText('#paneIntro [data-in="notif"]')) === 'Fråga igen', `nekade: introduktionen visar vägen i telefonens inställningar (${t.slice(t.indexOf('Aviseringar'), t.indexOf('Aviseringar') + 160)})`);
+    await BN.click('#paneIntro [data-in="notif"]'); await W(BN, 300);
+    const t2 = await intro();
+    check((await BN.evaluate(() => __fk.NAT.notif)) === 'granted' && t2.includes('✓ Tillåtna') && t2.includes('Vill du stänga av dem: Inställningar → Appar → Jaktkartan → Aviseringar') && !(await BN.isVisible('#paneIntro [data-in="notif"]')),
+      'knappen i introduktionen frågar telefonen, och sedan står det att aviseringarna är tillåtna och var de stängs av');
+    await BN.evaluate(() => { window.__nat.perm = 'prompt'; }); await set('prompt'); await go(BN, 'konto'); }
   check(await BN.isVisible('#paneKonto [data-j="notif"]'), 'Mitt konto erbjuder Tillåt aviseringar i appen');
   await BN.click('#paneKonto [data-j="notif"]'); await W(BN, 300);
   check(!(await BN.isVisible('#paneKonto [data-j="notif"]')) && (await BN.evaluate(() => __fk.NAT.notif)) === 'granted', 'aviseringarna tillåts, och knappen försvinner');
