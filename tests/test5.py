@@ -4,7 +4,7 @@ import functools, http.server, os, sys, threading
 # Låt testerna fånga upp service workerns nätverksanrop (kartrutorna), så att de kan få låtsassvar
 os.environ.setdefault('PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS', '1')
 from playwright.sync_api import sync_playwright
-from offline import offline
+from offline import offline, context
 
 B = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(B)
 CHROME = os.environ.get('CHROME_PATH') or None
@@ -36,7 +36,7 @@ def route(r):
 
 with sync_playwright() as p:
     br = p.chromium.launch(executable_path=CHROME)
-    ctx = br.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, service_workers='allow')
+    ctx = context(br, viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, service_workers='allow')
     ctx.route('**/*', route)
     pg = ctx.new_page(); errs = []
     pg.on('pageerror', lambda e: errs.append(str(e)))

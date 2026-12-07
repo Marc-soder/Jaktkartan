@@ -3,7 +3,7 @@ Körs mot en lokal webbserver (krypteringen kräver en säker sida), utan riktig
 Kontrollerar att inget skickas någonstans, att inget ligger i klartext i webbläsarens lagring, och upplåsning och låsning."""
 import functools, http.server, os, sys, threading
 from playwright.sync_api import sync_playwright
-from offline import offline
+from offline import offline, context
 
 B = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(B)
 CHROME = os.environ.get('CHROME_PATH') or None
@@ -65,7 +65,7 @@ RAW = """() => new Promise(res => { const o = indexedDB.open('jk-docs'); o.onsuc
 
 with sync_playwright() as p:
     br = p.chromium.launch(executable_path=CHROME)
-    ctx = br.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True)
+    ctx = context(br, viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True)
     ctx.route('**/*', route)
     pg = ctx.new_page(); errs = []
     pg.on('pageerror', lambda e: errs.append(str(e)))
