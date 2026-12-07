@@ -56,7 +56,6 @@ const myRole = g => g.kind === 'member' ? ((g.members[myUid()] || {}).role || nu
 const canEditGroup = g => tcLive(g) && ['admin','leader','editor'].includes(myRole(g));
 const canLeadGroup = g => tcLive(g) && ['admin','leader'].includes(myRole(g));
 const isAdminGroup = g => tcLive(g) && myRole(g) === 'admin';
-const groupOfArea = a => a && a.gid ? cloud.groups[a.gid] : null;
 function canEditArea(a){ if(!a || !a.gid) return true; const g = cloud.groups[a.gid]; return !!g && canEditGroup(g); }
 function canEditPin(p){ return canEditArea(p.areaId ? areaById(p.areaId) : null); }
 const canCreate = () => !!cloud.user && !cloud.user.isAnonymous && (cloud.owner === cloud.user.uid || cloud.creator);
@@ -720,7 +719,6 @@ function stopTrailRec(){
 $('#trailMin').addEventListener('input', e => { state.settings.trailMin = +e.target.value; renderTrailControls(); renderTrails(); });
 $('#trailMin').addEventListener('change', () => save());
 $('#popTrailRec').addEventListener('change', e => { if(e.target.checked) startTrailRec(); else stopTrailRec(); });
-function clearOwnTrail(){ trail.own = []; try { localStorage.removeItem(TRAIL_KEY); } catch(e){} renderTrails(); }
 /* Vart positionen skickas: startade man själv, till alla pågående jakter. Startade den automatiskt, bara till jakterna man deltar i. */
 const shareHunts = g => liveHunts(g).filter(hid => invitedTo(g, hid) && (!cloud.autoShared || (accepted(g, hid) && !cloud.autoOff[g.id + '/' + hid])));
 const shareableLive = () => Object.values(cloud.groups).some(g => liveHunts(g).some(hid => invitedTo(g, hid)));
@@ -1173,7 +1171,6 @@ function renderKonto(){
    Utan valt jaktlag: kommande jakter och inbjudningar, en rad per jaktlag, och skapa eller gå med i ett lag.
    Med valt jaktlag (nav.team): lagets egen vy med flikarna Jakt, Planera, Områden och Medlemmar.
    Alla ser flikarna. Knappar för att ändra syns bara för den som har rättighet. */
-const TEAM_TABS = {jakt:'Jakt', plan:'Planera', chat:'Chatt', omr:'Områden', med:'Medlemmar'};
 /* Flikarna i jaktlaget. Pågår en jakt visas Chatt i stället för Planera (planeringen nås med knappen Planera i jakten),
    utom när man kommit till Planera från kalendern. Gäster har bara Jakt och Chatt, och bara medan jakten pågår. */
 function teamTabs(g){

@@ -3304,7 +3304,6 @@ function viltRows(v, lan){ return v.rules.filter(r => r.lan === '*' ? !(r.ex || 
 function viltLawful(v, lan, md){ return viltRows(v, lan).filter(r => r.per.some(p => inPer(md, p))); }
 const rowLabel = r => [r.cls, r.sub].filter(Boolean).join(', ');
 const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
-const nowHM = () => { const d = new Date(); return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`; };
 
 
 /* ---------- Sol och skjutljus ----------
@@ -3758,7 +3757,6 @@ const myRole = g => g.kind === 'member' ? ((g.members[myUid()] || {}).role || nu
 const canEditGroup = g => tcLive(g) && ['admin','leader','editor'].includes(myRole(g));
 const canLeadGroup = g => tcLive(g) && ['admin','leader'].includes(myRole(g));
 const isAdminGroup = g => tcLive(g) && myRole(g) === 'admin';
-const groupOfArea = a => a && a.gid ? cloud.groups[a.gid] : null;
 function canEditArea(a){ if(!a || !a.gid) return true; const g = cloud.groups[a.gid]; return !!g && canEditGroup(g); }
 function canEditPin(p){ return canEditArea(p.areaId ? areaById(p.areaId) : null); }
 const canCreate = () => !!cloud.user && !cloud.user.isAnonymous && (cloud.owner === cloud.user.uid || cloud.creator);
@@ -4422,7 +4420,6 @@ function stopTrailRec(){
 $('#trailMin').addEventListener('input', e => { state.settings.trailMin = +e.target.value; renderTrailControls(); renderTrails(); });
 $('#trailMin').addEventListener('change', () => save());
 $('#popTrailRec').addEventListener('change', e => { if(e.target.checked) startTrailRec(); else stopTrailRec(); });
-function clearOwnTrail(){ trail.own = []; try { localStorage.removeItem(TRAIL_KEY); } catch(e){} renderTrails(); }
 /* Vart positionen skickas: startade man själv, till alla pågående jakter. Startade den automatiskt, bara till jakterna man deltar i. */
 const shareHunts = g => liveHunts(g).filter(hid => invitedTo(g, hid) && (!cloud.autoShared || (accepted(g, hid) && !cloud.autoOff[g.id + '/' + hid])));
 const shareableLive = () => Object.values(cloud.groups).some(g => liveHunts(g).some(hid => invitedTo(g, hid)));
@@ -4875,7 +4872,6 @@ function renderKonto(){
    Utan valt jaktlag: kommande jakter och inbjudningar, en rad per jaktlag, och skapa eller gå med i ett lag.
    Med valt jaktlag (nav.team): lagets egen vy med flikarna Jakt, Planera, Områden och Medlemmar.
    Alla ser flikarna. Knappar för att ändra syns bara för den som har rättighet. */
-const TEAM_TABS = {jakt:'Jakt', plan:'Planera', chat:'Chatt', omr:'Områden', med:'Medlemmar'};
 /* Flikarna i jaktlaget. Pågår en jakt visas Chatt i stället för Planera (planeringen nås med knappen Planera i jakten),
    utom när man kommit till Planera från kalendern. Gäster har bara Jakt och Chatt, och bara medan jakten pågår. */
 function teamTabs(g){
@@ -6054,11 +6050,6 @@ function bearingDeg(a, b){
   const y = Math.sin(dl) * Math.cos(f2), x = Math.cos(f1) * Math.sin(f2) - Math.sin(f1) * Math.cos(f2) * Math.cos(dl);
   return (Math.atan2(y, x) / r + 360) % 360;
 }
-/* Punkt d meter från p i riktningen b grader (tillräckligt noggrant för några kilometer). */
-function destPoint(p, d, b){
-  const r = Math.PI / 180;
-  return L.latLng(p.lat + d * Math.cos(b * r) / 111320, p.lng + d * Math.sin(b * r) / (111320 * Math.cos(p.lat * r)));
-}
 const metersPerPixel = (lat, z) => 40075016.686 * Math.cos(lat * Math.PI / 180) / Math.pow(2, z + 8);
 const blocked = () => placing || drawing || (typeof cal !== 'undefined' && cal) || (typeof adj !== 'undefined' && adj);
 
@@ -6615,7 +6606,7 @@ function openRenumber(areaId){
     m.querySelector('#rnCancel').addEventListener('click', closeModal);
     m.querySelector('#rnOk').addEventListener('click', () => {
       const plan = renumberPlan(areaKey, dir, start, cont), now = Date.now();
-      const undo = plan.map(({pin}) => [pin.id, pin.name, pin.updated]);
+      const undo = plan.map(({pin}) => [pin.id, pin.name]);   // ångra får en ny tid, så att den syns i molnet
       let changed = 0;
       for(const {pin, name} of plan){ if((pin.name || '') === name) continue; pin.name = name; pin.updated = now; delete pin.example; changed++; }
       starts[areaKey] = start;
@@ -6629,7 +6620,7 @@ function openRenumber(areaId){
 }
 function undoRenumber(){
   if(!renumberUndo) return;
-  for(const [id, name, upd] of renumberUndo){ const p = pinById(id); if(p && canEditPin(p)){ p.name = name; p.updated = Date.now(); } }
+  for(const [id, name] of renumberUndo){ const p = pinById(id); if(p && canEditPin(p)){ p.name = name; p.updated = Date.now(); } }
   renumberUndo = null; save(); renderAll(); toast('Numreringen är ångrad.');
 }
 
@@ -7232,7 +7223,7 @@ window.__planReady = true;
 function passMatrixHtml(g, hid, plan){
   const all = driveList(plan), f = planFocus(plan), ds = all.filter(([k, d]) => !d.done || (f && f.did === k)), hunt = (g.hunts || {})[hid];
   if(!ds.length || !perDrive(plan) || !hunt) return '';
-  const passes = planPasses(g, hunt), ids = new Set(passes.map(p => p.id)), rows = new Map();
+  const passes = planPasses(g, hunt), rows = new Map();
   const row = (key, name) => { if(!rows.has(key)) rows.set(key, {name, cells:{}}); return rows.get(key); };
   for(const [did, d] of ds) for(const p of passes){
     const s = (d.pass || {})[p.id]; if(!s || !(s.who || s.uid)) continue;
