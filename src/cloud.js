@@ -627,6 +627,53 @@ function openObsForm(ll, kind){
   });
 }
 
+/* Efterregistrering: har någon missat att lägga in en observation eller fällt vilt under jakten, kan jaktledaren eller
+   admin lägga in den efteråt. Jaktens egna observationer går bara att skriva medan jakten pågår (se reglerna), så den sparas
+   direkt i lagets arkiv (obsArchive), utan namn, precis som observationerna som arkiveras när en jakt avslutas.
+   Den syns i värmekartan. Den senaste efterregistreringen på enheten går att ångra. */
+let lateLast = null;   // {gid, key, text}
+function lateObsHtml(g){
+  return `<h3 class="sec">Efter jakten</h3><p class="note" style="margin-top:0">Missade någon att lägga in en observation eller fällt vilt? Lägg in den i efterhand. Den sparas utan namn i lagets arkiv och syns i värmekartan.</p>
+    <div class="btnrow"><button class="btn sm" type="button" data-j="obs-late" data-g="${esc(g.id)}">Efterregistrera observation</button><button class="btn sm" type="button" data-j="kill-late" data-g="${esc(g.id)}">Efterregistrera fällt vilt</button></div>`
+    + (lateLast && lateLast.gid === g.id ? `<div class="btnrow"><button class="btn sm ghost" type="button" data-j="late-undo" data-g="${esc(g.id)}">Ångra: ${esc(lateLast.text)}</button></div>` : '');
+}
+function startLateObs(g, kind){
+  const kill = kind === 'kill';
+  startPlacing({text:kill ? 'Flytta kartan så att korset hamnar där viltet fälldes.' : 'Flytta kartan så att korset hamnar där viltet sågs.', ok:kill ? 'Viltet fälldes här' : 'Viltet sågs här', done:ll => openLateObsForm(g, ll, kind)});
+}
+const localDT = t => { const d = new Date(t), p = v => String(v).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
+function openLateObsForm(g, ll, kind){
+  const kill = kind === 'kill', now = Date.now();
+  openModal(`<h2>${kill ? 'Efterregistrera fällt vilt' : 'Efterregistrera observation'}</h2><form id="loForm">
+    <p class="note" style="margin-top:0">Sparas utan namn i arkivet för <b>${esc(gname(g))}</b> och syns i värmekartan.</p>
+    <div class="row2"><label class="field"><span>Vilt</span><select class="input" id="loSp">${VILT.map(v => `<option>${esc(v.name)}</option>`).join('')}<option value="__other">Annat …</option></select></label>
+    <label class="field"><span>Antal</span><input class="input" id="loN" type="number" inputmode="numeric" min="1" max="999" value="1"></label></div>
+    <input class="input" id="loOther" maxlength="40" placeholder="Vilket vilt?" hidden>
+    <label class="field"><span>${kill ? 'När fälldes det?' : 'När sågs det?'}</span><input class="input" id="loT" type="datetime-local" max="${localDT(now)}" value="${localDT(now)}" required></label>
+    <div class="actions"><button class="btn primary grow" type="submit">Spara</button><button class="btn ghost" type="button" id="loCancel">Avbryt</button></div></form>`, m => {
+    const spSel = m.querySelector('#loSp'), other = m.querySelector('#loOther');
+    spSel.addEventListener('change', () => { other.hidden = spSel.value !== '__other'; if(!other.hidden) other.focus(); });
+    m.querySelector('#loCancel').addEventListener('click', closeModal);
+    m.querySelector('#loForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const name = (spSel.value === '__other' ? other.value : spSel.value).trim(), t = new Date(m.querySelector('#loT').value).getTime();
+      if(!name){ toast('Skriv vilket vilt.'); return; }
+      if(!isFinite(t)){ toast('Fyll i datum och klockslag.'); return; }
+      if(t > Date.now()){ toast('Tiden kan inte vara senare än nu.'); return; }
+      const o = {sp:name.slice(0, 40), n:Math.max(1, Math.min(999, parseInt(m.querySelector('#loN').value, 10) || 1)), lat:+ll.lat.toFixed(6), lng:+ll.lng.toFixed(6), t, kind:kill ? 'kill' : 'obs'};
+      const text = `${kill ? 'fällt ' : ''}${o.sp}${o.n > 1 ? ' × ' + o.n : ''}, ${new Date(t).toLocaleString('sv-SE', {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'})}`;
+      closeModal();
+      const ref = fb.db.ref(`groups/${g.id}/obsArchive`).push();
+      ref.set(o).then(() => { lateLast = {gid:g.id, key:ref.key, text}; toast(`Efterregistrerat: ${text}. Syns i värmekartan.`, 5000); renderJakt(); })
+        .catch(fail('Det gick inte att spara. Bara jaktledare och admin kan efterregistrera.'));
+    });
+  });
+}
+function lateUndo(){
+  const x = lateLast; if(!x) return;
+  fb.db.ref(`groups/${x.gid}/obsArchive/${x.key}`).remove().then(() => { lateLast = null; toast('Efterregistreringen är borttagen.'); renderJakt(); }).catch(fail());
+}
+
 /* Spår: var man själv och andra deltagare har varit de senaste minuterna.
    Det egna spåret sparas bara i den här webbläsaren. Deltagarnas spår finns i groups/<lag>/huntTrail/<jakt> under jakten. */
 const TRAIL_KEY = 'faltkartan.trail', TRAIL_KEEP = 12 * 3600000, TRAIL_GAP = 5 * 60000;
@@ -1314,6 +1361,7 @@ function teamHtml(g){
       return `<div class="hunt-row"><span><button class="linkbtn hr-name" type="button" data-j="hunt-info" data-g="${esc(g.id)}" data-h="${esc(hid)}"><b>${esc(h.name)}</b></button><br><span class="small muted">${esc(fmtDay(huntDay(h)))} · ${st === 'planned' ? 'startas av jaktledaren' : 'startar automatiskt ' + esc(fmtTime(h.starts))}</span></span>
         ${lead ? `<button class="btn sm primary" type="button" data-j="hunt-start" data-g="${esc(g.id)}" data-h="${esc(hid)}">Starta jakten</button>` : `<button class="btn sm" type="button" data-j="hunt-info" data-g="${esc(g.id)}" data-h="${esc(hid)}">Visa</button>`}</div>`; }).join('');
     if(!live.length && !next.length) html += `<p class="note">Ingen jakt pågår.${lead ? ' Planera en jakt under Planera.' : ''}</p>`;
+    if(lead) html += lateObsHtml(g);
   } else if(sub === 'plan'){
     const plan = all.filter(([, h]) => ['planned', 'upcoming'].includes(huntState(h)));
     if(lead) html += `<div class="btnrow" style="margin-top:0"><button class="btn primary sm" type="button" data-j="hunt-new" data-g="${esc(g.id)}">Ny jakt</button></div>`;
@@ -1549,6 +1597,8 @@ function jaktClick(e){
   else if(!g) return;
   else if(act === 'obs-go'){ const o = ((g.huntObs || {})[hid] || {})[b.dataset.o]; if(o){ map.setView([o.lat, o.lng], Math.max(map.getZoom(), 16)); if(!isDesktop()) setSheet('peek'); } }
   else if(act === 'hunt-new') openHuntForm(g);
+  else if(act === 'obs-late' || act === 'kill-late') startLateObs(g, act === 'kill-late' ? 'kill' : 'obs');
+  else if(act === 'late-undo') lateUndo();
   else if(act === 'hunt-edit') openHuntForm(g, hid);
   else if(act === 'plan') openPlan(g, hid);
   else if(act === 'hunt-info') openHuntInfo(g, hid);

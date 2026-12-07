@@ -1860,6 +1860,42 @@ async function inviteRevokeAll(){
   await B.click('#btnLayers'); await W(B, 200);
   check(await B.isVisible('#heatBox'), 'jaktledaren ser värmekartan');
   await B.keyboard.press('Escape');
+  // ---- Efterregistrering: en skytt missade att lägga in en observation, jaktledaren lägger in den i efterhand ----
+  { await team(B, 'jakt');
+    check(await B.isVisible('[data-j="obs-late"]') && await B.isVisible('[data-j="kill-late"]'), 'jaktledaren kan efterregistrera observationer och fällt vilt efter jakten');
+    data.groups[gid].members.alice.role = 'viewer'; await pump(); await W(A, 300); await team(A, 'jakt');
+    check(!(await A.isVisible('[data-j="obs-late"]')), 'en medlem som inte är jaktledare ser inte efterregistreringen');
+    data.groups[gid].members.alice.role = 'admin'; await pump(); await W(A, 300);
+    const n0 = Object.keys(data.groups[gid].obsArchive).length;
+    await B.click('[data-j="obs-late"]'); await W(B, 400);
+    check((await B.innerText('#placeOk')) === 'Viltet sågs här', 'efterregistreringen börjar med var viltet sågs');
+    const at = await B.evaluate(() => { const c = __fk.crossLatLng(); return {lat:+c.lat.toFixed(6), lng:+c.lng.toFixed(6)}; });
+    await B.click('#placeOk'); await W(B, 300);
+    const p2 = v => String(v).padStart(2, '0'), d = new Date(Date.now() - 2 * 3600000), when = new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()).getTime();
+    const val = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`;
+    // Senare än nu går inte
+    const fut = new Date(Date.now() + 2 * 86400000);
+    await B.fill('#loT', `${fut.getFullYear()}-${p2(fut.getMonth() + 1)}-${p2(fut.getDate())}T08:00`); await B.click('#loForm [type="submit"]'); await W(B, 400);
+    check((await B.innerText('#toast')).includes('senare än nu') && Object.keys(data.groups[gid].obsArchive).length === n0, 'en tid i framtiden sparas inte');
+    await B.selectOption('#loSp', 'Älg'); await B.fill('#loN', '2'); await B.fill('#loT', val); await B.click('#loForm [type="submit"]'); await W(B, 800);
+    const added = Object.entries(data.groups[gid].obsArchive).filter(([, o]) => o.sp === 'Älg');
+    check(added.length === 1 && JSON.stringify(Object.entries(added[0][1]).sort()) === JSON.stringify(Object.entries({sp:'Älg', n:2, lat:at.lat, lng:at.lng, t:when, kind:'obs'}).sort()),
+      `observationen sparas i arkivet utan namn, med platsen och tiden man valde (${JSON.stringify(added[0] && added[0][1])})`);
+    check((await B.innerText('#toast')).startsWith('Efterregistrerat: Älg × 2') && await B.isVisible('[data-j="late-undo"]'), 'jaktledaren får besked och kan ångra');
+    await W(A, 400);
+    check((await A.innerText('#heatNote')).includes('5 djur i 3 observationer'), `den syns i värmekartan: ${await A.innerText('#heatNote')}`);
+    // Fällt vilt
+    await B.click('[data-j="kill-late"]'); await W(B, 400);
+    check((await B.innerText('#placeOk')) === 'Viltet fälldes här', 'fällt vilt: placeringen säger var viltet fälldes');
+    await B.click('#placeOk'); await W(B, 300);
+    await B.selectOption('#loSp', '__other'); await B.fill('#loOther', 'Mårdhund'); await B.fill('#loT', val); await B.click('#loForm [type="submit"]'); await W(B, 800);
+    const kill = Object.entries(data.groups[gid].obsArchive).find(([, o]) => o.sp === 'Mårdhund');
+    check(kill && kill[1].kind === 'kill' && kill[1].n === 1 && kill[1].t === when, 'fällt vilt efterregistreras som fällt, även med eget namn på viltet');
+    // Ångra tar bara bort den senaste
+    await B.click('[data-j="late-undo"]'); await W(B, 800);
+    check(!Object.values(data.groups[gid].obsArchive).some(o => o.sp === 'Mårdhund') && Object.values(data.groups[gid].obsArchive).some(o => o.sp === 'Älg') && !(await B.isVisible('[data-j="late-undo"]')),
+      'Ångra tar bort den senaste efterregistreringen');
+    delete data.groups[gid].obsArchive[added[0][0]]; await pump(); await W(A, 300); }
   await W(A, 300);
   check(await A.locator('.obs-icon').count() === 0 && !(await A.isVisible('#btnObs')), 'efter jakten syns inga observationer och ingen kikare');
   await W(B, 300); await team(A, 'jakt');
