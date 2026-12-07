@@ -10025,9 +10025,24 @@ setTimeout(docsRemind, 2500);
 const INTRO_KEY = 'jk.intro';
 // Testerna sätter window.__jkIntroSeen i stället för att skriva i localStorage när sidan laddas (se tests/offline.py).
 function introFirst(){ if(window.__jkIntroSeen || lsGet(INTRO_KEY)) return false; lsSet(INTRO_KEY, '1'); return true; }
-function introNotifOk(){
-  if(NAT.on) return NAT.notif === 'granted';
-  try { return !!window.Notification && Notification.permission === 'granted'; } catch(e){ return false; }
+/* Aviseringar: 'ok' (tillåtna), 'ask' (telefonen eller webbläsaren kan fråga: knappen Tillåt aviseringar fungerar),
+   'off' (nekade: webbläsaren frågar aldrig igen, och Android högst en gång till, så det ändras i inställningarna)
+   eller 'none' (webbläsaren saknar aviseringar, till exempel Safari på iPhone när sidan inte ligger på hemskärmen). */
+function introNotif(){
+  if(NAT.on) return NAT.notif === 'granted' ? 'ok' : NAT.has('LocalNotifications') ? (NAT.notif === 'denied' ? 'off' : 'ask') : 'none';
+  try { if(!window.Notification) return 'none'; const p = Notification.permission; return p === 'granted' ? 'ok' : p === 'denied' ? 'off' : 'ask'; } catch(e){ return 'none'; }
+}
+function introNotifText(){
+  const why = 'Då når nödlarm och meddelanden dig även när appen ligger i bakgrunden.' + (NAT.on ? ' Appen påminner också när en jakt du deltar i startar.' : '');
+  const fix = NAT.on ? 'Inställningar → Appar → Jaktkartan → <b>Aviseringar</b>' : 'webbläsarens inställningar för sidan (låset vid adressen) → <b>Aviseringar</b>';
+  const st = introNotif();
+  if(st === 'ok') return `${why} Vill du stänga av dem: ${fix}.`;
+  if(st === 'ask') return `${why} Tryck på knappen och välj <b>Tillåt</b> när ${NAT.on ? 'telefonen' : 'webbläsaren'} frågar.
+    <div class="btnrow" style="margin-top:6px"><button class="btn sm" type="button" data-in="notif">Tillåt aviseringar</button></div>`;
+  // Android frågar högst två gånger, sedan bara via inställningarna. Webbläsaren frågar aldrig igen efter ett nej.
+  if(st === 'off') return `${why} Du har nekat aviseringar. Slå på dem under ${fix}.${NAT.on ? `
+    <div class="btnrow" style="margin-top:6px"><button class="btn sm" type="button" data-in="notif">Fråga igen</button></div>` : ''}`;
+  return `${why} Den här webbläsaren kan inte visa aviseringar. På <b>iPhone</b> fungerar de bara när sidan är tillagd på hemskärmen (Dela → Lägg till på hemskärmen) och öppnas därifrån.`;
 }
 function introItem(title, where, body, ok){
   return `<div class="in-item"><div class="in-h"><b>${title}</b>${where ? `<span class="in-where">${where}</span>` : ''}${ok ? `<span class="in-ok">✓ ${ok}</span>` : ''}</div><div class="in-b">${body}</div></div>`;
@@ -10041,7 +10056,7 @@ function renderIntro(){
       inn ? (cloud.user.isAnonymous ? 'Gäst' : 'Inloggad') : ''),
     introItem('Platsåtkomst', '', 'Tillåt platsen när telefonen frågar. I <b>webbläsaren</b>: Tillåt för sidan. I <b>Android-appen</b>: välj <b>Exakt</b> och <b>När appen används</b>. Det räcker, för appen delar positionen med släckt skärm så länge aviseringen <b>Jaktkartan delar din position</b> syns. <b>Tillåt alltid</b> behövs inte.'),
     introItem('Batteri', 'Android-appen', 'Inställningar → Appar → Jaktkartan → Batteri → <b>Obegränsad</b> (heter ibland Ingen begränsning eller Optimera inte). Annars stänger telefonen appen efter en stund med släckt skärm, och positionen slutar delas. Samsung: Jaktkartan får inte ligga under Appar i viloläge.'),
-    introItem('Aviseringar', '', '<b>Mitt konto</b> → <b>Tillåt aviseringar</b>. Då når nödlarm och meddelanden dig även när appen ligger i bakgrunden. I appen kommer också en påminnelse när en jakt du deltar i startar.', introNotifOk() ? 'Tillåtna' : ''),
+    introItem('Aviseringar', '', introNotifText(), introNotif() === 'ok' ? 'Tillåtna' : ''),
     introItem('Rörelse och kompass', 'Webbläsaren', 'Kompassen, och varningen när telefonen pekar mot en förbjuden skjutriktning, behöver rörelse och orientering. På <b>iPhone</b> frågar Safari första gången du trycker på kompassen eller positionsknappen: tryck <b>Tillåt</b>. Kommer ingen riktning: tillåt rörelsesensorer för sidan i webbläsarens inställningar.'),
     introItem('Skärmen på och Fickläge', 'Webbläsaren och iPhone', 'I webbläsaren slutar positionen att delas när skärmen släcks eller du byter app. Sidan håller skärmen tänd medan du delar. Lås inte telefonen: tryck <b>Fickläge</b> (månen på kartan), så blir skärmen svart och tål tryck i fickan. Dra åt höger för att låsa upp. Android-appen behöver inte detta.'),
     introItem('Lantmäteriets karta', 'Om du vill', 'Kartlager → <b>Kartor offline</b>. Kräver ett eget, kostnadsfritt konto hos Lantmäteriet (Geotorget), som bara sparas på enheten. Ladda ned jaktmarken, så syns kartan utan täckning.', lmCred() ? 'Konto inlagt' : '')
@@ -10069,6 +10084,10 @@ $('#paneIntro').addEventListener('click', e => {
   const k = b.dataset.in;
   if(k === 'konto') setTab('konto');
   else if(k === 'offline') openOffline();
+  else if(k === 'notif'){
+    if(NAT.on) natNotifPerm().then(renderIntro);
+    else { try { Notification.requestPermission().then(() => { renderIntro(); renderJakt(); }); } catch(er){} }
+  }
   else setTab(cloud.status === 'in' ? 'jakt' : 'konto');
 });
 

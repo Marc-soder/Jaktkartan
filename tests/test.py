@@ -750,7 +750,7 @@ with sync_playwright() as p:
     it = pg.inner_text('#paneIntro') if pg.is_visible('#paneIntro') else ''
     check(pg.inner_text('#pTitle') == 'Introduktion' and pg.evaluate("__fk.sheet()") == 'full' and pg.evaluate("localStorage.getItem('jk.intro')") == '1',
           f'första starten: introduktionen visas av sig själv, med panelen uppfälld ({pg.inner_text("#pTitle")})')
-    need = ['Inloggning', 'Platsåtkomst', 'Exakt', 'När appen används', 'Tillåt alltid', 'Obegränsad', 'Tillåt aviseringar', 'Rörelse och kompass', 'iPhone',
+    need = ['Inloggning', 'Platsåtkomst', 'Exakt', 'När appen används', 'Tillåt alltid', 'Obegränsad', 'Aviseringar', 'Rörelse och kompass', 'iPhone',
             'Fickläge', 'skärmen', 'Lantmäteriet', 'Kartor offline',
             'Gå med med kod', 'Områden', 'Jag deltar', 'Avböj', 'Dela min position', 'Jag är på passet', '40 m', 'Lämnar passet', 'Chatt', 'SOS', '112',
             'Viltobservation', 'Fällt vilt', 'För jaktledaren', 'Ny jakt', 'såtar', 'skjutriktningar', 'hundförare', 'återsamling', 'Jaktkoden']
@@ -772,6 +772,21 @@ with sync_playwright() as p:
     pg.click('#paneIntro [data-in="offline"]'); pg.wait_for_timeout(300)
     check(pg.is_visible('.modal') and 'Kartor offline' in pg.inner_text('.modal'), 'knappen Kartor offline öppnar fönstret för Lantmäteriets karta')
     pg.evaluate("localStorage.removeItem('jk.lm')")
+    # Aviseringar på webben: texten följer webbläsarens läge (inte svarat, nekat, tillåtna, saknas)
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(200); nav(pg, 'intro')
+    # Läget sätts i testet: webbläsarens eget standardläge skiljer sig mellan datorer (i CI är aviseringar nekade)
+    def notif_state(v):
+        pg.evaluate("v => { if(v === 'none') delete window.Notification; else Object.defineProperty(Notification, 'permission', {configurable:true, get:() => v}); __fk.setTab('intro'); }", v)
+        pg.wait_for_timeout(150)
+        return pg.inner_text('#paneIntro')
+    t = notif_state('default')
+    check('välj Tillåt när webbläsaren frågar' in t and pg.is_visible('#paneIntro [data-in="notif"]'), 'webben, utan svar: introduktionen har knappen Tillåt aviseringar')
+    t = notif_state('denied')
+    check('Du har nekat aviseringar' in t and 'webbläsarens inställningar för sidan' in t and not pg.is_visible('#paneIntro [data-in="notif"]'), 'webben, nekat: ingen knapp (webbläsaren frågar inte igen), utan vägen i webbläsarens inställningar')
+    t = notif_state('granted')
+    check('✓ Tillåtna' in t and 'Vill du stänga av dem' in t and not pg.is_visible('#paneIntro [data-in="notif"]'), 'webben, tillåtna: markerat som klart, och var de stängs av')
+    t = notif_state('none')
+    check('kan inte visa aviseringar' in t and 'hemskärmen' in t, 'utan aviseringar i webbläsaren: introduktionen förklarar att iPhone kräver hemskärmen')
     check(not errs, f'introduktionen: inga JS-fel {errs[:2]}')
     ctx.close()
     # Öppnas appen första gången med en inbjudningslänk visas Mitt konto med koden, och introduktionen nästa gång
