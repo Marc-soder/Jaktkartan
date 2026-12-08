@@ -281,6 +281,27 @@ const rules = { rules: {
         '$other': {'.validate': false}
       }
     },
+    // Tidigare jakter: namn, dag, start- och sluttid och vilka som deltog. Sparas när jakten avslutas, så att laget kan gå
+    // tillbaka och se vilka som var med. Observationerna finns i obsArchive och fällt vilt i kills (samma hid).
+    // Alla medlemmar läser. Jaktledare och admin skriver: när jakten avslutas, och när något rättas i efterhand.
+    huntLog: {
+      '.read': isMember,
+      '$hid': {
+        '.write': canLead,
+        '.validate': `${KEY('$hid')} && newData.hasChildren(['name','day'])`,
+        name: {'.validate': 'newData.isString() && newData.val().length >= 1 && newData.val().length <= 80'},
+        day: {'.validate': "newData.isString() && newData.val().matches(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/)"},
+        starts: {'.validate': 'newData.isNumber()'},
+        ends: {'.validate': 'newData.isNumber()'},
+        people: {'$pk': {
+          '.validate': `${KEY('$pk')} && newData.hasChildren(['name'])`,
+          name: {'.validate': 'newData.isString() && newData.val().length >= 1 && newData.val().length <= 60'},
+          guest: {'.validate': 'newData.isBoolean()'},
+          '$other': {'.validate': false}
+        }},
+        '$other': {'.validate': false}
+      }
+    },
     // Plan för en jakt: vem som står på vilket pass, förbjudna skjutriktningar per pass, såtar och vägar för
     // hundförare och drevkarlar. Görs innan jakten startar, så den kan läsas även före start: av lagets medlemmar
     // och av jaktens gäster. Bara jaktledare och admin ändrar den. Tas bort när jakten avslutas.
