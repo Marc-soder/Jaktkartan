@@ -1,8 +1,9 @@
 /* ---------- Kalender ----------
    Varje användare ser sina jakter i en månadskalender: planerade, kommande och pågående jakter i alla jaktlag man är med i,
    och jakten man gått med i som gäst. En jakt i ett lag man är medlem i är en inbjudan tills man har svarat
-   (Jag deltar eller Avböj). Avslutade jakter tas bort en timme efter sluttiden och syns därför inte bakåt i tiden.
-   Jaktledare kan planera en ny jakt direkt från en dag i kalendern. */
+   (Jag deltar eller Avböj). En avslutad jakt flyttas en timme efter sluttiden till lagets tidigare jakter (hlog.js) och
+   syns kvar på sin dag, med deltagare, observationer och fällt vilt.
+   Jaktledare kan planera en ny jakt direkt från en dag i kalendern, och lägga till en jakt som har varit. */
 const WDAY = ['sön', 'mån', 'tis', 'ons', 'tor', 'fre', 'lör'];
 const MONTH = ['januari', 'februari', 'mars', 'april', 'maj', 'juni', 'juli', 'augusti', 'september', 'oktober', 'november', 'december'];
 const ME_TAG = {going:'Du deltar', no:'Du har avböjt', invite:'Inbjudan', guest:'Gäst', notinv:'Inte inbjuden'};
@@ -146,8 +147,9 @@ $('#paneKalender').addEventListener('click', e => { if(e.target.closest('#calBox
 function calRender(){
   const box = document.getElementById('calBox'); if(!box) return;
   const [y, mo] = calUi.month.split('-').map(Number), first = new Date(y, mo - 1, 1), days = new Date(y, mo, 0).getDate();
-  const hs = calHunts(), byDay = {};
+  const hs = calHunts(), byDay = {}, past = {};
   for(const x of hs) (byDay[x.day] = byDay[x.day] || []).push(x);
+  for(const x of calPast()) (past[x.day] = past[x.day] || []).push(x);
   const today = todayISO(), lead = Object.values(cloud.groups).filter(g => g.kind === 'member' && g.meta && canLeadGroup(g));
   let grid = `<div class="cal-grid" role="grid"><span class="cal-wk">v.</span>${['mån', 'tis', 'ons', 'tor', 'fre', 'lör', 'sön'].map(d => `<span class="cal-wd">${d}</span>`).join('')}`;
   const off = (first.getDay() + 6) % 7, cells = Math.ceil((off + days) / 7) * 7;
@@ -155,16 +157,17 @@ function calRender(){
     const dt = new Date(y, mo - 1, 1 - off + i), iso = isoOf(dt), inMonth = dt.getMonth() === mo - 1;
     if(i % 7 === 0) grid += `<span class="cal-wk">${isoWeek(dt)}</span>`;
     if(!inMonth){ grid += '<span class="cal-day out"></span>'; continue; }
-    const xs = byDay[iso] || [], dots = xs.slice(0, 3).map(x => `<i class="cdot ${x.st === 'live' ? 'live' : x.me}"></i>`).join('');
+    const xs = (byDay[iso] || []).concat(past[iso] || []), dots = xs.slice(0, 3).map(x => `<i class="cdot ${x.l ? 'done' : x.st === 'live' ? 'live' : x.me}"></i>`).join('');
     grid += `<button class="cal-day${iso === today ? ' today' : ''}${iso === calUi.sel ? ' sel' : ''}${xs.length ? ' has' : ''}" type="button" data-c="day" data-d="${iso}" aria-pressed="${iso === calUi.sel}" aria-label="${esc(dayLabel(iso))}${xs.length ? ', ' + xs.length + (xs.length === 1 ? ' jakt' : ' jakter') : ''}"><span>${dt.getDate()}</span><span class="dots">${dots}</span></button>`;
   }
   grid += '</div>';
-  const sel = byDay[calUi.sel] || [];
+  const sel = byDay[calUi.sel] || [], selPast = past[calUi.sel] || [];
   box.innerHTML = `<div class="cal-nav"><button class="iconbtn" type="button" data-c="prev" aria-label="Föregående månad">‹</button><b>${MONTH[mo - 1]} ${y}</b><button class="iconbtn" type="button" data-c="next" aria-label="Nästa månad">›</button><button class="btn sm ghost" type="button" data-c="today">I dag</button></div>
     ${grid}
-    <div class="cal-legend small muted"><span><i class="cdot invite"></i>Inbjudan</span><span><i class="cdot going"></i>Du deltar</span><span><i class="cdot live"></i>Pågår</span><span><i class="cdot no"></i>Avböjt</span></div>
+    <div class="cal-legend small muted"><span><i class="cdot invite"></i>Inbjudan</span><span><i class="cdot going"></i>Du deltar</span><span><i class="cdot live"></i>Pågår</span><span><i class="cdot no"></i>Avböjt</span><span><i class="cdot done"></i>Genomförd</span></div>
     <h3 class="sec">${esc(dayLabel(calUi.sel))}</h3>
-    ${sel.length ? `<div class="cal-list">${sel.map(x => calRow(x, true)).join('')}</div>` : '<p class="note" style="margin-top:0">Ingen jakt den här dagen.</p>'}
+    ${sel.length || selPast.length ? `<div class="cal-list">${sel.map(x => calRow(x, true)).join('')}${selPast.map(hlogCalRow).join('')}</div>` : '<p class="note" style="margin-top:0">Ingen jakt den här dagen.</p>'}
+    ${lead.length && calUi.sel < today ? `<div class="btnrow">${lead.map(g => `<button class="btn sm" type="button" data-c="new-past" data-g="${esc(g.id)}">Lägg till jakt som har varit${lead.length > 1 ? ' i ' + esc(gname(g)) : ''}</button>`).join('')}</div>` : ''}
     ${lead.length && calUi.sel >= today ? `<div class="btnrow">${lead.map(g => `<button class="btn sm primary" type="button" data-c="new" data-g="${esc(g.id)}">Planera jakt ${esc(dayLabel(calUi.sel))}${lead.length > 1 ? ' i ' + esc(gname(g)) : ''}</button>`).join('')}</div>` : ''}
     ${cloud.status === 'in' ? `<h3 class="sec">Telefonens kalender</h3><p class="note" style="margin-top:0">Spara kommande jakter som du deltar i eller är inbjuden till som en kalenderfil (.ics) och öppna den i telefonens kalender. Ändras en jakt senare: exportera igen, så uppdateras den. Googles Kalender-app kan inte öppna filen; använd då <b>Google Kalender</b> vid varje jakt.</p>
       <div class="btnrow"><button class="btn sm" type="button" data-c="ics">Exportera kalenderfil</button></div>` : ''}`;
@@ -228,7 +231,9 @@ function calClick(e){
   if(c === 'ics'){ calExport(calHunts().filter(icsWanted), `jaktkartan-jakter-${todayISO()}.ics`); return; }
   if(!g) return;
   if(c === 'ics1'){ const x = calHunts().find(y => y.g.id === g.id && y.hid === hid); if(x) calExport([x], `jakt-${x.day}.ics`); return; }
-  if(c === 'go' || c === 'cal-go') calGo(g.id, hid);
+  if(c === 'hlog') openHuntLog(g.id, hid);
+  else if(c === 'new-past') hlogNewPast(g, calUi.sel);
+  else if(c === 'go' || c === 'cal-go') calGo(g.id, hid);
   else if(c === 'hunt-info') openHuntInfo(g, hid);
   else if(c === 'rsvp') rsvpSet(g, hid, true);
   else if(c === 'rsvp-no') rsvpSet(g, hid, false);

@@ -75,6 +75,7 @@ GitHub → Settings → Branches → Add branch ruleset (eller *Branch protectio
 | `src/meshradio.js` | Ansluter direkt till Meshtastic-radion över Bluetooth (Android-appen och Chrome med Web Bluetooth): skickar till en kanal eller till valda radioenheter, tar emot meddelanden och kvitton, och visar radioenheternas positioner på kartan. Meddelandena visas i chatten med egen färg och sparas bara på enheten. |
 | `src/sw.js`, `src/manifest.webmanifest`, `src/icons/` | Offline och installation på hemskärmen. Byggs till roten (`sw.js` får en version från `index.html`). Ändra inte i roten. |
 | `src/cal.js` | Kalendern: planerade jakter och inbjudningar för varje användare. |
+| `src/hlog.js` | Tidigare jakter: sparas när jakten avslutas och syns i kalendern och under Statistik, med deltagare, observationer och fällt vilt. Jaktledare och admin kan ändra, lägga till och ta bort i efterhand. |
 | `src/docs.js` | Mina dokument: jaktkort, jägarexamensbevis och vapenlicenser (bild, JPG, PNG eller PDF), krypterade och sparade bara på enheten. |
 | `src/vendor/firebase/`, `firebase/<version>/` | Firebase JS SDK (compat, Apache-2.0). Byggs till `firebase/<version>/` och laddas från sidans egen domän, så att sidan bara kör egna skript (se Content-Security-Policy i `src/src.html`). |
 | `pdfjs/` | PDF-läsaren pdf.js (Mozilla, Apache-2.0) för Mina dokument. Byggs från `node_modules/pdfjs-dist` av `npm run build`. Ändra inte här. |

@@ -1627,7 +1627,7 @@ async function inviteRevokeAll(){
   check(PLN().drives[d2].done > 0 && !(await B.locator(`[data-j="drive-start"][data-h="${hid}"]`).count()), 'när alla såtar är brutna finns ingen nästa såt');
   // Kommande jakt: delningen startar själv när jakten startar och slutar när den är slut
   const h2 = 'h2kvall', t2 = Date.now();
-  await B.evaluate(() => { __fk.cloud.cleanAfter = 3000; });   // i appen: en timme efter sluttiden
+  await B.evaluate(() => { __fk.cloud.cleanAfter = 6000; });   // i appen: en timme efter sluttiden
   await B.evaluate(([g, h, t]) => firebase.database().ref().update({[`groups/${g}/hunts/${h}`]: {name:'Kvällsjakt', day:'2026-11-14', starts:t + 9000, expires:t + 20000, code:'KVALL234', by:'bob', created:t, areas:{}, species:{}}, 'huntCodes/KVALL234': {gid:g, hid:h, expires:t + 20000}}), [gid, h2, t2]); await W(A, 500);
   check((await A.innerText('#paneJakt')).includes('Kvällsjakt') && (await A.innerText('#paneJakt')).includes('startar automatiskt'), 'Alice ser den kommande jakten under fliken Jakt');
   await team(A, 'plan');
@@ -1640,8 +1640,8 @@ async function inviteRevokeAll(){
   await A.waitForTimeout(Math.max(0, t2 + 20000 - Date.now()) + 1800);
   check(!(await A.isChecked('#shareToggle')) && (await A.evaluate(() => __fk.cloud.sharing)) === false, 'när kvällsjakten är slut slutar delningen av sig själv');
   await team(B, 'jakt');
-  check(!!data.groups[gid].hunts[h2] && (await B.innerText('#paneJakt')).includes('Tas bort automatiskt'), 'en jakt som passerat sluttiden finns kvar en stund, med besked om när den tas bort');
-  await B.waitForTimeout(Math.max(0, t2 + 20000 + 3000 - Date.now()) + 2500);
+  check(!!data.groups[gid].hunts[h2] && (await B.innerText('#paneJakt')).includes('Flyttas till tidigare jakter'), 'en jakt som passerat sluttiden finns kvar en stund, med besked om när den flyttas till tidigare jakter');
+  await B.waitForTimeout(Math.max(0, t2 + 20000 + 6000 - Date.now()) + 2500);
   check(!data.groups[gid].hunts[h2] && !(data.groups[gid].huntRsvp || {})[h2] && !(data.groups[gid].huntPos || {})[h2] && !(data.huntCodes || {})['KVALL234'], 'kvällsjakten städas bort av sig själv efter sluttiden, med kod, svar och positioner');
   await B.evaluate(() => { __fk.cloud.cleanAfter = 3600000; });
   // Ingen jaktledare öppnar appen: en vanlig medlem tar bort jaktens delade data en timme efter sluttiden
@@ -1858,8 +1858,67 @@ async function inviteRevokeAll(){
     check(sa.includes('1\ndjur fällt') || sa.includes('1 djur fällt'), `statistiken visar antalet för jaktåret (${sa.slice(0, 80).replace(/\n/g, ' ')})`);
     check(sa.includes('Älg') && sa.includes('1 hane') && sa.includes('Bob') && sa.includes(huntName) && await A.locator('[data-j="kill-del"]').count() === 1, 'statistiken visar art, kön, skytt och jakt, och admin kan ta bort');
     await A.screenshot({path:shot('a_stat.png')});
+    // ---- Tidigare jakter ----
+    const LG = () => (data.groups[gid].huntLog || {})[hid] || {}, lgNames = () => Object.values(LG().people || {}).map(p => p.name + (p.guest ? ' (gäst)' : '')).sort();
+    check(LG().name === huntName && /^\d{4}-\d{2}-\d{2}$/.test(LG().day) && LG().ends <= Date.now() && lgNames().includes('Alice Test') && lgNames().includes('Carl Gäst (gäst)') && !!(data.groups[gid].huntLog || {})[h3],
+      `den avslutade jakten sparas bland tidigare jakter med namn, dag och deltagare (${lgNames().join(', ')})`);
+    check(await A.locator(`#paneJakt [data-j="hlog"][data-h="${hid}"]`).count() === 1 && (await A.innerText('#paneJakt')).toUpperCase().includes('JAKTER'), 'Statistik visar jaktårets jakter');
+    await A.click(`#paneJakt [data-j="hlog"][data-h="${hid}"]`); await W(A, 300);
+    { const t = await A.innerText('#hlogBox');
+      check(t.includes(huntName) && t.includes('Alice Test') && t.includes('Carl Gäst') && t.includes('Älg') && t.includes('skytt Bob') && t.toUpperCase().includes('OBSERVATIONER (2)') && t.includes('Rådjur × 2') && t.includes('Vildsvin'),
+        `en tidigare jakt visar deltagare, fällt vilt och observationer (${t.replace(/\n/g, ' ').slice(0, 160)})`); }
+    // deltagare läggs till och tas bort
+    await A.fill('#hlPerson', 'Kalle utan app'); await A.click('[data-hl="p-add"]'); await W(A, 500);
+    const kalle = () => Object.entries(LG().people || {}).find(([, p]) => p.name === 'Kalle utan app');
+    check(!!kalle() && (await A.innerText('#hlogBox')).includes('Kalle utan app'), 'jaktledaren lägger till en deltagare i efterhand');
+    await A.click(`[data-hl="p-del"][data-p="${kalle()[0]}"]`); await W(A, 500);
+    check(!kalle() && lgNames().includes('Alice Test'), 'och tar bort den igen');
+    // fällt vilt ändras: skytten rättas, platsen och jakten ligger kvar
+    await A.click('[data-hl="k-edit"][data-k="kx1"]'); await W(A, 300);
+    check(await A.inputValue('#loShooter') === 'Bob' && await A.inputValue('#loSex') === 'm' && (await A.inputValue('#loSp')) === 'Älg', 'Ändra visar det fällda viltets uppgifter');
+    await A.fill('#loShooter', 'Alice Test'); await A.selectOption('#loAge', 'juv'); await A.click('#loForm [type="submit"]'); await W(A, 700);
+    { const k = data.groups[gid].kills.kx1, o = data.groups[gid].obsArchive.kx1;
+      check(k.shooter === 'Alice Test' && k.age === 'juv' && k.sex === 'm' && k.hid === hid && k.t === killT && o.lat === 59.5 && o.lng === 15.5 && o.hid === hid && o.kind === 'kill' && !o.shooter && await A.isVisible('#hlogBox') && (await A.innerText('#hlogBox')).includes('skytt Alice Test'),
+        `skytten och åldern rättas, och platsen, tiden och jakten ligger kvar (${JSON.stringify(k)})`); }
+    // en observation läggs till och tas bort
+    await A.click('[data-hl="o-add"]'); await W(A, 400);
+    check(await A.isVisible('#placebar') && !(await A.isVisible('#hlogBox')), 'Lägg till observation börjar med att välja plats');
+    await A.click('#placeOk'); await W(A, 300);
+    await A.selectOption('#loSp', '__other'); await A.fill('#loOther', 'Testdjur'); await A.click('#loForm [type="submit"]'); await W(A, 700);
+    const td = Object.entries(data.groups[gid].obsArchive).find(([, o]) => o.sp === 'Testdjur');
+    check(td && td[1].hid === hid && td[1].kind === 'obs' && (await A.innerText('#hlogBox')).toUpperCase().includes('OBSERVATIONER (3)'), 'observationen sparas i jakten och syns i listan');
+    await A.click(`[data-hl="o-del"][data-k="${td[0]}"]`); await A.click(`[data-hl="o-del"][data-k="${td[0]}"]`); await W(A, 600);
+    check(!data.groups[gid].obsArchive[td[0]] && (await A.innerText('#hlogBox')).toUpperCase().includes('OBSERVATIONER (2)'), 'observationen tas bort efter bekräftelse');
+    // namnet ändras, också på det fällda viltet
+    await A.click('.hl-edit summary'); await A.fill('#hlName', 'Drevjakt i Tiveden'); await A.click('[data-hl="save"]'); await W(A, 600);
+    check(LG().name === 'Drevjakt i Tiveden' && data.groups[gid].kills.kx1.hunt === 'Drevjakt i Tiveden' && (await A.innerText('#hlogBox')).includes('Drevjakt i Tiveden'), 'jaktens namn ändras, också i statistiken');
+    await A.click('[data-hl="close"]'); await W(A, 200);
+    // kalendern visar den tidigare jakten på sin dag
+    await A.evaluate(d => __fk.openCal(d), LG().day); await W(A, 400);
+    check((await A.innerText('#calBox')).includes('Drevjakt i Tiveden') && (await A.innerText('#calBox')).includes('Genomförd') && await A.locator(`#calBox [data-c="hlog"][data-h="${hid}"]`).count() > 0, 'kalendern visar den tidigare jakten på sin dag');
+    await A.locator(`#calBox .cal-btns [data-c="hlog"][data-h="${hid}"]`).click(); await W(A, 300);
+    check(await A.isVisible('#hlogBox'), 'och öppnar den'); await A.click('[data-hl="close"]'); await W(A, 200);
+    // jakter som avslutades innan statistiken fanns: fällt vilt i arkivet förs över till statistiken, och jakten läggs till
+    { const oldT = Date.now() - 2 * 86400000;
+      data.groups[gid].obsArchive.kold1 = {sp:'Rådjur', n:1, lat:59.5, lng:15.6, t:oldT, hid:'hgammal', kind:'kill'}; await pump(); await W(A, 300);
+      await A.evaluate(g => { const G = __fk.cloud.groups[g]; G.backfilled = false; __fk.hlogBackfill(G); }, gid); await W(A, 700);
+      const k = (data.groups[gid].kills || {}).kold1, l = (data.groups[gid].huntLog || {}).hgammal, d = new Date(oldT), iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      check(k && k.sp === 'Rådjur' && k.hid === 'hgammal' && k.t === oldT && !k.shooter && l && l.name === 'Jakt' && l.day === iso && (await A.innerText('#toast')).includes('lades till i statistiken'),
+        `fällt vilt från en jakt som avslutades innan statistiken fanns förs över, och jakten läggs till (${JSON.stringify(k)} ${JSON.stringify(l)})`);
+      await A.evaluate(g => __fk.openHuntLog(g, 'hgammal'), gid); await W(A, 300);
+      await A.click('[data-hl="del"]'); check((await A.innerText('[data-hl="del"]')).includes('1 registrering'), 'Ta bort jakten säger hur mycket som tas bort');
+      await A.click('[data-hl="del"]'); await W(A, 600);
+      check(!(data.groups[gid].huntLog || {}).hgammal && !(data.groups[gid].kills || {}).kold1 && !data.groups[gid].obsArchive.kold1 && !(await A.isVisible('#hlogBox')), 'jakten tas bort med sitt fällda vilt och arkiv');
+      await A.evaluate(g => { const G = __fk.cloud.groups[g]; G.backfilled = false; __fk.hlogBackfill(G); }, gid); await W(A, 500);
+      check(!(data.groups[gid].huntLog || {}).hgammal && !(data.groups[gid].kills || {}).kold1, 'en borttagen jakt kommer inte tillbaka'); }
+    await team(A, 'stat');
     data.groups[gid].members.alice.role = 'viewer'; await pump(); await W(A, 400); await team(A, 'stat');
-    check((await A.innerText('#paneJakt')).includes('Bob') && await A.locator('[data-j="kill-del"]').count() === 0, 'en vanlig medlem ser statistiken men kan inte ta bort');
+    check((await A.innerText('#paneJakt')).includes('Alice Test') && await A.locator('[data-j="kill-del"]').count() === 0 && await A.locator('[data-j="kill-edit"]').count() === 0, 'en vanlig medlem ser statistiken men kan inte ändra eller ta bort');
+    await A.click(`#paneJakt [data-j="hlog"][data-h="${hid}"]`); await W(A, 300);
+    { const t = await A.innerText('#hlogBox');
+      check(t.includes('Alice Test') && t.includes('Älg') && !t.toUpperCase().includes('OBSERVATIONER (') && t.includes('ser jaktledare och admin') && await A.locator('#hlogBox [data-hl="k-edit"], #hlogBox [data-hl="p-del"], #hlogBox [data-hl="del"], #hlPerson').count() === 0,
+        'en vanlig medlem ser deltagare och fällt vilt i en tidigare jakt, men inte observationerna, och kan inte ändra'); }
+    await A.click('[data-hl="close"]'); await W(A, 200);
     data.groups[gid].members.alice.role = 'admin'; await pump(); await W(A, 400);
     await team(B, 'stat'); await B.click('[data-j="kill-del"]'); await B.click('[data-j="kill-del"]'); await W(B, 800);
     check(!(data.groups[gid].kills || {}).kx1 && !data.groups[gid].obsArchive.kx1 && (await B.innerText('#paneJakt')).includes('Inget fällt vilt'), 'jaktledaren tar bort ett felaktigt fällt vilt ur både statistiken och arkivet');

@@ -142,7 +142,7 @@ function guestAccountDone(){
   Promise.resolve().then(() => u.delete()).catch(() => fb.auth.signOut()).catch(() => {});
 }
 function newGroup(gid, kind){
-  const g = {id:gid, kind, meta:null, members:{}, areas:{}, pins:{}, types:{}, hunts:{}, guests:{}, guest:null, refs:[], areaRefs:{}, huntRef:null, posRefs:{}, huntPos:{}, trailRefs:{}, huntTrail:{}, obsRefs:{}, huntObs:{}, huntPlan:{}, phoneRefs:{}, huntPhone:{}, huntRsvp:{}, msgRefs:{}, huntMsg:{}, msgKeys:{}, checkRefs:{}, huntCheck:{}, sos:{}, disc:{}, live:{}, kills:{}, killsErr:false};
+  const g = {id:gid, kind, meta:null, members:{}, areas:{}, pins:{}, types:{}, hunts:{}, guests:{}, guest:null, refs:[], areaRefs:{}, huntRef:null, posRefs:{}, huntPos:{}, trailRefs:{}, huntTrail:{}, obsRefs:{}, huntObs:{}, huntPlan:{}, phoneRefs:{}, huntPhone:{}, huntRsvp:{}, msgRefs:{}, huntMsg:{}, msgKeys:{}, checkRefs:{}, huntCheck:{}, sos:{}, disc:{}, live:{}, kills:{}, killsErr:false, huntLog:{}, archive:null};
   tcFill(g);
   return g;
 }
@@ -157,6 +157,8 @@ function subGroup(gid, kind){
   if(kind === 'member') on('sos', v => { const prev = g.sosLoaded ? g.sos : undefined; g.sos = v || {}; g.sosLoaded = true; sosOnData(g, prev); natGpsMode(); });
   if(kind === 'member'){
     on('members', v => { g.members = v || {}; msgPublish(g); scheduleRender(); if(canLeadGroup(g) && !g.gearRef) g.gearRef = on('gear', (gv, err) => { if(err){ g.gearRef = null; return; } g.gear = gv || {}; scheduleRender(); });
+      // Lagets arkiv med observationer: jaktledare och admin ser och rättar dem under tidigare jakter
+      if(canLeadGroup(g) && !g.archRef) g.archRef = on('obsArchive', (av, err) => { if(err){ g.archRef = null; return; } g.archive = av || {}; hlogBackfill(g); scheduleRender(); hlogRefresh(g); });
       if(isAdminGroup(g) && !g.reqRef){
         g.reqRef = on('requests', (rv, err) => { if(err){ g.reqRef = null; return; } const prev = g.requests; g.requests = rv || {};
           if(prev) for(const [ru, r] of Object.entries(g.requests)) if(!prev[ru] && r) toast(`${r.name || 'Någon'} vill gå med i ${gname(g)}. Godkänn under Medlemmar.`, 7000);
@@ -170,7 +172,9 @@ function subGroup(gid, kind){
     on('huntPlan', v => { const prev = g.planLoaded ? g.huntPlan : undefined; g.huntPlan = v || {}; g.planLoaded = true; planOnData(g, prev); scheduleRender(); });
     on('huntRsvp', v => { g.huntRsvp = v || {}; g.rsvpLoaded = true; syncHuntPos(); huntInvitesCheck(); });
     // Fällt vilt för statistiken (nekas läsningen, t.ex. innan de nya reglerna är publicerade, visas ett besked i fliken)
-    on('kills', (v, err) => { g.kills = err ? {} : v || {}; g.killsErr = !!err; scheduleRender(); });
+    on('kills', (v, err) => { g.kills = err ? {} : v || {}; g.killsErr = !!err; g.killsLoaded = !err; hlogBackfill(g); scheduleRender(); });
+    // Tidigare jakter (se hlog.js)
+    on('huntLog', (v, err) => { g.huntLog = err ? {} : v || {}; g.logErr = !!err; g.logLoaded = !err; hlogBackfill(g); scheduleRender(); hlogRefresh(g); });
   } else {
     on('guests/' + myUid(), v => {
       g.guest = v;
@@ -639,41 +643,58 @@ function lateObsHtml(g){
     <div class="btnrow"><button class="btn sm" type="button" data-j="obs-late" data-g="${esc(g.id)}">Efterregistrera observation</button><button class="btn sm" type="button" data-j="kill-late" data-g="${esc(g.id)}">Efterregistrera fällt vilt</button></div>`
     + (lateLast && lateLast.gid === g.id ? `<div class="btnrow"><button class="btn sm ghost" type="button" data-j="late-undo" data-g="${esc(g.id)}">Ångra: ${esc(lateLast.text)}</button></div>` : '');
 }
-function startLateObs(g, kind){
-  const kill = kind === 'kill';
-  startPlacing({text:kill ? 'Flytta kartan så att korset hamnar där viltet fälldes.' : 'Flytta kartan så att korset hamnar där viltet sågs.', ok:kill ? 'Viltet fälldes här' : 'Viltet sågs här', done:ll => openLateObsForm(g, ll, kind)});
+function startLateObs(g, kind, opts){
+  const kill = kind === 'kill'; opts = opts || {};
+  closeModal();
+  startPlacing({text:kill ? 'Flytta kartan så att korset hamnar där viltet fälldes.' : 'Flytta kartan så att korset hamnar där viltet sågs.', ok:kill ? 'Viltet fälldes här' : 'Viltet sågs här',
+    done:ll => openLateObsForm(g, ll, kind, opts), cancel:opts.after});
 }
 const localDT = t => { const d = new Date(t), p = v => String(v).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
-function openLateObsForm(g, ll, kind){
-  const kill = kind === 'kill', now = Date.now();
-  openModal(`<h2>${kill ? 'Efterregistrera fällt vilt' : 'Efterregistrera observation'}</h2><form id="loForm" novalidate>
-    <p class="note" style="margin-top:0">${kill ? `Syns i statistiken för <b>${esc(gname(g))}</b> och, utan skytt, i värmekartan.` : `Sparas utan namn i arkivet för <b>${esc(gname(g))}</b> och syns i värmekartan.`}</p>
-    <div class="row2"><label class="field"><span>Vilt</span><select class="input" id="loSp">${VILT.map(v => `<option>${esc(v.name)}</option>`).join('')}<option value="__other">Annat …</option></select></label>
-    <label class="field"><span>Antal</span><input class="input" id="loN" type="number" inputmode="numeric" min="1" max="999" value="1"></label></div>
-    <input class="input" id="loOther" maxlength="40" placeholder="Vilket vilt?" hidden>
-    ${kill ? `<div class="row2"><label class="field"><span>Kön</span><select class="input" id="loSex">${Object.entries(SEX).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
-    <label class="field"><span>Ålder</span><select class="input" id="loAge">${Object.entries(AGE).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label></div>
-    <label class="field"><span>Skytt</span><input class="input" id="loShooter" maxlength="60" list="loShooters" placeholder="Vem fällde viltet?" autocomplete="off"></label>
+/* Formulär för en efterregistrerad eller ändrad observation eller fällt vilt. ll: platsen (null om den saknas).
+   opts: {hid, hunt} för en tidigare jakt, {key, rec} för att ändra en befintlig, {t} förvald tid, {after} körs efter sparandet. */
+function openLateObsForm(g, ll, kind, opts){
+  opts = opts || {};
+  const kill = kind === 'kill', now = Date.now(), rec = opts.rec || {}, edit = !!opts.key;
+  const sp0 = rec.sp ? spName(rec.sp) : '', known = !sp0 || VILT.some(v => v.name === sp0);
+  const t0 = Math.min(now, rec.t || opts.t || now);
+  const title = edit ? (kill ? 'Ändra fällt vilt' : 'Ändra observation') : opts.hid ? (kill ? 'Lägg till fällt vilt' : 'Lägg till observation') : (kill ? 'Efterregistrera fällt vilt' : 'Efterregistrera observation');
+  const where = opts.hunt ? ` i jakten <b>${esc(opts.hunt)}</b>` : '';
+  openModal(`<h2>${title}</h2><form id="loForm" novalidate>
+    <p class="note" style="margin-top:0">${kill ? `Syns i statistiken för <b>${esc(gname(g))}</b>${where} och, utan skytt, i värmekartan.` : `Sparas utan namn i arkivet för <b>${esc(gname(g))}</b>${where} och syns i värmekartan.`}</p>
+    <div class="row2"><label class="field"><span>Vilt</span><select class="input" id="loSp">${VILT.map(v => `<option${v.name === sp0 ? ' selected' : ''}>${esc(v.name)}</option>`).join('')}<option value="__other"${known ? '' : ' selected'}>Annat …</option></select></label>
+    <label class="field"><span>Antal</span><input class="input" id="loN" type="number" inputmode="numeric" min="1" max="999" value="${Math.max(1, Math.round(rec.n) || 1)}"></label></div>
+    <input class="input" id="loOther" maxlength="40" placeholder="Vilket vilt?" value="${known ? '' : esc(sp0)}"${known ? ' hidden' : ''}>
+    ${kill ? `<div class="row2"><label class="field"><span>Kön</span><select class="input" id="loSex">${Object.entries(SEX).map(([k, v]) => `<option value="${k}"${rec.sex === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
+    <label class="field"><span>Ålder</span><select class="input" id="loAge">${Object.entries(AGE).map(([k, v]) => `<option value="${k}"${rec.age === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label></div>
+    <label class="field"><span>Skytt</span><input class="input" id="loShooter" maxlength="60" list="loShooters" placeholder="Vem fällde viltet?" autocomplete="off" value="${esc(rec.shooter || '')}"></label>
     <datalist id="loShooters">${memberNames(g).map(n => `<option value="${esc(n)}"></option>`).join('')}</datalist>` : ''}
-    <label class="field"><span>${kill ? 'När fälldes det?' : 'När sågs det?'}</span><input class="input" id="loT" type="datetime-local" max="${localDT(now)}" value="${localDT(now)}" required></label>
+    <label class="field"><span>${kill ? 'När fälldes det?' : 'När sågs det?'}</span><input class="input" id="loT" type="datetime-local" max="${localDT(now)}" value="${localDT(t0)}" required></label>
     <div class="actions"><button class="btn primary grow" type="submit">Spara</button><button class="btn ghost" type="button" id="loCancel">Avbryt</button></div></form>`, m => {
     const spSel = m.querySelector('#loSp'), other = m.querySelector('#loOther');
     spSel.addEventListener('change', () => { other.hidden = spSel.value !== '__other'; if(!other.hidden) other.focus(); });
-    m.querySelector('#loCancel').addEventListener('click', closeModal);
+    m.querySelector('#loCancel').addEventListener('click', () => { closeModal(); if(opts.after) opts.after(); });
     m.querySelector('#loForm').addEventListener('submit', e => {
       e.preventDefault();
-      const name = (spSel.value === '__other' ? other.value : spSel.value).trim(), t = new Date(m.querySelector('#loT').value).getTime();
+      const tIn = m.querySelector('#loT').value, name = (spSel.value === '__other' ? other.value : spSel.value).trim();
+      const t = rec.t && tIn === localDT(t0) ? t0 : new Date(tIn).getTime();   // orörd tid behålls exakt (fältet visar bara minuter)
       if(!name){ toast('Skriv vilket vilt.'); return; }
       if(!isFinite(t)){ toast('Fyll i datum och klockslag.'); return; }
       if(t > Date.now()){ toast('Tiden kan inte vara senare än nu.'); return; }
-      const o = {sp:name.slice(0, 40), n:Math.max(1, Math.min(999, parseInt(m.querySelector('#loN').value, 10) || 1)), lat:+ll.lat.toFixed(6), lng:+ll.lng.toFixed(6), t, kind:kill ? 'kill' : 'obs'};
+      const o = {sp:name.slice(0, 40), n:Math.max(1, Math.min(999, parseInt(m.querySelector('#loN').value, 10) || 1)), t, kind:kill ? 'kill' : 'obs'};
+      if(ll){ o.lat = +(+ll.lat).toFixed(6); o.lng = +(+ll.lng).toFixed(6); }
+      if(opts.hid) o.hid = String(opts.hid).slice(0, 40);
       const text = `${kill ? 'fällt ' : ''}${o.sp}${o.n > 1 ? ' × ' + o.n : ''}, ${new Date(t).toLocaleString('sv-SE', {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'})}`;
-      // Samma nyckel i arkivet och, för fällt vilt, i statistiken, så att båda tas bort tillsammans
-      const key = 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), up = {[`groups/${g.id}/obsArchive/${key}`]: o};
-      if(kill) up[`groups/${g.id}/kills/${key}`] = killRec(Object.assign({}, o, {sex:m.querySelector('#loSex').value, age:m.querySelector('#loAge').value, shooter:m.querySelector('#loShooter').value}));
+      // Samma nyckel i arkivet och, för fällt vilt, i statistiken, så att båda ändras och tas bort tillsammans
+      const key = opts.key || 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), up = {};
+      if(ll) up[`groups/${g.id}/obsArchive/${key}`] = o;
+      if(kill) up[`groups/${g.id}/kills/${key}`] = killRec(Object.assign({}, o, {sex:m.querySelector('#loSex').value, age:m.querySelector('#loAge').value, shooter:m.querySelector('#loShooter').value, hunt:opts.hunt}));
+      if(!Object.keys(up).length){ closeModal(); return; }
       closeModal();
-      fb.db.ref().update(up).then(() => { lateLast = {gid:g.id, key, text}; toast(`Efterregistrerat: ${text}. ${kill ? 'Syns i statistiken och värmekartan.' : 'Syns i värmekartan.'}`, 5000); renderJakt(); })
-        .catch(fail('Det gick inte att spara. Bara jaktledare och admin kan efterregistrera.'));
+      fb.db.ref().update(up).then(() => {
+        if(!edit && !opts.hid) lateLast = {gid:g.id, key, text};
+        toast(edit ? 'Ändringen är sparad.' : opts.hid ? `Sparat i jakten: ${text}.` : `Efterregistrerat: ${text}. ${kill ? 'Syns i statistiken och värmekartan.' : 'Syns i värmekartan.'}`, 5000);
+        if(opts.after) opts.after(); else renderJakt();
+      }).catch(fail('Det gick inte att spara. Bara jaktledare och admin kan efterregistrera och ändra.'));
     });
   });
 }
@@ -703,7 +724,7 @@ function statsHtml(g){
   const ks = all.filter(k => seasonOf(k.t) === y).sort((a, b) => b.t - a.t), lead = canLeadGroup(g);
   const tot = ks.reduce((n, k) => n + (k.n || 1), 0);
   let html = `<div class="addrow" style="margin-top:0"><select class="input" id="statSeason" aria-label="Jaktår">${years.map(v => `<option value="${v}"${v === y ? ' selected' : ''}>Jaktåret ${seasonName(v)}</option>`).join('')}</select></div>`;
-  if(!ks.length) return html + `<p class="note">Inget fällt vilt är registrerat jaktåret ${seasonName(y)}. Fällt vilt som läggs in under en jakt kommer med när jakten avslutas${lead ? ', och det går att efterregistrera under Jakt' : ''}.</p>`;
+  if(!ks.length) return html + `<p class="note">Inget fällt vilt är registrerat jaktåret ${seasonName(y)}. Fällt vilt som läggs in under en jakt kommer med när jakten avslutas${lead ? ', och det går att efterregistrera under Jakt eller i en tidigare jakt' : ''}.</p>` + hlogListHtml(g, y);
   html += `<p class="stat-tot"><b>${tot}</b> ${tot === 1 ? 'djur fällt' : 'djur fällda'} jaktåret ${seasonName(y)}</p>`;
   // Per art, med kön och ålder
   const bySp = {};
@@ -719,8 +740,8 @@ function statsHtml(g){
   // Alla, senaste först
   html += `<div class="lbl">Fällt vilt</div>` + ks.map(k => { const kt = killText(Object.assign({}, k, {shooter:'', n:1}));
     return `<div class="frow stat-row"><span class="fname"><b>${esc(k.sp)}</b>${k.n > 1 ? ' × ' + k.n : ''}${kt ? ` <span class="small muted">${esc(kt)}</span>` : ''}<br><span class="small muted">${esc(new Date(k.t).toLocaleDateString('sv-SE', {weekday:'short', day:'numeric', month:'short'}))}${k.shooter ? ' · ' + esc(k.shooter) : ''}${k.hunt ? ' · ' + esc(k.hunt) : ''}</span></span>
-      ${lead ? `<button class="btn sm ghost" type="button" data-j="kill-del" data-g="${esc(g.id)}" data-k="${esc(k.kid)}">Ta bort</button>` : ''}</div>`; }).join('');
-  return html;
+      ${lead ? `<button class="btn sm" type="button" data-j="kill-edit" data-g="${esc(g.id)}" data-k="${esc(k.kid)}">Ändra</button><button class="btn sm ghost" type="button" data-j="kill-del" data-g="${esc(g.id)}" data-k="${esc(k.kid)}">Ta bort</button>` : ''}</div>`; }).join('');
+  return html + hlogListHtml(g, y);
 }
 function killDel(g, kid, btn){
   confirmClick(btn, 'Bekräfta', () => fb.db.ref(`groups/${g.id}`).update({[`kills/${kid}`]: null, [`obsArchive/${kid}`]: null}).then(() => toast('Det fällda viltet är borttaget ur statistiken.')).catch(fail()));
@@ -1190,7 +1211,7 @@ function huntCard(g, hid, hunt, lead){
   const vilt = Object.keys(hunt.species || {}).filter(k => hunt.species[k]).map(id => (viltById(id) || {name:id}).name);
   const viltSum = vilt.length > 3 ? `${vilt.slice(0, 2).join(', ')} och ${vilt.length - 2} till` : vilt.join(', ');
   let h = `<div class="card hc${live ? '' : ' dim'}${st === 'live' ? ' live' : ''}" id="hc-${esc(g.id)}-${esc(hid)}"><div class="card-h"><button class="card-t" type="button" data-j="hunt-info" data-g="${esc(g.id)}" data-h="${esc(hid)}" aria-label="Visa ${esc(hunt.name)}: pass och såtar"><strong>${esc(hunt.name)}</strong><span class="chev" aria-hidden="true">›</span></button><span class="tag${st === 'live' ? ' on' : st === 'planned' ? ' plan' : ''}">${HUNT_TAG[st]}</span></div>
-    ${!live ? `<div class="small muted">Tas bort automatiskt ${esc(fmtTime(hunt.expires + cloud.cleanAfter))}, och observationerna sparas till värmekartan.</div>` : ''}
+    ${!live ? `<div class="small muted">Flyttas till tidigare jakter ${esc(fmtTime(hunt.expires + cloud.cleanAfter))}, och observationerna sparas till värmekartan.</div>` : ''}
     <div class="small muted">${esc(fmtDay(hunt.day))}${hunt.lan ? ' · ' + esc(hunt.lan) : ''}${st === 'planned' ? ' · startas av jaktledaren' : st === 'upcoming' ? ` · startar automatiskt ${esc(at(hunt.starts))}` : hunt.starts && st === 'live' ? ` · startade ${esc(at(hunt.starts))}` : ''} · gäller till ${esc(at(hunt.expires))}</div>
     ${upcoming ? fcBoxHtml(g, hid, hunt, 'card') : ''}`;
   if(plan && plan.top) h += `<div class="hc-top">${plan.top}</div>`;
@@ -1608,6 +1629,9 @@ async function endHunt(g, hid, auto){
     // Fällt vilt sparas också med skytt, kön och ålder i lagets statistik (utan plats), som alla medlemmar ser
     if(o.kind === 'kill') up[`groups/${g.id}/kills/${oid}`] = killRec(Object.assign({}, o, {t:Math.min(o.t || Date.now(), Date.now()), hid, hunt:hunt && hunt.name}));
   }
+  // Jakten sparas bland lagets tidigare jakter, med deltagarna (de som svarat Jag deltar, och gästerna). En jakt som aldrig
+  // startades (jaktledaren startar den för hand) sparas inte.
+  if(hunt && !hunt.manual) up[`groups/${g.id}/huntLog/${hid}`] = hlogRec({name:hunt.name, day:huntDay(hunt), starts:hunt.starts, ends:Math.min(hunt.expires, Date.now()), people:hlogPeople(g, hid)});
   up[`groups/${g.id}/hunts/${hid}`] = null; up[`groups/${g.id}/huntPos/${hid}`] = null; up[`groups/${g.id}/huntTrail/${hid}`] = null; up[`groups/${g.id}/huntObs/${hid}`] = null; up[`groups/${g.id}/huntPlan/${hid}`] = null; up[`groups/${g.id}/huntRsvp/${hid}`] = null; up[`groups/${g.id}/huntMsg/${hid}`] = null; up[`groups/${g.id}/huntCheck/${hid}`] = null; up[`groups/${g.id}/huntPhone/${hid}`] = null;
   for(const [gu, v] of Object.entries(g.guests || {})) if(v && v.hid === hid){ up[`groups/${g.id}/guests/${gu}`] = null; up[`groups/${g.id}/msgKeys/${gu}`] = null; if((g.gear || {})[gu]) up[`groups/${g.id}/gear/${gu}`] = null; }
   // Koden tas bara bort om den finns kvar och hör till jakten (annars nekas hela skrivningen och jakten blir aldrig städad)
@@ -1656,6 +1680,8 @@ function jaktClick(e){
   else if(act === 'obs-late' || act === 'kill-late') startLateObs(g, act === 'kill-late' ? 'kill' : 'obs');
   else if(act === 'late-undo') lateUndo();
   else if(act === 'kill-del') killDel(g, b.dataset.k, b);
+  else if(act === 'kill-edit') killEdit(g, b.dataset.k);
+  else if(act === 'hlog') openHuntLog(g.id, hid);
   else if(act === 'hunt-edit') openHuntForm(g, hid);
   else if(act === 'plan') openPlan(g, hid);
   else if(act === 'hunt-info') openHuntInfo(g, hid);
