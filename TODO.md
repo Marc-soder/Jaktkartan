@@ -32,11 +32,11 @@ Prioritet: **H** = bör fixas snart, **M** = värt att göra, **L** = när tid f
 - [x] **M – Android-appen har `android:allowBackup="true"`.** *Klart (gäller från nästa app-version).*
   Då följer webbinnehållets lagring med i säkerhetskopior: Firebase-inloggning och Lantmäteriets lösenord.
   Åtgärd: sätt `allowBackup="false"`, eller utelämna webbdatan med `dataExtractionRules`.
-- [ ] **M – Appen laddar webbplatsen från GitHub Pages och har tillgång till inbyggda funktioner.** *Kvar för ägaren: tvåfaktorsinloggning och grenskydd (README, Skydda main).*
+- [ ] **M – Appen laddar webbplatsen från GitHub Pages och har tillgång till inbyggda funktioner.** *Kvar för ägaren: tvåfaktorsinloggning, grenskydd som gäller även admin, och miljön `android-signering` för signeringsnyckeln (README, Skydda main och GitHub-kontot; ANDROID.md, steg 3).*
   Den som tar över GitHub-kontot kan köra kod med appens behörigheter (bakgrundsposition, Bluetooth).
   Capacitor släpper redan bara in den egna domänen i appen, så risken ligger i GitHub-kontot och `main`.
   Åtgärd: tvåfaktorsinloggning på GitHub och grenskydd på `main` (kräv PR och grönt CI).
-- [x] **L – Ingen Content-Security-Policy, och Firebase-skripten laddas utan SRI.** *Klart: CSP, och Firebase ligger på egen domän (SRI behövs inte).*
+- [x] **L – Ingen Content-Security-Policy, och Firebase-skripten laddas utan SRI.** *Klart: CSP, och Firebase ligger på egen domän (SRI behövs inte). Inbäddade skript tillåts bara med bygg-hash, inte `'unsafe-inline'`.*
   Åtgärd: lägg till en CSP via `<meta>` och `integrity` på skripten från gstatic, eller bunta Firebase i `index.html`.
 - [x] **L – Lantmäteriets användarnamn och lösenord sparas i klartext i webbläsaren.** *Delvis: Lantmäteriets öppna karta har ingen separat API-nyckel, så appen säger nu tydligt hur lösenordet sparas, och Android-backupen är av.*
   Åtgärd: använd en separat API-nyckel för kartan i stället för det personliga kontot, och skriv i appen var den sparas.

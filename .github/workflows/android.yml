@@ -51,6 +51,9 @@ jobs:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # Signeringsnyckeln och google-services.json ligger i miljön android-signering, inte bland repots hemligheter.
+    # Miljön kräver ditt godkännande och tillåter bara main, så ett arbetsflöde på en annan gren kommer inte åt dem (ANDROID.md, steg 3).
+    environment: android-signering
     permissions:
       contents: write   # bara för att kunna lägga APK-filen under Releases
     env:
@@ -61,6 +64,11 @@ jobs:
       JK_VERSION_CODE: ${{ github.run_number }}
       JK_VERSION_NAME: 1.${{ github.run_number }}
     steps:
+      - name: Bara från main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Den signerade appen byggs bara från main (vald gren: ${{ github.ref_name }})."
+          exit 1
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -80,7 +88,7 @@ jobs:
             [ -n "${!v}" ] || saknas="$saknas $v"
           done
           if [ -n "$saknas" ]; then
-            echo "::error::Hemligheter saknas i GitHub:$saknas. Lägg in dem enligt ANDROID.md (Settings → Secrets and variables → Actions)."
+            echo "::error::Hemligheter saknas i GitHub:$saknas. Lägg in dem i miljön android-signering enligt ANDROID.md (Settings → Environments)."
             exit 1
           fi
           printf '%s' "$JK_KEYSTORE_BASE64" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/jaktkartan.jks"
