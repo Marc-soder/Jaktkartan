@@ -69,8 +69,16 @@ window.firebase = (function(){
       onDisconnect: () => ({remove: () => { window.__od++; return Promise.resolve(); }}) }; };
   const db = {ref}; const dbFn = () => db;
   const apps = [];
-  // App Check: aktiveras bara när appen har en nyckel (window.JK_APPCHECK i testet)
-  const appCheck = () => ({activate(p, auto){ window.__appCheck = {key:p && p.key, kind:p && p.kind, auto}; }, getToken: () => Promise.resolve({token:'ac-token'})});
+  // App Check: aktiveras bara när appen har en nyckel (window.JK_APPCHECK i testet). getToken styrs av window.__acMode:
+  // 'ok' = ny token (en JWT som gäller window.__acTtl sekunder, 3600 om inget anges), 'hang' = svarar aldrig,
+  // 'fail' = som Firebase när förnyelsen misslyckas: en ogiltig token med error.
+  const acJwt = o => 'h.' + btoa(JSON.stringify(o)).replace(/=+$/, '') + '.ac';
+  const appCheck = () => ({activate(p, auto){ window.__appCheck = {key:p && p.key, kind:p && p.kind, auto}; }, getToken(){
+    const m = window.__acMode || 'ok';
+    if(m === 'hang') return new Promise(() => {});
+    if(m === 'fail') return Promise.resolve({token:'eyJlcnJvciI6IlVOS05PV05fRVJST1IifQ==', error:new Error('AppCheck: fetch failed')});
+    window.__acN = (window.__acN || 0) + 1;
+    return Promise.resolve({token:acJwt({exp:Math.floor(Date.now() / 1000) + (window.__acTtl || 3600), n:window.__acN})}); }});
   appCheck.ReCaptchaV3Provider = function(key){ this.key = key; this.kind = 'v3'; };
   appCheck.ReCaptchaEnterpriseProvider = function(key){ this.key = key; this.kind = 'enterprise'; };
   return {apps, initializeApp(){ apps.push(1); }, auth: authFn, database: dbFn, appCheck};
@@ -1275,8 +1283,26 @@ async function inviteRevokeAll(){
   check(bp().lat === 58.7215 && bp().acc === 6 && bp().name === 'Bob Test' && btr().length === 1 && puts.length && puts[0].startsWith(`${dbUrl}/groups/${gid}/huntPos/${hid}/bob.json?auth=`), 'positionen och spåret skickas till Firebase REST med telefonens egen HTTP');
   { const ac = await BN.evaluate(() => window.__appCheck), rest = await BN.evaluate(() => window.__nat.http.filter(h => h.url.includes('.firebasedatabase.app/')).map(h => (h.headers || {})['X-Firebase-AppCheck']));
     const baked = (fs.readFileSync(path.join(__dirname, '..', 'src', 'cloud.js'), 'utf8').match(/const APPCHECK_KEY = '([^']*)'/) || [])[1];
-    check(/^6L[\w-]{38}$/.test(baked || '') && ac && ac.key === baked && ac.kind === 'enterprise' && ac.auto === true && rest.length && rest.every(t => t === 'ac-token'), `App Check: appens inbyggda reCAPTCHA Enterprise-nyckel startar App Check, och appens egna anrop till databasen har med token (${ac && ac.key})`);
+    check(/^6L[\w-]{38}$/.test(baked || '') && ac && ac.key === baked && ac.kind === 'enterprise' && ac.auto === true && rest.length && rest.every(t => /^h\.[\w+/-]+\.ac$/.test(t || '')), `App Check: appens inbyggda reCAPTCHA Enterprise-nyckel startar App Check, och appens egna anrop till databasen har med token (${ac && ac.key})`);
     check(!(await A.evaluate(() => window.__appCheck)), 'App Check: utan nyckel startas det inte'); }
+  // App Check får aldrig stoppa positionen (släckt skärm): svarar förnyelsen inte, eller misslyckas den, används den senaste token som gäller
+  { const lastAc = () => BN.evaluate(() => { const h = window.__nat.http.filter(x => x.method === 'PUT' && x.url.includes('/huntPos/')); return h.length ? {n:h.length, ac:(h[h.length - 1].headers || {})['X-Firebase-AppCheck'] || ''} : {n:0, ac:''}; });
+    const sendPos = async (lat, ms) => { const n0 = (await lastAc()).n; await BN.evaluate(l => window.__natEmit(l, 14.6115, 6), lat); await waitFor(async () => (await lastAc()).n > n0, ms || 8000); return lastAc(); };
+    const good = (await sendPos(58.7216)).ac, n0 = await BN.evaluate(() => window.__acN);
+    check(/^h\.[\w+/-]+\.ac$/.test(good), `App Check: positionen skickas med en giltig token (${good})`);
+    await BN.evaluate(() => { window.__acMode = 'hang'; });
+    const t0 = Date.now(), hang = await sendPos(58.7217, 9000), dt = Date.now() - t0;
+    check(hang.ac === good && dt < 8000 && bp().lat === 58.7217, `App Check svarar inte: positionen skickas ändå efter några sekunder, med den senaste token som gäller (${dt} ms)`);
+    await BN.evaluate(() => { window.__acMode = 'fail'; });
+    const fail = await sendPos(58.7218);
+    check(fail.ac === good && bp().lat === 58.7218, 'App Check misslyckas (Firebase svarar med en ogiltig token och error): den ogiltiga skickas inte, utan den senaste som gäller');
+    await BN.evaluate(() => { window.__acMode = 'ok'; document.dispatchEvent(new Event('visibilitychange')); }); await W(BN, 300);
+    check(await BN.evaluate(() => window.__acN) > n0, 'när sidan syns igen hämtas en ny token direkt');
+    await BN.evaluate(() => { window.__acTtl = 20; }); await sendPos(58.7219);
+    await BN.evaluate(() => { window.__acMode = 'fail'; });
+    const old = await sendPos(58.7220);
+    check(old.ac === '' && bp().lat === 58.7220, 'en token som snart går ut används inte: då skickas anropet utan (Firebase avgör)');
+    await BN.evaluate(() => { window.__acMode = 'ok'; window.__acTtl = 0; }); await sendPos(58.7215); }
   check((await BN.evaluate(() => window.__od)) === 0 && !(await BN.isVisible('.share-warn')) && !(await BN.locator('[data-j="pocket"]').count()) && !(await BN.isVisible('#btnPocket')), 'i appen tas positionen inte bort när anslutningen bryts, och appen behöver varken varning eller fickläge');
   check(await A.locator('.pos-icon').count() === 2, 'Alice ser Bobs position från appen');
   // Skärmen släckt och ID-token nästan slut: den förnyas med telefonens egen HTTP
