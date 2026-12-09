@@ -1290,7 +1290,8 @@ async function inviteRevokeAll(){
     check(!(await A.evaluate(() => window.__appCheck)), 'App Check: utan nyckel startas det inte'); }
   // App Check får aldrig stoppa positionen (släckt skärm): svarar förnyelsen inte, eller misslyckas den, används den senaste token som gäller
   { const lastAc = () => BN.evaluate(() => { const h = window.__nat.http.filter(x => x.method === 'PUT' && x.url.includes('/huntPos/')); return h.length ? {n:h.length, ac:(h[h.length - 1].headers || {})['X-Firebase-AppCheck'] || ''} : {n:0, ac:''}; });
-    const sendPos = async (lat, ms) => { const n0 = (await lastAc()).n; await BN.evaluate(l => window.__natEmit(l, 14.6115, 6), lat); await waitFor(async () => (await lastAc()).n > n0, ms || 8000); return lastAc(); };
+    // Väntar tills anropet har gått iväg och positionen har skrivits i (den låtsade) databasen
+    const sendPos = async (lat, ms) => { const n0 = (await lastAc()).n; await BN.evaluate(l => window.__natEmit(l, 14.6115, 6), lat); await waitFor(async () => (await lastAc()).n > n0 && bp().lat === lat, ms || 8000); return lastAc(); };
     const good = (await sendPos(58.7216)).ac, n0 = await BN.evaluate(() => window.__acCalls);
     check(/^h\.[\w+/-]+\.ac$/.test(good), `App Check: positionen skickas med en giltig token (${good})`);
     await BN.evaluate(() => { window.__acMode = 'hang'; });
