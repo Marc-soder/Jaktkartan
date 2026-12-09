@@ -46,13 +46,29 @@ inloggningen är gammal, och den som bara stänger appen blir kvar. Rensa automa
 Inställningar → *Automatisk rensning av anonyma konton* (kräver uppgradering till Identity Platform, som har en gratisnivå;
 kontrollera villkoren). Konton som varit anonyma i 30 dagar tas då bort.
 
-### Skydda `main` på GitHub
+### Skydda `main` och GitHub-kontot
 
-Sidan och Android-appen laddar koden från `main`. Den som kan pusha dit kan alltså köra kod i allas appar.
-GitHub → Settings → Branches → Add branch ruleset (eller *Branch protection rule*) för `main`:
-- *Require a pull request before merging* (godkännanden behövs inte om du är ensam)
-- *Require status checks to pass*: välj **Bygg och testa**
-- *Block force pushes* och *Restrict deletions*
+Sidan och Android-appen laddar koden från `main`. Den som kan pusha dit, eller tar över GitHub-kontot, kan alltså köra
+kod i allas appar: läsa positioner, och läsa Mina dokument när de är upplåsta. Det här är därför det viktigaste skyddet.
+
+1. **Tvåfaktorsinloggning** på GitHub-kontot (Settings → Password and authentication), helst med passkey eller säkerhetsnyckel.
+   Spara återställningskoderna på ett säkert ställe.
+2. GitHub → Settings → Branches → Add branch ruleset (eller *Branch protection rule*) för `main`:
+   - *Require a pull request before merging* (godkännanden behövs inte om du är ensam)
+   - *Require status checks to pass*: välj **Bygg och testa**
+   - *Block force pushes* och *Restrict deletions*
+   - Låt regeln gälla även administratörer: i en ruleset, lägg inte till dig i *Bypass list*; i en äldre
+     *Branch protection rule*, kryssa i *Do not allow bypassing the above settings*. I dag gäller kravet på grönt CI bara
+     andra än administratörer, så du kan pusha förbi testerna.
+3. Signeringsnyckeln för Android-appen ligger i miljön `android-signering`, som kräver ditt godkännande (ANDROID.md, steg 3).
+4. Ditt GitHub-konto → Settings → Applications → Claude → **Configure**: ge appen tillgång bara till de repon den behöver.
+
+### Bara sidans egna skript körs
+
+Sidans Content-Security-Policy tillåter bara de inbäddade skript som bygget har räknat fram en SHA-256 för, plus filerna
+i `firebase/` och `pdfjs/`. Skulle ett fel släppa in text som tolkas som HTML (XSS), körs varken `<script>`, `onerror="…"`
+eller `javascript:`-länkar. `tests/test2.js` kontrollerar det. Skriv därför aldrig `onclick="…"` och liknande i HTML: använd
+`addEventListener`.
 
 ## Filer
 

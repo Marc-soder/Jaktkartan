@@ -2007,6 +2007,16 @@ async function inviteRevokeAll(){
   check(ls.areas.every(a => !a.gid) && ls.pins.length === 0, 'delade nålar lagras inte i webbläsarens privata lagring');
   for(const [n, p] of [['Alice', A], ['Bob', B], ['Carl', C]]) check(!p.errs.length, `${n}: inga JS-fel ${p.errs.slice(0, 2)}`);
   for(const [n, p] of [['Alice', A], ['Bob', B], ['Carl', C]]){ const v = await p.evaluate(() => window.__csp || []); check(!v.length, `${n}: sidans Content-Security-Policy stoppade inget ${v.slice(0, 3)}`); }
+  // Inskjutna skript (XSS) körs inte: sidans policy släpper bara in sidans egna skript (hash), inte nya eller on…-attribut
+  await A.evaluate(() => {
+    const s = document.createElement('script'); s.textContent = 'window.__xss1 = 1'; document.body.appendChild(s);
+    const d = document.createElement('div'); d.innerHTML = '<img src="data:," onerror="window.__xss2 = 1"><a id="xss3" href="javascript:window.__xss3 = 1">x</a>'; document.body.appendChild(d);
+    document.getElementById('xss3').click();
+  });
+  await W(A, 400);
+  const xss = await A.evaluate(() => ({run:[window.__xss1, window.__xss2, window.__xss3].filter(Boolean).length, csp:window.__csp.map(v => v.split(' ')[0])}));
+  check(!xss.run && xss.csp.filter(v => v.startsWith('script-src')).length >= 3, `inskjutna skript, onerror och javascript:-länkar stoppas ${JSON.stringify(xss)}`);
+  await A.evaluate(() => { window.__csp = []; document.querySelectorAll('#xss3').forEach(a => a.parentNode.remove()); });
 
   // ---- Jakttider ----
   const V = await mkPage(browser, 'vera');

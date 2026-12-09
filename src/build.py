@@ -46,7 +46,28 @@ def build():
     main = minify(src[a:b].replace('/*INJECT*/', inj))
     assert '</script' not in main
     html = (src[:a] + main + src[b:]).replace('/*LEAFLET_CSS*/', css).replace('/*LEAFLET_JS*/', js.replace('</script', '<\\/script'))
-    return html, rules
+    return csp_hashes(html), rules
+
+
+def script_hashes(html):
+    """SHA-256 (base64) för innehållet i varje inbäddat <script> i sidan, så som webbläsaren räknar för CSP."""
+    import base64, re
+    out = []
+    for m in re.finditer(r'<script(\s[^>]*)?>(.*?)</script>', html, re.S):
+        if m.group(1) and 'src=' in m.group(1):
+            continue
+        out.append("'sha256-" + base64.b64encode(hashlib.sha256(m.group(2).encode('utf-8')).digest()).decode('ascii') + "'")
+    return out
+
+
+def csp_hashes(html):
+    """Skriver in hasharna för sidans egna skript i Content-Security-Policy (vid SCRIPT_HASHES), i stället för 'unsafe-inline'."""
+    assert html.count('/*SCRIPT_HASHES*/') == 1, 'SCRIPT_HASHES'
+    hashes = script_hashes(html)
+    assert hashes, 'inga skript'
+    out = html.replace('/*SCRIPT_HASHES*/', ' '.join(hashes))
+    assert script_hashes(out) == hashes
+    return out
 
 
 def minify(code):

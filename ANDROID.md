@@ -118,7 +118,9 @@ när skärmen är släckt.
 
 ## Steg 3: Lägg in tre hemligheter i GitHub
 
-Hemligheterna syns bara för dig som äger repot. De används bara när du själv startar bygget, aldrig i PR:er.
+Hemligheterna läggs i en **miljö** (environment) som heter `android-signering`, inte bland repots vanliga hemligheter.
+Bara det signerade bygget använder miljön, och det startar först när du har godkänt det. Ett arbetsflöde som någon annan
+med skrivrätt (eller Claude) lägger på en annan gren kommer alltså inte åt nyckeln.
 
 ### 3.1 Gör om nyckelfilen till text
 
@@ -133,16 +135,32 @@ Kör i mappen med `jaktkartan.jks`. Texten hamnar direkt i urklipp:
   base64 -i jaktkartan.jks | pbcopy
   ```
 
-### 3.2 Lägg in hemligheterna
+### 3.2 Skapa miljön
 
-1. Öppna https://github.com/Marc-soder/Jaktkartan → **Settings** → **Secrets and variables** → **Actions**.
-2. Klicka **New repository secret** och lägg in de här tre, en i taget:
+1. Öppna https://github.com/Marc-soder/Jaktkartan → **Settings** → **Environments** → **New environment**.
+2. Namn: `android-signering` → **Configure environment**.
+3. Kryssa i **Required reviewers** och lägg till dig själv. Kryssa *inte* i *Allow administrators to bypass*
+   om du vill att regeln gäller även dig (rekommenderas).
+4. **Deployment branches and tags** → **Selected branches and tags** → **Add deployment branch or tag rule** → `main`.
+5. **Save protection rules**.
+
+Miljöer med *Required reviewers* är gratis i publika repon. I ett privat repo krävs GitHub Pro eller Team för miljöns
+hemligheter och grenregel, och *Required reviewers* finns där bara med GitHub Enterprise. Grenregeln (bara `main`) skyddar
+ändå mot arbetsflöden på andra grenar.
+
+### 3.3 Lägg in hemligheterna i miljön
+
+1. På samma sida (miljön `android-signering`), under **Environment secrets**: klicka **Add environment secret**
+   och lägg in de här tre, en i taget:
 
 | Name | Secret |
 |---|---|
 | `JK_KEYSTORE_BASE64` | Klistra in texten från 3.1 (den är lång, det ska den vara). |
 | `JK_KEYSTORE_PASSWORD` | Lösenordet från steg 1.2. |
 | `JK_GOOGLE_SERVICES_JSON` | Öppna `google-services.json` i Anteckningar (Windows) eller TextEdit (Mac), markera allt, kopiera och klistra in. |
+
+2. Har du sedan tidigare samma tre under **Settings** → **Secrets and variables** → **Actions** → *Repository secrets*:
+   ta bort dem där, när bygget fungerar med miljön. Annars kan vilket arbetsflöde som helst i repot fortfarande läsa dem.
 
 Lägg aldrig in `jaktkartan.jks`, lösenordet eller `google-services.json` i repot. `.gitignore` stoppar filerna om de
 skulle hamna i repomappen, men håll dem utanför den.
