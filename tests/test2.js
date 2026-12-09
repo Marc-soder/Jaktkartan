@@ -767,11 +767,14 @@ async function inviteRevokeAll(){
     const sel = `#paneJakt select[data-j="drive-next"][data-h="${hid}"]`, nextLbl = async P => P.evaluate(h => { const r = [...document.querySelectorAll('#paneJakt .drive-li')].find(e => e.textContent.includes('nästa')); return r ? r.textContent : ''; }, hid);
     check(await B.locator(sel).count() === 1 && await B.inputValue(sel) === 'n2' && (await B.locator(`${sel} option`).allTextContents()).join('|') === '1. Såt Ett (bruten)|2. Såt Två|3. Såt Tre|4. Såt Fyra', 'utan val är nästa såt den första som inte är bruten, och alla såtar går att välja');
     check(await C.locator(sel).count() === 0, 'gästen kan inte välja nästa såt');
-    await B.selectOption(sel, 'n4'); await W(B, 600);
-    check(P().next === 'n4' && (await B.innerText(`[data-j="drive-start"][data-h="${hid}"]`)).includes('Såt Fyra') && (await nextLbl(C)).includes('Såt Fyra'), 'jaktledaren väljer såt 4 som nästa: Starta gäller den och alla ser att den är nästa');
+    // Valet sparas i molnet och ska sedan synas hos alla. Vänta på det i stället för en fast tid (CI kan vara långsam).
+    const nextShown = async (id, name) => { const r = {saved:P().next === id, start:(await B.innerText(`[data-j="drive-start"][data-h="${hid}"]`)).includes(name), guest:(await nextLbl(C)).includes(name)}; return r; };
+    const nextOk = async (id, name, keys) => { await waitFor(async () => { const r = await nextShown(id, name); return keys.every(k => r[k]); }, 5000); return nextShown(id, name); };
+    await B.selectOption(sel, 'n4');
+    { const r = await nextOk('n4', 'Såt Fyra', ['saved', 'start', 'guest']); check(r.saved && r.start && r.guest, `jaktledaren väljer såt 4 som nästa: Starta gäller den och alla ser att den är nästa ${JSON.stringify(r)}`); }
     await B.locator(sel).scrollIntoViewIfNeeded(); await B.screenshot({path:shot('b_next_drive.png')});
-    await B.selectOption(sel, 'n1'); await W(B, 600);
-    check(P().next === 'n1' && (await B.innerText(`[data-j="drive-start"][data-h="${hid}"]`)).includes('Såt Ett'), 'en bruten såt kan bli nästa igen');
+    await B.selectOption(sel, 'n1');
+    { const r = await nextOk('n1', 'Såt Ett', ['saved', 'start']); check(r.saved && r.start, `en bruten såt kan bli nästa igen ${JSON.stringify(r)}`); }
     await B.click(`[data-j="drive-start"][data-h="${hid}"]`); await W(B, 800);
     check(P().cur.on && P().cur.did === 'n1' && !P().next && !P().drives.n1.done && await B.inputValue(sel) === 'n2' && !(await B.locator(`${sel} option[value="n1"]`).count()), 'när såten startar tas valet bort, och nästa blir den första som inte är bruten');
     await B.selectOption(sel, 'n3'); await W(B, 600);
