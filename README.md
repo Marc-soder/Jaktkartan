@@ -34,10 +34,16 @@ tar emot anrop från sidan på marc-soder.github.io (och Android-appen, som visa
    Android-appen visar samma sida och behöver ingen egen registrering.
 3. Lägg in nyckelns ID i `APPCHECK_KEY` i `src/cloud.js`, bygg och merga. *Gjort.*
 4. Vänta några dagar och titta under App Check → API:er → Realtime Database: nästan alla anrop ska vara *verifierade*.
-5. Klicka **Kräv** (Enforce) för Realtime Database. Först då nekas anrop utan App Check.
+5. Förläng tokenens livstid: App Check → Apps → webbappen → reCAPTCHA Enterprise → **Token time to live**, till exempel
+   1 dag (standard är 1 timme). Android-appen skickar positionen med släckt skärm, och då kan sidan kanske inte förnya
+   tokenen (det kräver reCAPTCHA). Appen använder då den senaste token som gäller, så den bör räcka en hel jaktdag.
+   Den förnyas varje gång skärmen tänds.
+6. Prova en jakt i Android-appen med släckt skärm i mer än en timme, och kontrollera att positionen kommer fram hela tiden.
+7. Klicka **Kräv** (Enforce) för Realtime Database. Först då nekas anrop utan App Check. Det går att ångra (*Unenforce*),
+   men det tar upp till 15 minuter innan ändringen slår igenom.
 
 Gamla versioner av sidan i telefonernas cache saknar App Check. De uppdateras av sig själva när sidan öppnas med täckning,
-men vänta gärna en vecka mellan steg 3 och 5.
+men vänta gärna en vecka mellan steg 3 och 7.
 
 ### Gamla gästkonton
 

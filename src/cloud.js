@@ -23,10 +23,28 @@ async function appCheckStart(){
   try {
     await loadScript(`firebase/${FB_VER}/firebase-app-check-compat.js`);
     const ac = firebase.appCheck(); ac.activate(new firebase.appCheck.ReCaptchaEnterpriseProvider(key), true); appCheck = ac;
+    // Hämta en token direkt, och igen varje gång sidan syns (skärmen tänds), så att det finns en färsk till bakgrunden
+    appCheckToken();
+    document.addEventListener('visibilitychange', () => { if(!document.hidden) appCheckToken(); });
   } catch(e){ diagHit('App Check kunde inte startas'); }
 }
-/* Token för App Check till anrop som går utanför Firebase-biblioteket (appens egen HTTP). Tom om App Check inte används. */
-async function appCheckToken(){ if(!appCheck) return ''; try { return (await appCheck.getToken()).token || ''; } catch(e){ return ''; } }
+/* Token för App Check till anrop som går utanför Firebase-biblioteket: appens egen HTTP, som skickar positionen när skärmen är släckt.
+   Tom om App Check inte används. Hämtningen får aldrig stoppa positionen: förnyelsen kräver reCAPTCHA, som kanske inte hinner
+   eller fungerar när skärmen är släckt. Svarar den inte inom AC_WAIT, eller misslyckas den (Firebase svarar då med en ogiltig
+   token och error), används den senaste token som fortfarande gäller i minst AC_MARGIN. Annars skickas anropet utan token.
+   Hur länge en token gäller ställs in i Firebase (App Check → Apps → webbappen → Token time to live, se README). */
+const AC_WAIT = 4000, AC_MARGIN = 30000, acLast = {t:'', exp:0};
+async function appCheckToken(){
+  if(!appCheck) return '';
+  let timer = null;
+  try {
+    const t = await Promise.race([
+      Promise.resolve(appCheck.getToken()).then(r => (r && !r.error && r.token) || ''),
+      new Promise(res => { timer = setTimeout(() => res(''), AC_WAIT); })]);
+    if(t){ const exp = natJwtExp(t); if(exp > Date.now()){ acLast.t = t; acLast.exp = exp; } return t; }
+  } catch(e){ /* som när den inte svarar */ } finally { clearTimeout(timer); }
+  return acLast.exp - Date.now() > AC_MARGIN ? acLast.t : '';
+}
 function loadCfg(){ if(BAKED_CFG) return BAKED_CFG; try { return JSON.parse(lsGet(FBKEY) || 'null'); } catch(e){ return null; } }
 function parseCfg(text){
   const out = {};
