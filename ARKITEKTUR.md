@@ -21,9 +21,10 @@ delarna hänger ihop. Uppdatera filen i samma PR när moduler, INJECT-ordningen,
   - `/*VERSION*/` i `src/sw.js` ersätts med en hash av `index.html`, så att telefoner hämtar nya versioner.
 - `src/rules.js` (Node-modul) blir `database.rules.json`. Firebase SDK kopieras från `src/vendor/firebase/` till
   `firebase/<FB_VER>/`, pdf.js från `node_modules/pdfjs-dist` till `pdfjs/`. `src/sw.js`, `src/manifest.webmanifest`
-  och `src/icons/` kopieras till roten (`sw.js` med version).
+  och `src/icons/` kopieras till roten (`sw.js` med version). Licenstexterna för Leaflet och Apache-2.0 (Firebase,
+  pdf.js) skrivs till `licenses/`, se `TREDJEPART.md`.
 - Allt som `npm run build` skriver i roten (`index.html`, `database.rules.json`, `sw.js`, `manifest.webmanifest`,
-  `icons/`, `firebase/`, `pdfjs/`) är incheckat och ska committas när det ändras. Kolla med `git status --short`.
+  `icons/`, `firebase/`, `pdfjs/`, `licenses/`) är incheckat och ska committas när det ändras. Kolla med `git status --short`.
 - `npm run check` (`build.py --check`): byggda filer aktuella, alla INJECT-filer nämnda i den här filen, ESLint
   (`src/lint.js`: `no-undef`, `no-unused-vars`, med fel på rätt fil och rad).
 

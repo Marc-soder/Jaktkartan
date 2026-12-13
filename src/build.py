@@ -97,6 +97,10 @@ def outputs():
         js = re.sub(r'\n//# sourceMappingURL=\S+\s*$', '\n', js)
         out[f'firebase/{fbver}/firebase-{m}-compat.js'] = js.encode('utf-8')
     out[f'firebase/{fbver}/README.md'] = open(os.path.join(fbdir, 'README.md'), 'rb').read()
+    # Licenstexter för kod från andra som följer med sidan (se TREDJEPART.md). Leaflet ligger inbyggd i index.html.
+    out['licenses/leaflet.txt'] = open(os.path.join(ROOT, 'node_modules', 'leaflet', 'LICENSE'), 'rb').read()
+    out['licenses/apache-2.0.txt'] = open(os.path.join(ROOT, 'node_modules', 'pdfjs-dist', 'LICENSE'), 'rb').read()
+    assert out['licenses/apache-2.0.txt'].lstrip().startswith(b'Apache License'), 'pdfjs-dist/LICENSE är inte Apache-2.0'
     # PDF-läsaren (pdf.js från Mozilla, Apache-2.0) för Mina dokument. Laddas bara när man väljer en PDF.
     # Filerna heter .js (inte .mjs) så att alla webbservrar skickar dem som JavaScript.
     pdf = os.path.join(ROOT, 'node_modules', 'pdfjs-dist')
