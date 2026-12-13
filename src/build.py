@@ -2,7 +2,8 @@
 
 Körs från repots rot efter `npm ci`:
     python3 src/build.py            # skriver index.html, database.rules.json, sw.js, manifest.webmanifest och icons/
-    python3 src/build.py --check    # bygger i minnet, kontrollerar att filerna i repot är aktuella och kör ESLint (src/lint.js)
+    python3 src/build.py --check    # bygger i minnet, kontrollerar att filerna i repot är aktuella, att ARKITEKTUR.md nämner
+                                    # varje fil i INJECT, och kör ESLint (src/lint.js)
 """
 import hashlib, json, os, subprocess, sys
 
@@ -122,6 +123,12 @@ def lint():
     return r.returncode == 0
 
 
+def arch_missing():
+    """Filerna i INJECT som inte nämns (som `fil.js`) i ARKITEKTUR.md, så att kartan över koden hålls aktuell."""
+    doc = read(os.path.join(ROOT, 'ARKITEKTUR.md'))
+    return [name for name in INJECT if '`' + name + '`' not in doc]
+
+
 def main():
     targets = {os.path.join(ROOT, k): v for k, v in outputs().items()}
     if '--check' in sys.argv:
@@ -130,6 +137,10 @@ def main():
             print('Inaktuella filer: ' + ', '.join(stale) + '. Kör `npm run build` och committa resultatet.')
             sys.exit(1)
         print('index.html, database.rules.json och appfilerna stämmer med src/.')
+        missing = arch_missing()
+        if missing:
+            print('Saknas i ARKITEKTUR.md: ' + ', '.join(missing) + '. Beskriv modulen där.')
+            sys.exit(1)
         if not lint():
             sys.exit(1)
         return

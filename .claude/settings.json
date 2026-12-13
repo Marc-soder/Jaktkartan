@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(/index.html)",
+      "Read(/package-lock.json)",
+      "Read(/pdfjs/**)",
+      "Read(/firebase/**)",
+      "Read(/src/vendor/**)"
+    ]
+  }
+}
