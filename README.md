@@ -108,6 +108,8 @@ eller `javascript:`-länkar. `tests/test2.js` kontrollerar det. Skriv därför a
 | `src/rules.js` | Säkerhetsreglerna för Firebase. |
 | `src/build.py` | Bygger `index.html` och `database.rules.json`. |
 | `TODO.md` | Saker som väntar, med beskrivning av hur de kan byggas. |
+| `ARKITEKTUR.md` | Hur koden hänger ihop: bygget, modulerna, Firebase-sökvägarna, lokal lagring och vilken testsvit som gäller. `npm run check` kräver att varje modul nämns där. |
+| `CLAUDE.md`, `.claude/settings.json` | Instruktioner och inställningar för Claude Code (bland annat filer som inte ska läsas). |
 | `tests/` | Webbläsartester med Playwright, och testfiler. |
 
 ## Bygga och testa lokalt
