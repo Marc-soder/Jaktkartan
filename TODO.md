@@ -108,12 +108,13 @@ Hela planen med jämförelse och kostnader: Claude Doc "Jaktkartan: konton och b
 - **Betalning: Stripe på webben** (ägaren valde detta 2026-12-14, framför Google Play Billing, Paddle och manuell faktura).
   Lagets admin betalar per lag och år. En Cloud Function tar emot Stripes webhook och skriver `billing/$gid/until`.
 - **Provperiod: 30 dagar** från att laget skapas (ägaren valde 2026-12-14).
+- **Ingen gräns för antal lag per konto** (ägaren valde 2026-12-14, medveten om att det ger en ny provperiod per nytt lag).
 - Android-appen säljer inget och länkar inte till köp, så Google Play Billing behövs inte. Texten i appen säger bara
   att laget är inaktivt och att admin kan förnya. Kontrollera Googles regler för EES innan appen läggs i Play.
 
 ### Steg (i ordning)
 1. Självregistrering, provperiod och manuell aktivering (regler, ingen server): kravet på `owner`/`creators` tas bort
-   för nya lag, högst några lag per konto via `ownedGroups/$uid/$gid`, `meta/created` sätts till serverns tid och
+   för nya lag (obegränsat antal per konto), `meta/created` sätts till serverns tid och
    går inte att ändra, `billing/$gid/until` skrivs bara av servern och ägaren, adminvy för ägaren. Regler före merge.
 2. Spärr: skrivskydd efter respit (14 dagar). Läsa, exportera, gå ur laget, ta bort konto och SOS fungerar alltid,
    och en pågående jakt får gå klart. Alla befintliga lag får `until` först. Regler efter merge.
@@ -125,7 +126,6 @@ Hela planen med jämförelse och kostnader: Claude Doc "Jaktkartan: konton och b
 
 ### Öppna frågor (fråga ägaren en i taget)
 - Pris: per lag och år, per säsong eller per medlem? Belopp?
-- Högsta antal lag per konto (förslag 3).
 - Gratisnivå för små lag?
 - Hur länge data för ett obetalt lag sparas (förslag 12 månader, med varning).
 - För ägaren: företag med F-skatt, integritetspolicy och villkor, Blaze med budgetvarning, Stripe-konto.
