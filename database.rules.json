@@ -81,7 +81,7 @@
         ".write": "auth != null && data.child('meta/owner').val() === auth.uid && !newData.exists()",
         "meta": {
           ".read": "(auth != null && root.child('groups/'+$gid+'/members/'+auth.uid).exists()) || (auth != null && root.child('groups/'+$gid+'/guests/'+auth.uid).child('expires').val() > now)",
-          ".write": "auth != null && ((!data.exists() && newData.child('owner').val() === auth.uid && (root.child('owner').val() === auth.uid || root.child('creators/'+auth.uid).val() === true)) || ((auth != null && root.child('groups/'+$gid+'/members/'+auth.uid).child('role').val() === 'admin') && newData.child('owner').val() === data.child('owner').val()))",
+          ".write": "auth != null && ((!data.exists() && newData.child('owner').val() === auth.uid && (root.child('owner').val() === auth.uid || root.child('creators/'+auth.uid).val() === true)) || ((auth != null && root.child('groups/'+$gid+'/members/'+auth.uid).child('role').val() === 'admin') && newData.child('owner').val() === data.child('owner').val()) || (data.child('owner').val() === auth.uid && newData.child('owner').val() !== auth.uid && root.child('groups/'+$gid+'/members/'+newData.child('owner').val()+'/role').val() === 'admin' && newData.child('name').val() === data.child('name').val()))",
           ".validate": "newData.hasChildren(['name','owner']) && newData.child('name').isString() && newData.child('name').val().length <= 80"
         },
         "members": {
@@ -335,7 +335,7 @@
             ".read": "((auth != null && (root.child('groups/'+$gid+'/members/'+auth.uid).child('role').val() === 'admin' || root.child('groups/'+$gid+'/members/'+auth.uid).child('role').val() === 'leader')) || ((auth != null && root.child('groups/'+$gid+'/members/'+auth.uid).exists()) && (!root.child('groups/'+$gid+'/hunts/'+$hid+'/invited').exists() || root.child('groups/'+$gid+'/hunts/'+$hid+'/invited/'+auth.uid).val() === true) && root.child('groups/'+$gid+'/huntRsvp/'+$hid+'/'+auth.uid).exists() && root.child('groups/'+$gid+'/huntRsvp/'+$hid+'/'+auth.uid).child('no').val() !== true) || ((auth != null && root.child('groups/'+$gid+'/guests/'+auth.uid).child('expires').val() > now) && root.child('groups/'+$gid+'/guests/'+auth.uid).child('hid').val() === $hid)) && (root.child('groups/'+$gid+'/hunts/'+$hid).child('expires').val() > now && (!root.child('groups/'+$gid+'/hunts/'+$hid).child('starts').exists() || root.child('groups/'+$gid+'/hunts/'+$hid).child('starts').val() <= now))",
             ".write": "((auth != null && (root.child('groups/'+$gid+'/members/'+auth.uid).child('role').val() === 'admin' || root.child('groups/'+$gid+'/members/'+auth.uid).child('role').val() === 'leader')) || ((auth != null && root.child('groups/'+$gid+'/members/'+auth.uid).exists()) && (!root.child('groups/'+$gid+'/hunts/'+$hid).exists() || root.child('groups/'+$gid+'/hunts/'+$hid).child('expires').val() + 3600000 < now))) && !newData.exists()",
             "$uid": {
-              ".write": "auth != null && $uid === auth.uid && (root.child('groups/'+$gid+'/hunts/'+$hid).child('expires').val() > now && (!root.child('groups/'+$gid+'/hunts/'+$hid).child('starts').exists() || root.child('groups/'+$gid+'/hunts/'+$hid).child('starts').val() <= now)) && ((root.child('groups/'+$gid+'/members/'+auth.uid).exists() && (!root.child('groups/'+$gid+'/hunts/'+$hid+'/invited').exists() || root.child('groups/'+$gid+'/hunts/'+$hid+'/invited/'+auth.uid).val() === true)) || ((auth != null && root.child('groups/'+$gid+'/guests/'+auth.uid).child('expires').val() > now) && root.child('groups/'+$gid+'/guests/'+auth.uid).child('hid').val() === $hid))",
+              ".write": "(auth != null && $uid === auth.uid && (root.child('groups/'+$gid+'/hunts/'+$hid).child('expires').val() > now && (!root.child('groups/'+$gid+'/hunts/'+$hid).child('starts').exists() || root.child('groups/'+$gid+'/hunts/'+$hid).child('starts').val() <= now)) && ((root.child('groups/'+$gid+'/members/'+auth.uid).exists() && (!root.child('groups/'+$gid+'/hunts/'+$hid+'/invited').exists() || root.child('groups/'+$gid+'/hunts/'+$hid+'/invited/'+auth.uid).val() === true)) || ((auth != null && root.child('groups/'+$gid+'/guests/'+auth.uid).child('expires').val() > now) && root.child('groups/'+$gid+'/guests/'+auth.uid).child('hid').val() === $hid))) || (auth != null && $uid === auth.uid && !newData.exists())",
               ".validate": "newData.hasChildren(['lat','lng','t'])",
               "lat": {
                 ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90"
@@ -383,7 +383,7 @@
         "gear": {
           ".read": "(auth != null && (root.child('groups/'+$gid+'/members/'+auth.uid).child('role').val() === 'admin' || root.child('groups/'+$gid+'/members/'+auth.uid).child('role').val() === 'leader'))",
           "$uid": {
-            ".write": "(auth != null && (root.child('groups/'+$gid+'/members/'+auth.uid).child('role').val() === 'admin' || root.child('groups/'+$gid+'/members/'+auth.uid).child('role').val() === 'leader'))",
+            ".write": "(auth != null && (root.child('groups/'+$gid+'/members/'+auth.uid).child('role').val() === 'admin' || root.child('groups/'+$gid+'/members/'+auth.uid).child('role').val() === 'leader')) || (auth != null && $uid === auth.uid && !newData.exists())",
             ".validate": "($uid.matches(/^[A-Za-z0-9_-]+$/) && $uid.length <= 64) && newData.hasChildren(['name'])",
             "name": {
               ".validate": "newData.isString() && newData.val().length <= 60"
@@ -445,6 +445,7 @@
               ".validate": true
             },
             "shooter": {
+              ".write": "(auth != null && root.child('groups/'+$gid+'/members/'+auth.uid).exists()) && data.val() === root.child('groups/'+$gid+'/members/'+auth.uid).child('name').val() && newData.val() === 'Raderad användare'",
               ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 60"
             },
             "sex": {
@@ -483,6 +484,7 @@
             },
             "people": {
               "$pk": {
+                ".write": "(auth != null && root.child('groups/'+$gid+'/members/'+auth.uid).exists()) && $pk === auth.uid && data.exists() && newData.child('name').val() === 'Raderad användare' && newData.child('guest').val() === data.child('guest').val()",
                 ".validate": "($pk.matches(/^[A-Za-z0-9_-]+$/) && $pk.length <= 64) && newData.hasChildren(['name'])",
                 "name": {
                   ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 60"
@@ -507,6 +509,7 @@
             ".write": "(auth != null && (root.child('groups/'+$gid+'/members/'+auth.uid).child('role').val() === 'admin' || root.child('groups/'+$gid+'/members/'+auth.uid).child('role').val() === 'leader')) && (root.child('groups/'+$gid+'/hunts/'+$hid).exists() || !newData.exists())",
             "stands": {
               "$pid": {
+                ".write": "((auth != null && root.child('groups/'+$gid+'/members/'+auth.uid).exists()) && data.child('uid').val() === auth.uid && !newData.child('uid').exists() && !newData.child('who').exists() && newData.child('no').val() === data.child('no').val() && newData.child('ok').val() === data.child('ok').val())",
                 ".validate": "($pid.matches(/^[A-Za-z0-9_-]+$/) && $pid.length <= 64)",
                 "who": {
                   ".validate": "newData.isString() && newData.val().length <= 60"
@@ -550,6 +553,7 @@
                 },
                 "pass": {
                   "$pid": {
+                    ".write": "((auth != null && root.child('groups/'+$gid+'/members/'+auth.uid).exists()) && data.child('uid').val() === auth.uid && !newData.child('uid').exists() && !newData.child('who').exists() && newData.child('ok').val() === data.child('ok').val())",
                     ".validate": "($pid.matches(/^[A-Za-z0-9_-]+$/) && $pid.length <= 64)",
                     "who": {
                       ".validate": "newData.isString() && newData.val().length <= 60"
@@ -572,6 +576,7 @@
             },
             "routes": {
               "$rid": {
+                ".write": "((auth != null && root.child('groups/'+$gid+'/members/'+auth.uid).exists()) && data.child('uid').val() === auth.uid && !newData.child('uid').exists() && !newData.child('who').exists() && newData.child('kind').val() === data.child('kind').val() && newData.child('pts').val() === data.child('pts').val() && newData.child('drive').val() === data.child('drive').val())",
                 ".validate": "($rid.matches(/^[A-Za-z0-9_-]+$/) && $rid.length <= 64) && newData.hasChildren(['kind','pts'])",
                 "kind": {
                   ".validate": "newData.val() === 'hund' || newData.val() === 'drev'"
@@ -775,7 +780,7 @@
             ".read": "((auth != null && (root.child('groups/'+$gid+'/members/'+auth.uid).child('role').val() === 'admin' || root.child('groups/'+$gid+'/members/'+auth.uid).child('role').val() === 'leader')) || ((auth != null && root.child('groups/'+$gid+'/members/'+auth.uid).exists()) && (!root.child('groups/'+$gid+'/hunts/'+$hid+'/invited').exists() || root.child('groups/'+$gid+'/hunts/'+$hid+'/invited/'+auth.uid).val() === true) && root.child('groups/'+$gid+'/huntRsvp/'+$hid+'/'+auth.uid).exists() && root.child('groups/'+$gid+'/huntRsvp/'+$hid+'/'+auth.uid).child('no').val() !== true) || ((auth != null && root.child('groups/'+$gid+'/guests/'+auth.uid).child('expires').val() > now) && root.child('groups/'+$gid+'/guests/'+auth.uid).child('hid').val() === $hid)) && (root.child('groups/'+$gid+'/hunts/'+$hid).child('expires').val() > now && (!root.child('groups/'+$gid+'/hunts/'+$hid).child('starts').exists() || root.child('groups/'+$gid+'/hunts/'+$hid).child('starts').val() <= now))",
             ".write": "((auth != null && (root.child('groups/'+$gid+'/members/'+auth.uid).child('role').val() === 'admin' || root.child('groups/'+$gid+'/members/'+auth.uid).child('role').val() === 'leader')) || ((auth != null && root.child('groups/'+$gid+'/members/'+auth.uid).exists()) && (!root.child('groups/'+$gid+'/hunts/'+$hid).exists() || root.child('groups/'+$gid+'/hunts/'+$hid).child('expires').val() + 3600000 < now))) && !newData.exists()",
             "$uid": {
-              ".write": "auth != null && $uid === auth.uid && (root.child('groups/'+$gid+'/hunts/'+$hid).child('expires').val() > now && (!root.child('groups/'+$gid+'/hunts/'+$hid).child('starts').exists() || root.child('groups/'+$gid+'/hunts/'+$hid).child('starts').val() <= now)) && ((auth != null && (root.child('groups/'+$gid+'/members/'+auth.uid).child('role').val() === 'admin' || root.child('groups/'+$gid+'/members/'+auth.uid).child('role').val() === 'leader')) || ((auth != null && root.child('groups/'+$gid+'/members/'+auth.uid).exists()) && (!root.child('groups/'+$gid+'/hunts/'+$hid+'/invited').exists() || root.child('groups/'+$gid+'/hunts/'+$hid+'/invited/'+auth.uid).val() === true) && root.child('groups/'+$gid+'/huntRsvp/'+$hid+'/'+auth.uid).exists() && root.child('groups/'+$gid+'/huntRsvp/'+$hid+'/'+auth.uid).child('no').val() !== true) || ((auth != null && root.child('groups/'+$gid+'/guests/'+auth.uid).child('expires').val() > now) && root.child('groups/'+$gid+'/guests/'+auth.uid).child('hid').val() === $hid))",
+              ".write": "(auth != null && $uid === auth.uid && (root.child('groups/'+$gid+'/hunts/'+$hid).child('expires').val() > now && (!root.child('groups/'+$gid+'/hunts/'+$hid).child('starts').exists() || root.child('groups/'+$gid+'/hunts/'+$hid).child('starts').val() <= now)) && ((auth != null && (root.child('groups/'+$gid+'/members/'+auth.uid).child('role').val() === 'admin' || root.child('groups/'+$gid+'/members/'+auth.uid).child('role').val() === 'leader')) || ((auth != null && root.child('groups/'+$gid+'/members/'+auth.uid).exists()) && (!root.child('groups/'+$gid+'/hunts/'+$hid+'/invited').exists() || root.child('groups/'+$gid+'/hunts/'+$hid+'/invited/'+auth.uid).val() === true) && root.child('groups/'+$gid+'/huntRsvp/'+$hid+'/'+auth.uid).exists() && root.child('groups/'+$gid+'/huntRsvp/'+$hid+'/'+auth.uid).child('no').val() !== true) || ((auth != null && root.child('groups/'+$gid+'/guests/'+auth.uid).child('expires').val() > now) && root.child('groups/'+$gid+'/guests/'+auth.uid).child('hid').val() === $hid))) || (auth != null && $uid === auth.uid && !newData.exists())",
               ".validate": "newData.hasChildren(['pid','in','t','name'])",
               "pid": {
                 ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]+$/) && newData.val().length <= 64 && (root.child('groups/'+$gid+'/huntPlan/'+$hid+'/stands/'+newData.val()+'/uid').val() === auth.uid || (newData.parent().child('did').isString() && root.child('groups/'+$gid+'/huntPlan/'+$hid+'/drives/'+newData.parent().child('did').val()+'/pass/'+newData.val()+'/uid').val() === auth.uid))"
@@ -828,7 +833,7 @@
             ".read": "((auth != null && (root.child('groups/'+$gid+'/members/'+auth.uid).child('role').val() === 'admin' || root.child('groups/'+$gid+'/members/'+auth.uid).child('role').val() === 'leader')) || ((auth != null && root.child('groups/'+$gid+'/members/'+auth.uid).exists()) && (!root.child('groups/'+$gid+'/hunts/'+$hid+'/invited').exists() || root.child('groups/'+$gid+'/hunts/'+$hid+'/invited/'+auth.uid).val() === true) && root.child('groups/'+$gid+'/huntRsvp/'+$hid+'/'+auth.uid).exists() && root.child('groups/'+$gid+'/huntRsvp/'+$hid+'/'+auth.uid).child('no').val() !== true) || ((auth != null && root.child('groups/'+$gid+'/guests/'+auth.uid).child('expires').val() > now) && root.child('groups/'+$gid+'/guests/'+auth.uid).child('hid').val() === $hid)) && (root.child('groups/'+$gid+'/hunts/'+$hid).child('expires').val() > now && (!root.child('groups/'+$gid+'/hunts/'+$hid).child('starts').exists() || root.child('groups/'+$gid+'/hunts/'+$hid).child('starts').val() <= now))",
             ".write": "((auth != null && (root.child('groups/'+$gid+'/members/'+auth.uid).child('role').val() === 'admin' || root.child('groups/'+$gid+'/members/'+auth.uid).child('role').val() === 'leader')) || ((auth != null && root.child('groups/'+$gid+'/members/'+auth.uid).exists()) && (!root.child('groups/'+$gid+'/hunts/'+$hid).exists() || root.child('groups/'+$gid+'/hunts/'+$hid).child('expires').val() + 3600000 < now))) && !newData.exists()",
             "$uid": {
-              ".write": "auth != null && $uid === auth.uid && (root.child('groups/'+$gid+'/hunts/'+$hid).child('expires').val() > now && (!root.child('groups/'+$gid+'/hunts/'+$hid).child('starts').exists() || root.child('groups/'+$gid+'/hunts/'+$hid).child('starts').val() <= now)) && ((root.child('groups/'+$gid+'/members/'+auth.uid).exists() && (!root.child('groups/'+$gid+'/hunts/'+$hid+'/invited').exists() || root.child('groups/'+$gid+'/hunts/'+$hid+'/invited/'+auth.uid).val() === true)) || ((auth != null && root.child('groups/'+$gid+'/guests/'+auth.uid).child('expires').val() > now) && root.child('groups/'+$gid+'/guests/'+auth.uid).child('hid').val() === $hid))",
+              ".write": "(auth != null && $uid === auth.uid && (root.child('groups/'+$gid+'/hunts/'+$hid).child('expires').val() > now && (!root.child('groups/'+$gid+'/hunts/'+$hid).child('starts').exists() || root.child('groups/'+$gid+'/hunts/'+$hid).child('starts').val() <= now)) && ((root.child('groups/'+$gid+'/members/'+auth.uid).exists() && (!root.child('groups/'+$gid+'/hunts/'+$hid+'/invited').exists() || root.child('groups/'+$gid+'/hunts/'+$hid+'/invited/'+auth.uid).val() === true)) || ((auth != null && root.child('groups/'+$gid+'/guests/'+auth.uid).child('expires').val() > now) && root.child('groups/'+$gid+'/guests/'+auth.uid).child('hid').val() === $hid))) || (auth != null && $uid === auth.uid && !newData.exists())",
               "last": {
                 ".validate": "newData.hasChildren(['k','t']) && newData.child('k').val() !== 'last' && newData.parent().child(newData.child('k').val()).child('t').val() === newData.child('t').val()",
                 "k": {

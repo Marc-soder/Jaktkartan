@@ -156,7 +156,7 @@ function forgetGroup(gid){ if(fb && cloud.user) fb.db.ref('userGroups/' + myUid(
    i Firebase. Firebase kan neka om inloggningen är gammal; då loggas gästen bara ut (resten städas av Firebase, se README). */
 function guestAccountDone(){
   const u = fb && fb.auth.currentUser;
-  if(!u || !u.isAnonymous || Object.keys(cloud.groups).length || cloud.pending) return;
+  if(!u || !u.isAnonymous || Object.keys(cloud.groups).length || cloud.pending || eraseBusy) return;   // eraseBusy: Radera mitt konto raderar själv
   Promise.resolve().then(() => u.delete()).catch(() => fb.auth.signOut()).catch(() => {});
 }
 function newGroup(gid, kind){
@@ -1087,7 +1087,7 @@ function phoneSave(){
   fb.db.ref('profiles/' + myUid()).set(val).then(() => toast(!num ? 'Numret är borttaget.' : share ? 'Numret är sparat och delas med deltagarna i jakter du deltar i.' : 'Numret är sparat. Det delas inte.', 5000)).catch(fail());
 }
 function phoneSync(){
-  if(!fb || !cloud.user || !cloud.profile) return;
+  if(!fb || !cloud.user || !cloud.profile || eraseBusy) return;   // eraseBusy: kontot raderas, inget läggs tillbaka
   const pf = cloud.profile, now = Date.now(), want = {};
   let pub = {}; try { pub = JSON.parse(lsGet(phonePubKey()) || '{}') || {}; } catch(e){}
   for(const g of Object.values(cloud.groups)) if(g.huntsLoaded) for(const [hid, h] of Object.entries(g.hunts || {}))
@@ -1323,6 +1323,7 @@ function renderKonto(){
     <button class="linkbtn" type="button" data-j="${NAT.upd ? 'app-update' : 'app-check'}">${NAT.upd ? 'Uppdatera' : 'Sök efter uppdatering'}</button></p>`;
   html += meshKontoHtml();
   html += docsCardHtml();
+  html += eraseKontoHtml();
   pane.innerHTML = html;
 }
 
@@ -1473,6 +1474,8 @@ function teamHtml(g){
     for(const [mu, m] of members){
       const isOwner = g.meta.owner === mu;
       html += `<div class="frow"><span class="fname">${esc(m.name || 'Medlem')}${mu === u.uid ? ' <span class="muted">(du)</span>' : ''}</span>${adm && !isOwner ? `<select class="input rolesel" data-j="role" data-g="${esc(g.id)}" data-u="${esc(mu)}" aria-label="Rättighet för ${esc(m.name)}">${Object.entries(ROLES).map(([k, l]) => `<option value="${esc(k)}"${m.role === k ? ' selected' : ''}>${l}</option>`).join('')}</select><button class="iconbtn" type="button" data-j="member-del" data-g="${esc(g.id)}" data-u="${esc(mu)}" aria-label="Ta bort ${esc(m.name)}">${ICON_TRASH}</button>` : `<span class="tag">${isOwner ? 'Ägare' : esc(ROLES[m.role] || '')}</span>`}</div>`;
+      // Ägaren kan lämna över laget till en annan admin (krävs innan ägaren kan radera sitt konto)
+      if(g.meta.owner === u.uid && !isOwner && m.role === 'admin') html += `<div class="btnrow" style="margin:0 0 6px"><button class="btn sm ghost" type="button" data-j="owner-set" data-g="${esc(g.id)}" data-u="${esc(mu)}">Gör ${esc(m.name || 'admin')} till ägare</button></div>`;
     }
     if(adm){
       const reqs = Object.entries(g.requests || {}).filter(([, r]) => r).sort((a, b) => (a[1].t || 0) - (b[1].t || 0));
@@ -1731,6 +1734,8 @@ function jaktClick(e){
     fb.db.ref().update(up).then(() => toast(`${r.name || 'Medlemmen'} är godkänd.`)).catch(fail()); }
   else if(act === 'req-no') confirmClick(b, 'Bekräfta', () => { const r = (g.requests || {})[u] || {}; fb.db.ref(`groups/${g.id}/requests/${u}`).remove().then(() => toast(`${r.name || 'Förfrågan'} är nekad.`)).catch(fail()); });
   else if(act === 'req-cancel') pendCancel(b.dataset.g);
+  else if(act === 'owner-set') confirmClick(b, 'Tryck igen: du blir vanlig admin', () => { const m = (g.members || {})[u];
+    fb.db.ref(`groups/${g.id}/meta/owner`).set(u).then(() => toast(`${(m && m.name) || 'Admin'} äger nu ${gname(g)}.`)).catch(fail()); });
   else if(act === 'inv-del') confirmClick(b, 'Bekräfta', () => inviteRevoke(g, b.dataset.c).then(() => toast('Inbjudan är återkallad. Koden fungerar inte längre.')).catch(fail()));
   else if(act === 'invite') openInvite(g);
   else if(act === 'group-leave') confirmClick(b, 'Tryck igen för att lämna', () => { stopSharing(); fb.db.ref(`groups/${g.id}/members/${myUid()}`).remove().then(() => forgetGroup(g.id)).catch(fail()); });

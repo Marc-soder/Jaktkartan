@@ -568,9 +568,13 @@ Det som återstår, i ordning:
 
 1. Godkänn Firebase/Google Clouds databehandlingsvillkor i Firebase-konsolen.
 2. Integritetspolicy och användarvillkor på svenska, länkade från inloggning, Mitt konto och butikssidan. Låt en jurist granska.
-3. "Radera mitt konto" för alla, även Google-inloggade: lämna alla lag, ta bort `profiles`, `userGroups`, `msgKeys`,
-   svar, `sos`, byt namn enligt ovan, sist `user.delete()` (kräver färsk inloggning). Plus en webbsida för begäran om
-   radering (krav i Google Play).
+3. *Byggt (`src/erase.js`):* "Radera mitt konto" i Mitt konto för alla, även Google-inloggade. Spärrat för appens ägare
+   och för den som äger ett lag (lämnas över med "Gör … till ägare" under Medlemmar, beslut 2026-12-14). Kvar:
+   - En webbsida för begäran om radering (krav i Google Play).
+   - Gästers namn i `huntLog` byts inte: gästen läser inte jaktloggen, och gästposten har gått ut när loggen skrivs.
+     Görs av servern (punkt 4), eller när gästkontot städas.
+   - Skytt i `kills` byts bara när texten är exakt medlemmens namn i laget (skytten är fritext).
+   - Självregistreringens `trials/$uid/name` ska tas bort i `eraseSteps` när den grenen är mergad.
 4. Rensning på servern (Cloud Functions, Blaze): `endHunt` och SOS-rensningen körs i dag bara i en jaktledares app, så
    jaktdata blir kvar om ingen jaktledare öppnar appen. Lägg också till rensning enligt lagringstiderna ovan.
 5. Kort text om automatisk positionsdelning vid "Jag deltar" och innan appen ber om plats.

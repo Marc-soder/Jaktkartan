@@ -102,6 +102,7 @@ eller `javascript:`-länkar. `tests/test2.js` kontrollerar det. Skriv därför a
 | `src/vendor/firebase/`, `firebase/<version>/` | Firebase JS SDK (compat, Apache-2.0). Byggs till `firebase/<version>/` och laddas från sidans egen domän, så att sidan bara kör egna skript (se Content-Security-Policy i `src/src.html`). |
 | `pdfjs/` | PDF-läsaren pdf.js (Mozilla, Apache-2.0) för Mina dokument. Byggs från `node_modules/pdfjs-dist` av `npm run build`. Ändra inte här. |
 | `TREDJEPART.md`, `licenses/` | Kod från andra som ingår (Leaflet, Firebase, pdf.js, Capacitor) och deras licenser. `licenses/` byggs av `npm run build`. |
+| `src/erase.js` | Radera mitt konto: tar bort allt om användaren i molnet, byter namnet i lagens historik mot Raderad användare och raderar kontot. |
 | `src/intro.js` | Introduktionen: inställningar som behövs och hur appen används. Visas första gången appen startas, och finns i menyn. |
 | `src/sos.js` | Nödlarm till jaktlaget, med navigering till den som larmar. |
 | `src/native.js` | Kopplingen till Android-appen: position med släckt skärm, inloggning med Google och aviseringar. Gör ingenting i en vanlig webbläsare. |
