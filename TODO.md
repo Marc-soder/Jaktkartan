@@ -99,6 +99,36 @@ Prioritet: **H** = bör fixas snart, **M** = värt att göra, **L** = när tid f
 - [ ] **L – `tests/test2.js` är ett enda långt scenario.** Ett fel tidigt följer med till många senare tester.
   Åtgärd: dela upp det i fristående delar som var och en sätter upp sitt läge. *Delvis: regeltesterna (128 st) är en egen svit, `tests/test8.js`. Webbläsardelarna bygger på varandras läge och är kvar i test2.*
 
+## Konton och betalning per jaktlag (beslutat, ej påbörjat)
+
+Målet är att jaktlag själva ska kunna skapa sitt lag och betala för det, så att appen kan säljas.
+Hela planen med jämförelse och kostnader: Claude Doc "Jaktkartan: konton och betalning per jaktlag" (december 2026).
+
+### Beslut
+- **Betalning: Stripe på webben** (ägaren valde detta 2026-12-14, framför Google Play Billing, Paddle och manuell faktura).
+  Lagets admin betalar per lag och år. En Cloud Function tar emot Stripes webhook och skriver `billing/$gid/until`.
+- Android-appen säljer inget och länkar inte till köp, så Google Play Billing behövs inte. Texten i appen säger bara
+  att laget är inaktivt och att admin kan förnya. Kontrollera Googles regler för EES innan appen läggs i Play.
+
+### Steg (i ordning)
+1. Självregistrering, provperiod och manuell aktivering (regler, ingen server): kravet på `owner`/`creators` tas bort
+   för nya lag, högst några lag per konto via `ownedGroups/$uid/$gid`, `meta/created` sätts till serverns tid och
+   går inte att ändra, `billing/$gid/until` skrivs bara av servern och ägaren, adminvy för ägaren. Regler före merge.
+2. Spärr: skrivskydd efter respit (14 dagar). Läsa, exportera, gå ur laget, ta bort konto och SOS fungerar alltid,
+   och en pågående jakt får gå klart. Alla befintliga lag får `until` först. Regler efter merge.
+3. Blaze, mappen `functions/`, tester mot Firebase-emulatorn utan nät, GitHub Action som deployar funktioner och regler.
+4. SOS-push: `pushTokens/$uid/$token`, funktion på `groups/$gid/sos/$uid`, FCM med hög prioritet,
+   `@capacitor/push-notifications` och en notiskanal med larmljud (ny Android-version).
+5. Stripe: Checkout, kundportal, webhook. Låtsassvar i testerna.
+6. Senare: Google Play utan köp i appen.
+
+### Öppna frågor (fråga ägaren en i taget)
+- Pris: per lag och år, per säsong eller per medlem? Belopp?
+- Provperiodens längd (förslag 30 dagar) och högsta antal lag per konto (förslag 3).
+- Gratisnivå för små lag?
+- Hur länge data för ett obetalt lag sparas (förslag 12 månader, med varning).
+- För ägaren: företag med F-skatt, integritetspolicy och villkor, Blaze med budgetvarning, Stripe-konto.
+
 ## Garmin-pejlar live under jakten (väntar)
 
 Målet är att se hundarnas positioner från Garmins hundpejlar (Alpha eller Astro med halsband) i Jaktkartan medan jakten pågår.
