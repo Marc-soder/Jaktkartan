@@ -99,36 +99,39 @@ Prioritet: **H** = bör fixas snart, **M** = värt att göra, **L** = när tid f
 - [ ] **L – `tests/test2.js` är ett enda långt scenario.** Ett fel tidigt följer med till många senare tester.
   Åtgärd: dela upp det i fristående delar som var och en sätter upp sitt läge. *Delvis: regeltesterna (128 st) är en egen svit, `tests/test8.js`. Webbläsardelarna bygger på varandras läge och är kvar i test2.*
 
-## Konton och betalning per jaktlag (beslutat, ej påbörjat)
+## Konton och betalning per användare (beslutat, ej påbörjat)
 
-Målet är att jaktlag själva ska kunna skapa sitt lag och betala för det, så att appen kan säljas.
-Hela planen med jämförelse och kostnader: Claude Doc "Jaktkartan: konton och betalning per jaktlag" (december 2026).
+Målet är att vem som helst ska kunna skapa ett jaktlag, och att varje användare betalar för sig, så att appen kan säljas.
+Bakgrund och kostnader: Claude Doc "Jaktkartan: konton och betalning per jaktlag" (december 2026). Den skrevs för
+betalning per lag; besluten nedan gäller före dokumentet.
 
-### Beslut
-- **Betalning: Stripe på webben** (ägaren valde detta 2026-12-14, framför Google Play Billing, Paddle och manuell faktura).
-  Lagets admin betalar per lag och år. En Cloud Function tar emot Stripes webhook och skriver `billing/$gid/until`.
-- **Provperiod: 30 dagar per person, inte per lag** (ägaren valde 2026-12-14). Den startar när personen skapar sitt
-  första lag. Lag som personen äger är aktiva under provperioden; ett nytt lag ger ingen ny provperiod.
-- **Ingen gräns för antal lag per konto** (ägaren valde 2026-12-14).
-- Android-appen säljer inget och länkar inte till köp, så Google Play Billing behövs inte. Texten i appen säger bara
-  att laget är inaktivt och att admin kan förnya. Kontrollera Googles regler för EES innan appen läggs i Play.
+### Beslut (ägaren, 2026-12-14)
+- **Betalning per användare och år, via Stripe på webben.** Ungefärliga priser: vanlig användare 200–300 kr/år,
+  hundförare 900 kr/år inklusive ett halsband, extra halsband 600–700 kr/år. En Cloud Function tar emot Stripes
+  webhook och skriver `billing/$uid` (nivå, antal halsband, `until`).
+- **Provperiod: 30 dagar per person.** Den startar vid första inloggningen med Google och kan inte startas om.
+- **Vem som helst kan skapa lag, utan gräns för antal.** Laget i sig kostar inget.
+- Android-appen säljer inget och länkar inte till köp, så Google Play Billing behövs inte. Kontrollera Googles regler
+  för EES innan appen läggs i Play.
 
 ### Steg (i ordning)
-1. Självregistrering, provperiod och manuell aktivering (regler, ingen server): kravet på `owner`/`creators` tas bort
-   för nya lag (obegränsat antal per konto), `trials/$uid/start` sätts till serverns tid vid första laget och
-   går inte att ändra, laget är aktivt om ägarens provperiod pågår eller `billing` ligger framåt i tiden, `billing/$gid/until` skrivs bara av servern och ägaren, adminvy för ägaren. Regler före merge.
-2. Spärr: skrivskydd efter respit (14 dagar). Läsa, exportera, gå ur laget, ta bort konto och SOS fungerar alltid,
-   och en pågående jakt får gå klart. Alla befintliga lag får `until` först. Regler efter merge.
+1. Självregistrering och provperiod (regler, ingen server): kravet på `owner`/`creators` tas bort, `trials/$uid/start`
+   sätts till serverns tid vid första inloggningen och går inte att ändra, `billing/$uid` skrivs bara av servern och
+   ägaren, adminvy där ägaren aktiverar användare för hand.
+2. Spärr per användare efter respit (14 dagar). SOS, läsa och exportera egna data, gå ur lag och ta bort konto fungerar
+   alltid, och en pågående jakt får gå klart. Alla befintliga användare får `billing` först. Regler efter merge.
 3. Blaze, mappen `functions/`, tester mot Firebase-emulatorn utan nät, GitHub Action som deployar funktioner och regler.
 4. SOS-push: `pushTokens/$uid/$token`, funktion på `groups/$gid/sos/$uid`, FCM med hög prioritet,
    `@capacitor/push-notifications` och en notiskanal med larmljud (ny Android-version).
-5. Stripe: Checkout, kundportal, webhook. Låtsassvar i testerna.
+5. Stripe: Checkout med nivåerna vanlig och hundförare, antal extra halsband, kundportal, webhook. Låtsassvar i testerna.
 6. Senare: Google Play utan köp i appen.
 
 ### Öppna frågor (fråga ägaren en i taget)
-- Pris: per lag och år, per säsong eller per medlem? Belopp?
-- Gratisnivå för små lag?
-- Hur länge data för ett obetalt lag sparas (förslag 12 månader, med varning).
+- Halsbandet: säljs eller hyrs hårdvaran ut i priset, eller är det en licens för ett halsband som köps separat?
+- Vad en obetald användare inte får göra (t.ex. dela position, se lagets karta, delta i jakter).
+- Är gäster (anonyma, per jakt) gratis?
+- Exakta priser, inklusive moms.
+- Hur länge data för en obetald användare sparas (förslag 12 månader, med varning).
 - För ägaren: företag med F-skatt, integritetspolicy och villkor, Blaze med budgetvarning, Stripe-konto.
 
 ## Garmin-pejlar live under jakten (väntar)
