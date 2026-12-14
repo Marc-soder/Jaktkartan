@@ -1984,9 +1984,11 @@ async function inviteRevokeAll(){
     { const oldT = Date.now() - 2 * 86400000;
       data.groups[gid].obsArchive.kold1 = {sp:'Rådjur', n:1, lat:59.5, lng:15.6, t:oldT, hid:'hgammal', kind:'kill'}; await pump(); await W(A, 300);
       await A.evaluate(g => { const G = __fk.cloud.groups[g]; G.backfilled = false; __fk.hlogBackfill(G); }, gid); await W(A, 700);
+      // beskedet visas när skrivningen är bekräftad, vilket kan dröja på en långsam dator
+      await waitFor(async () => (await A.innerText('#toast')).includes('lades till i statistiken'), 4000);
       const k = (data.groups[gid].kills || {}).kold1, l = (data.groups[gid].huntLog || {}).hgammal, d = new Date(oldT), iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       check(k && k.sp === 'Rådjur' && k.hid === 'hgammal' && k.t === oldT && !k.shooter && l && l.name === 'Jakt' && l.day === iso && (await A.innerText('#toast')).includes('lades till i statistiken'),
-        `fällt vilt från en jakt som avslutades innan statistiken fanns förs över, och jakten läggs till (${JSON.stringify(k)} ${JSON.stringify(l)})`);
+        `fällt vilt från en jakt som avslutades innan statistiken fanns förs över, och jakten läggs till (${JSON.stringify(k)} ${JSON.stringify(l)} ${JSON.stringify(await A.innerText('#toast'))})`);
       await A.evaluate(g => __fk.openHuntLog(g, 'hgammal'), gid); await W(A, 300);
       await A.click('[data-hl="del"]'); check((await A.innerText('[data-hl="del"]')).includes('1 registrering'), 'Ta bort jakten säger hur mycket som tas bort');
       await A.click('[data-hl="del"]'); await W(A, 600);
