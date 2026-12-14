@@ -32,6 +32,9 @@ const huntPart = `(${canLead} || (${isMember} && ${invitedOk} && ${rsvpMe}.exist
 // Nycklar som deltagare själva väljer: bara bokstäver, siffror, - och _. Då kan en nyckel aldrig bära med sig kod in i sidan.
 const KEY = v => `(${v}.matches(/^[A-Za-z0-9_-]+$/) && ${v}.length <= 64)`;
 const hcode = `root.child('huntCodes/'+newData.child('code').val())`;
+// Krypterat värde (base64, minst iv och tagg) och id för jaktens nyckel (16 hextecken).
+const ENC = n => `newData.isString() && newData.val().length >= 40 && newData.val().length <= ${n} && newData.val().matches(/^[A-Za-z0-9+\\/=]+$/)`;
+const KID = "newData.isString() && newData.val().matches(/^[0-9a-f]{16}$/)";
 // Telefonnummer: siffror, mellanslag och bindestreck, gärna med + först (6–20 tecken)
 const PHONE = "newData.isString() && newData.val().matches(/^[+]?[0-9][0-9 -]{4,18}[0-9]$/)";
 // Databasen som den blir efter skrivningen, sett från groups/$gid/<nod>/$uid (fyra nivåer upp). Används när flera ställen
@@ -237,12 +240,11 @@ const rules = { rules: {
         '.write': cleanHunt,
         '$uid': {
           '.write': `${signed} && $uid === auth.uid && ${huntLive} && ((${me}.exists() && ${invitedOk}) || (${isGuest} && ${guest}.child('hid').val() === $hid))`,
-          '.validate': `newData.hasChildren(['lat','lng','t'])`,
-          lat: {'.validate': 'newData.isNumber() && newData.val() >= -90 && newData.val() <= 90'},
-          lng: {'.validate': 'newData.isNumber() && newData.val() >= -180 && newData.val() <= 180'},
+          // Krypterad med jaktens nyckel (huntKey): e = iv och chiffertext (base64), k = nyckelns id, t = när.
+          '.validate': `newData.hasChildren(['e','k','t'])`,
+          e: {'.validate': ENC(400)},
+          k: {'.validate': KID},
           t: {'.validate': 'newData.isNumber() && newData.val() <= now + 60000'},
-          acc: {'.validate': 'newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000'},
-          name: {'.validate': 'newData.isString() && newData.val().length <= 60'},
           '$other': {'.validate': false}
         }
       }
@@ -518,6 +520,36 @@ const rules = { rules: {
         '$other': {'.validate': false}
       }
     },
+    // Jaktens nyckel, som positioner och spår krypteras med. kid = nyckelns id: den första deltagaren som öppnar appen under
+    // jakten skapar nyckeln och skriver id:t (en gång). Jaktledare och admin får byta nyckel, om den som har den inte hörs av.
+    // w/<uid>/<enhet> = nyckeln krypterad till den enhetens publika meddelandenyckel (msgKeys), av en deltagare som har den.
+    // En sådan post skrivs en gång per nyckel: den kan bara skrivas över med en ny nyckels id. Databasen ser aldrig nyckeln.
+    huntKey: {
+      '$hid': {
+        '.read': `${huntPart} && ${huntLive}`,
+        '.write': cleanHunt,
+        // Ett byte måste ange det gamla id:t i prev. Då kan två som skapar nyckeln samtidigt inte skriva över varandra.
+        kid: {
+          '.write': `${signed} && ${huntLive} && ${huntPart} && newData.exists() && (!data.exists() || (${canLead} && newData.parent().child('prev').val() === data.val()))`,
+          '.validate': KID
+        },
+        prev: {'.write': `${signed} && ${huntLive} && ${canLead}`, '.validate': KID},
+        w: {
+          '$uid': {
+            '$did': {
+              '.write': `${signed} && ${huntLive} && ${huntPart} && newData.exists() && (!data.exists() || data.child('k').val() !== newData.child('k').val())`,
+              '.validate': `${KEY('$did')} && newData.hasChildren(['k','by','spk','w']) && root.child(${G}+'/msgKeys/'+$uid+'/'+$did).exists() && newData.child('k').val() === newData.parent().parent().parent().child('kid').val()`,
+              k: {'.validate': KID},
+              by: {'.validate': 'newData.val() === auth.uid'},
+              spk: {'.validate': 'newData.isString() && newData.val().length <= 200'},
+              w: {'.validate': ENC(200)},
+              '$other': {'.validate': false}
+            }
+          }
+        },
+        '$other': {'.validate': false}
+      }
+    },
     // Spår (tidigare positioner) per jakt, med samma åtkomst som positionerna. Varje punkt skrivs tillsammans med last = {k, t}
     // (nyckeln och tiden för den senaste punkten): en ny punkt måste vara den som last pekar på och komma minst 4 sekunder
     // efter den förra, och tiden får vara högst en timme gammal. Då blir det högst en punkt per skrivning och 4 sekunder,
@@ -535,9 +567,9 @@ const rules = { rules: {
             '$other': {'.validate': false}
           },
           '$pt': {
-            '.validate': `${KEY('$pt')} && newData.hasChildren(['lat','lng','t']) && newData.parent().child('last/k').val() === $pt && newData.parent().child('last/t').val() === newData.child('t').val() && (!data.parent().child('last/t').exists() || newData.child('t').val() >= data.parent().child('last/t').val() + 4000)`,
-            lat: {'.validate': 'newData.isNumber() && newData.val() >= -90 && newData.val() <= 90'},
-            lng: {'.validate': 'newData.isNumber() && newData.val() >= -180 && newData.val() <= 180'},
+            '.validate': `${KEY('$pt')} && newData.hasChildren(['e','k','t']) && newData.parent().child('last/k').val() === $pt && newData.parent().child('last/t').val() === newData.child('t').val() && (!data.parent().child('last/t').exists() || newData.child('t').val() >= data.parent().child('last/t').val() + 4000)`,
+            e: {'.validate': ENC(200)},
+            k: {'.validate': KID},
             t: {'.validate': 'newData.isNumber() && newData.val() <= now + 60000 && newData.val() >= now - 3600000'},
             '$other': {'.validate': false}
           }

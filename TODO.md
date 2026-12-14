@@ -141,6 +141,29 @@ betalning per lag; besluten nedan gäller före dokumentet.
   inte det. Att stoppa det kräver något som sparas efter raderingen (t.ex. en hash av e-postadressen), alltså persondata.
 - För ägaren: företag med F-skatt, integritetspolicy och villkor, Blaze med budgetvarning, Stripe-konto.
 
+## Egen hundpejl med LoRa (steg 1 klart)
+
+Halsband och puck med egen firmware (byggs av ägaren och en kompis, inte i det här repot). Appen tar emot paketen från
+pucken via Bluetooth och delar dem via molnet. Specen och besluten ligger i ett delat dokument hos ägaren, inte i repot.
+Beslutat december 2026:
+- 24-byte-paket med AES-128-CTR och 4 byte HMAC, hop_limit utanför taggen, glidande fönster mot återspelning,
+  separata nycklar för kryptering och tagg. Chatt i ett längre paket på 44 byte (30 tecken, ISO 8859-1).
+- Hundens intervall: 10 s upp till 4 hundar, sedan antal hundar × 2,5 s. Jägarnas LoRa-intervall: antal jägare × 6 s,
+  minst 180 s, HopLimit 1. Allt tätare för jägare går via 4G.
+- Både hundarnas och jägarnas positioner är krypterade även i molnet. Bara jaktens deltagare har nyckeln.
+- Varje jägare svarar ja eller nej till att positionen delas via mobilnätet.
+
+Steg:
+1. Klart: jägarnas positioner och spår krypteras med jaktens nyckel (`huntKey`, se `ARKITEKTUR.md`), och frågan ja/nej
+   om mobilnätet (`jk.share4g`, Inställningar). Jaktens nyckel är 16 byte, samma slags HuntKey som halsbandet ska använda.
+2. Pucken via Bluetooth: ta emot paketen, verifiera och avkryptera med HuntKey, dubblettfilter, hundarna på kartan
+   med "senast sedd". Prövas mot en låtsaspuck i testerna tills hårdvaran finns.
+3. Hundpaketen laddas upp krypterade (som de kom från LoRa) och ner till telefoner utan puck.
+4. Jaktlänk och QR-kod med HuntKey (efter #), och konfiguration av halsbandet (`SET_HUNT`). Bluetooth-säkerheten i
+   halsbandet (PIN och nyckel i klartext i v1) ska lösas med Bluetooths egen parkoppling med PIN innan halsband säljs.
+   Fråga ägaren innan det byggs.
+5. Chatt via pucken, kvittens och övertid.
+
 ## Garmin-pejlar live under jakten (väntar)
 
 Målet är att se hundarnas positioner från Garmins hundpejlar (Alpha eller Astro med halsband) i Jaktkartan medan jakten pågår.

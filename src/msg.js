@@ -109,6 +109,154 @@ function msgPeople(g, hid){
 }
 const myDevices = g => Object.entries((g.msgKeys || {})[myUid()] || {}).filter(([, d]) => keyFresh(d)).map(([did, d]) => ({id:myUid() + '~' + did, k:d.k}));
 
+/* ---------- Jaktens nyckel: krypterade positioner och spår ----------
+   Positioner och spår under en jakt krypteras i telefonen med jaktens nyckel (16 slumpade byte, samma slags HuntKey
+   som hundpejlen använder), så att bara jaktens deltagare kan läsa dem. Databasen ser bara vem som skrev och när.
+   - Den första deltagaren som öppnar appen under jakten skapar nyckeln. I samma skrivning läggs nyckelns id i
+     groups/<lag>/huntKey/<jakt>/kid (kan bara skrivas en gång) och nyckeln, krypterad till den egna enheten, i w/<uid>/<enhet>.
+   - Den som har nyckeln lämnar över den till varje deltagares enheter: nyckeln krypteras till enhetens publika
+     meddelandenyckel (ECDH + HKDF, som meddelandena, pairKey) och skrivs i w/<uid>/<enhet>. Det görs av alla som har
+     nyckeln och appen öppen. Gäster lämnar inte över nyckeln, eftersom de inte ser vilka som deltar.
+   - Har en jaktledare väntat på nyckeln i HK_RESCUE_MS skapas en ny (om den som har nyckeln inte är uppkopplad).
+     Positioner med den gamla nyckeln går då inte att läsa, men de skickas om inom några sekunder.
+   Positionen krypteras med AES-GCM och en nyckel härledd ur jaktens nyckel (HKDF). Det extra datat (aad) binder den
+   till lag, jakt, person och tid, så att den inte kan flyttas till någon annan. Nyckeln sparas bara i minnet. */
+const hk = {};        // 'lag/jakt' -> {kid, key} när vi har nyckeln, annars {wait:tid}
+const hkRun = {};     // 'lag/jakt' -> 1 medan hkSync kör, 2 om den ska köras igen
+const HK_RESCUE_MS = 90000;
+const hexOf = u8 => Array.from(u8, b => b.toString(16).padStart(2, '0')).join('');
+const hkKid = async raw => hexOf(new Uint8Array(await crypto.subtle.digest('SHA-256', raw)).slice(0, 8));
+async function hkPosKey(raw){
+  const base = await crypto.subtle.importKey('raw', raw, 'HKDF', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({name:'HKDF', hash:'SHA-256', salt:te.encode('jaktkartan-pos-v1'), info:te.encode('pos')}, base, {name:'AES-GCM', length:128}, false, ['encrypt', 'decrypt']);
+}
+const hkAad = (gid, hid, u, did, kid) => te.encode(`hk|${gid}|${hid}|${u}~${did}|${kid}`);
+async function hkWrap(raw, kid, gid, hid, u, did, pub){
+  const wk = await pairKey(pub), iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv, additionalData:hkAad(gid, hid, u, did, kid)}, wk, raw));
+  const both = new Uint8Array(12 + ct.length); both.set(iv); both.set(ct, 12); return b64(both);
+}
+/* Jaktens deltagare och deras enheter, som huntPart i src/rules.js: jaktledare och admin, inbjudna medlemmar som svarat
+   Jag deltar, och jaktens gäster. Bara enheter med en färsk nyckel. Bara för lagets medlemmar (gäster ser inte listan). */
+function hkPeople(g, hid){
+  if(g.kind !== 'member') return [];
+  const h = (g.hunts || {})[hid] || {}, out = [];
+  for(const [u, devs] of Object.entries(g.msgKeys || {})){
+    if(!devs) continue;
+    const m = (g.members || {})[u], r = ((g.huntRsvp || {})[hid] || {})[u], gu = (g.guests || {})[u];
+    const ok = (m && (m.role === 'admin' || m.role === 'leader')) || (m && (!h.invited || h.invited[u] === true) && r && !r.no) || (gu && gu.hid === hid && gu.expires > Date.now());
+    if(!ok) continue;
+    for(const [did, d] of Object.entries(devs)) if(keyFresh(d) && (!d.hid || d.hid === hid)) out.push({uid:u, did, k:d.k});
+  }
+  return out;
+}
+/* Skapar, hämtar och lämnar över jaktens nyckel. Körs när nyckelposten, lagets nycklar eller deltagarna ändras. */
+function hkSync(g, hid){
+  const id = g.id + '/' + hid;
+  if(hkRun[id]){ hkRun[id] = 2; return; }
+  hkRun[id] = 1;
+  // Utan uppkoppling blir en skrivning aldrig klar: släpp efter 20 s så att nästa försök inte fastnar bakom den
+  Promise.race([hkStep(g, hid), new Promise(r => setTimeout(r, 20000))]).catch(() => {}).then(() => { const again = hkRun[id] === 2; delete hkRun[id]; if(again) hkSync(g, hid); });
+}
+async function hkStep(g, hid){
+  const id = g.id + '/' + hid;
+  if(!fb || !cloud.user || !msgCryptoOk() || !inHunt(g, hid) || !huntLive((g.hunts || {})[hid])) return;
+  const d = (g.huntKey || {})[hid]; if(d === undefined) return;   // nyckelposten är inte läst än
+  const me = await myMsgKey(), w = (d && d.w) || {}, kid = d && d.kid;
+  if(!((g.msgKeys || {})[myUid()] || {})[me.did]) return;   // min enhets nyckel är inte publicerad än (msgPublish)
+  let cur = hk[id];
+  if(cur && cur.kid && cur.kid !== kid) cur = hk[id] = null;   // nyckeln har bytts
+  const base = `groups/${g.id}/huntKey/${hid}`;
+  const create = async prev => {
+    const raw = crypto.getRandomValues(new Uint8Array(16)), nk = await hkKid(raw);
+    const upd = {kid:nk, [`w/${myUid()}/${me.did}`]:{k:nk, by:myUid(), spk:me.pubB64, w:await hkWrap(raw, nk, g.id, hid, myUid(), me.did, me.pubB64)}};
+    if(prev) upd.prev = prev;   // byte av nyckel (bara jaktledare): det gamla id:t måste anges
+    await fb.db.ref(base).update(upd);
+    hk[id] = {kid:nk, key:await hkPosKey(raw), raw};
+    hkReady(g, hid);
+  };
+  if(!kid){ await create(); return; }
+  if(!cur || !cur.key){
+    const mine = (w[myUid()] || {})[me.did];
+    if(mine && mine.k === kid && Object.values((g.msgKeys || {})[mine.by] || {}).some(x => x && x.k === mine.spk)){
+      try {
+        const raw0 = unb64(mine.w), wk = await pairKey(mine.spk);
+        const raw = new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM', iv:raw0.slice(0, 12), additionalData:hkAad(g.id, hid, myUid(), me.did, kid)}, wk, raw0.slice(12)));
+        if(await hkKid(raw) === kid){ cur = hk[id] = {kid, key:await hkPosKey(raw), raw}; hkReady(g, hid); }
+      } catch(e){}
+    }
+    if(!cur || !cur.key){
+      if(!cur) cur = hk[id] = {wait:Date.now()};
+      // Ingen har lämnat över nyckeln: en jaktledare skapar en ny
+      if(g.kind === 'member' && canLeadGroup(g) && Date.now() - cur.wait > HK_RESCUE_MS){ hk[id] = null; await create(kid); }
+      return;
+    }
+  }
+  // Lämna över nyckeln till deltagarnas enheter som saknar den
+  const sets = [];
+  for(const p of hkPeople(g, hid)){
+    const x = (w[p.uid] || {})[p.did]; if(x && x.k === kid) continue;
+    const v = {k:kid, by:myUid(), spk:me.pubB64, w:await hkWrap(cur.raw, kid, g.id, hid, p.uid, p.did, p.k)};
+    sets.push(fb.db.ref(`${base}/w/${p.uid}/${p.did}`).set(v).catch(() => {}));   // nekas om någon annan hann före
+  }
+  await Promise.all(sets);
+}
+/* Nyckeln har kommit: visa jaktens positioner, och skicka min egen direkt i stället för att vänta på nästa mätning. */
+function hkReady(g, hid){
+  const c = hk[g.id + '/' + hid]; if(window.__hkNote && c) window.__hkNote(g.id + '/' + hid, hexOf(c.raw), c.kid);   // bara i testerna
+  posRefresh(g, hid);
+  if(cloud.sharing && myPos){ cloud.lastSent = Date.now(); sendPos(); }
+  scheduleRender();
+}
+const hkSyncAll = () => { for(const g of Object.values(cloud.groups)) for(const hid of myLiveHunts(g)) hkSync(g, hid); };
+// Var 15:e sekund: nya deltagare och enheter får nyckeln, och en jaktledare som väntat för länge skapar en ny
+setInterval(hkSyncAll, 15000);
+const hkHave = (g, hid) => !!(hk[g.id + '/' + hid] || {}).key;
+/* Krypterar en position eller spårpunkt. Ger {e, k} eller null om jaktens nyckel saknas. */
+const posAad = (gid, hid, u, t, kind, kid) => te.encode(`${kind}|${gid}|${hid}|${u}|${t}|${kid}`);
+async function posSeal(g, hid, t, obj, kind){
+  const c = hk[g.id + '/' + hid]; if(!c || !c.key) return null;
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv, additionalData:posAad(g.id, hid, myUid(), t, kind, c.kid)}, c.key, te.encode(JSON.stringify(obj))));
+  const both = new Uint8Array(12 + ct.length); both.set(iv); both.set(ct, 12);
+  return {e:b64(both), k:c.kid};
+}
+/* Avkrypterade värden sparas per chiffertext, så att samma post inte avkrypteras igen vid varje uppdatering. */
+let posPlain = new Map();
+async function posOpen(g, hid, u, v, kind){
+  if(!v || typeof v.e !== 'string' || typeof v.t !== 'number') return null;
+  const c = hk[g.id + '/' + hid]; if(!c || !c.key || v.k !== c.kid) return null;
+  const ck = kind + '|' + u + '|' + v.e;
+  if(posPlain.has(ck)) return posPlain.get(ck);
+  let out = null;
+  try {
+    const raw = unb64(v.e);
+    const o = JSON.parse(td.decode(await crypto.subtle.decrypt({name:'AES-GCM', iv:raw.slice(0, 12), additionalData:posAad(g.id, hid, u, v.t, kind, c.kid)}, c.key, raw.slice(12))));
+    if(o && typeof o.lat === 'number' && typeof o.lng === 'number' && Math.abs(o.lat) <= 90 && Math.abs(o.lng) <= 180) out = Object.assign({}, o, {t:v.t});
+  } catch(e){}
+  if(posPlain.size > 20000) posPlain = new Map();
+  posPlain.set(ck, out);
+  return out;
+}
+/* Avkrypterar jaktens positioner (g.huntPosEnc) och spår (g.huntTrailEnc) till g.huntPos och g.huntTrail, i samma
+   form som förut ({uid: {lat, lng, acc, t, name}} och {uid: {punkt: {lat, lng, t}}}), som resten av appen läser. */
+const posGen = {};
+async function posRefresh(g, hid){
+  const id = g.id + '/' + hid, n = posGen[id] = (posGen[id] || 0) + 1;
+  const enc = (g.huntPosEnc || {})[hid], tenc = (g.huntTrailEnc || {})[hid];
+  const pos = {}, tr = {};
+  for(const [u, v] of Object.entries(enc || {})){ const o = await posOpen(g, hid, u, v, 'pos'); if(o) pos[u] = o; }
+  for(const [u, list] of Object.entries(tenc || {})){
+    if(!list) continue; const pts = {};
+    for(const [k, v] of Object.entries(list)){ if(k === 'last') continue; const o = await posOpen(g, hid, u, v, 'trail'); if(o) pts[k] = {lat:o.lat, lng:o.lng, t:o.t}; }
+    tr[u] = pts;
+  }
+  if(posGen[id] !== n) return;   // en nyare uppdatering har kommit under tiden
+  if(enc !== undefined && g.posRefs[hid]){ g.huntPos[hid] = pos; renderPositions(); }
+  if(tenc !== undefined && g.trailRefs[hid]){ g.huntTrail[hid] = tr; renderTrails(); }
+  scheduleRender();
+}
+
 /* Meddelanden som rör mig: jag skrev dem eller de är skickade till mig. */
 function msgMine(g, hid){
   const me = myUid();

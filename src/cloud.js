@@ -162,7 +162,7 @@ function guestAccountDone(){
   Promise.resolve().then(() => u.delete()).catch(() => fb.auth.signOut()).catch(() => {});
 }
 function newGroup(gid, kind){
-  const g = {id:gid, kind, meta:null, members:{}, areas:{}, pins:{}, types:{}, hunts:{}, guests:{}, guest:null, refs:[], areaRefs:{}, huntRef:null, posRefs:{}, huntPos:{}, trailRefs:{}, huntTrail:{}, obsRefs:{}, huntObs:{}, huntPlan:{}, phoneRefs:{}, huntPhone:{}, huntRsvp:{}, msgRefs:{}, huntMsg:{}, msgKeys:{}, checkRefs:{}, huntCheck:{}, sos:{}, disc:{}, live:{}, kills:{}, killsErr:false, huntLog:{}, archive:null};
+  const g = {id:gid, kind, meta:null, members:{}, areas:{}, pins:{}, types:{}, hunts:{}, guests:{}, guest:null, refs:[], areaRefs:{}, huntRef:null, posRefs:{}, huntPos:{}, huntPosEnc:{}, trailRefs:{}, huntTrail:{}, huntTrailEnc:{}, keyRefs:{}, huntKey:{}, obsRefs:{}, huntObs:{}, huntPlan:{}, phoneRefs:{}, huntPhone:{}, huntRsvp:{}, msgRefs:{}, huntMsg:{}, msgKeys:{}, checkRefs:{}, huntCheck:{}, sos:{}, disc:{}, live:{}, kills:{}, killsErr:false, huntLog:{}, archive:null};
   tcFill(g);
   return g;
 }
@@ -173,7 +173,7 @@ function subGroup(gid, kind){
   const on = (path, fn) => { const r = fb.db.ref('groups/' + gid + '/' + path); r.on('value', s => { diagHit('moln: ' + path); if(cloud.groups[gid] === g){ got(path); fn(s.val()); } }, () => { if(cloud.groups[gid] === g){ got(path); fn(null, true); } }); g.refs.push(r); return r; };
   on('meta', v => { g.meta = v; if(!v){ forgetGroup(gid); toast('Du har inte längre åtkomst till ett jaktlag eller en jakt.'); return; } scheduleRender(); });
   on('types', v => { g.types = v || {}; applyRemote(gid); });
-  on('msgKeys', v => { g.msgKeys = v || {}; msgPublish(g); scheduleRender(); });
+  on('msgKeys', v => { g.msgKeys = v || {}; msgPublish(g); for(const hid of myLiveHunts(g)) hkSync(g, hid); scheduleRender(); });
   if(kind === 'member') on('sos', v => { const prev = g.sosLoaded ? g.sos : undefined; g.sos = v || {}; g.sosLoaded = true; sosOnData(g, prev); natGpsMode(); });
   if(kind === 'member'){
     on('members', v => { g.members = v || {}; msgPublish(g); scheduleRender(); if(canLeadGroup(g) && !g.gearRef) g.gearRef = on('gear', (gv, err) => { if(err){ g.gearRef = null; return; } g.gear = gv || {}; scheduleRender(); });
@@ -417,14 +417,46 @@ function autoShare(){
   const live = acceptedLive().filter(k => !cloud.autoOff[k]);   // jakter där man själv stängt av räknas inte
   if(cloud.sharing && cloud.autoShared && !live.length){ stopSharing(); toast('Jakten är slut. Din position delas inte längre.', 5000); return; }
   if(cloud.sharing || !live.length) return;
+  // Jägaren väljer själv om positionen får gå via mobilnätet (share4g). Har hen inte svarat får hen frågan först.
+  if(share4g() === 'no') return;
+  if(!share4g()){ share4gAsk(); return; }
   startSharing();
   // Har man precis tryckt Jag deltar har man redan fått besked: ingen andra avisering
   if(cloud.sharing){ cloud.autoShared = true; if(Date.now() - (cloud.rsvpAt || 0) > 5000) toast(NAT.on ? 'Jakten har startat. Din position delas med jaktlaget, även med släckt skärm.' : 'Jakten har startat. Din position delas med jaktlaget medan appen är öppen.', 5000); }
 }
+/* Får positionen delas via mobilnätet? 'yes', 'no' eller '' (inte svarat). Sparas på enheten (jk.share4g). Frågan ställs
+   när en jakt man deltar i startar, och svaret kan ändras under Inställningar. Slår man på Dela min position själv
+   delas den, oavsett det sparade svaret. */
+const SHARE4G_KEY = 'jk.share4g';
+const share4g = () => { const v = lsGet(SHARE4G_KEY); return v === 'yes' || v === 'no' ? v : ''; };
+function share4gSet(v){
+  lsSet(SHARE4G_KEY, v); renderShare4g();
+  if(v === 'yes') autoShare();
+  else if(cloud.sharing && cloud.autoShared){ stopSharing(); renderJakt(); }
+}
+function share4gAsk(){
+  if(cloud.share4gAsking) return;
+  cloud.share4gAsking = true;
+  openModal(`<h3>Dela din position via mobilnätet?</h3>
+    <p>Jaktlaget ser var du är under jakten. Positionen är krypterad och bara de som är med i jakten kan läsa den. Svarar du nej syns du bara via jaktradion, om du har en.</p>
+    <p class="note">Svaret sparas på den här enheten. Du kan ändra det under Inställningar.</p>
+    <div class="btnrow"><button class="btn primary" type="button" id="share4gYes">Ja, dela</button><button class="btn" type="button" id="share4gNo">Nej</button></div>`, m => {
+    const done = v => { closeModal(); share4gSet(v); if(v === 'no') toast('Din position delas inte via mobilnätet. Du kan ändra det under Inställningar.', 6000); };
+    m.querySelector('#share4gYes').addEventListener('click', () => done('yes'));
+    m.querySelector('#share4gNo').addEventListener('click', () => done('no'));
+  });
+  // Stängs rutan utan svar kommer frågan igen nästa gång appen öppnas. Under tiden delas positionen inte.
+}
+function renderShare4g(){
+  const c = $('#popShare4g'); if(!c) return;
+  const v = share4g(); c.checked = v === 'yes';
+  $('#share4gNote').textContent = 'Krypterad, bara jaktens deltagare ser den. ' + (v === 'yes' ? 'Delas när en jakt du deltar i startar.' : v === 'no' ? 'Delas inte, om du inte slår på Dela min position själv.' : 'Du får frågan när nästa jakt du deltar i startar.');
+}
+$('#popShare4g').addEventListener('change', e => share4gSet(e.target.checked ? 'yes' : 'no'));
 let huntPosTimer = null;
 /* Tar bort en avslutad jakts delade data (positioner, spår, meddelanden, incheckningar och telefonnummer). Görs av vilken
    medlem som helst en timme efter sluttiden, så att inget ligger kvar om ingen jaktledare öppnar appen. */
-const HUNT_SHARED = ['huntPos', 'huntTrail', 'huntMsg', 'huntCheck', 'huntPhone'];
+const HUNT_SHARED = ['huntPos', 'huntTrail', 'huntKey', 'huntMsg', 'huntCheck', 'huntPhone'];
 function huntDataClean(g, hid){
   const up = {}; for(const k of HUNT_SHARED) up[`${k}/${hid}`] = null;
   return fb.db.ref('groups/' + g.id).update(up).catch(() => {});
@@ -434,8 +466,9 @@ function syncHuntPos(){
   let next = Infinity;
   for(const g of Object.values(cloud.groups)){
     const live = new Set(liveHunts(g)), part = new Set(myLiveHunts(g));
-    for(const hid of Object.keys(g.posRefs)) if(!part.has(hid)){ g.posRefs[hid].off(); delete g.posRefs[hid]; delete g.huntPos[hid]; delete g.disc[hid]; }
-    for(const hid of Object.keys(g.trailRefs)) if(!part.has(hid)){ g.trailRefs[hid].off(); delete g.trailRefs[hid]; delete g.huntTrail[hid]; }
+    for(const hid of Object.keys(g.posRefs)) if(!part.has(hid)){ g.posRefs[hid].off(); delete g.posRefs[hid]; delete g.huntPos[hid]; delete g.huntPosEnc[hid]; delete g.disc[hid]; }
+    for(const hid of Object.keys(g.trailRefs)) if(!part.has(hid)){ g.trailRefs[hid].off(); delete g.trailRefs[hid]; delete g.huntTrail[hid]; delete g.huntTrailEnc[hid]; }
+    for(const hid of Object.keys(g.keyRefs)) if(!part.has(hid)){ g.keyRefs[hid].off(); delete g.keyRefs[hid]; delete g.huntKey[hid]; delete hk[g.id + '/' + hid]; }
     for(const hid of Object.keys(g.obsRefs)) if(!live.has(hid)){ g.obsRefs[hid].off(); delete g.obsRefs[hid]; delete g.huntObs[hid]; }
     for(const hid of Object.keys(g.msgRefs)) if(!part.has(hid)){ g.msgRefs[hid].off(); delete g.msgRefs[hid]; delete g.huntMsg[hid]; }
     for(const hid of Object.keys(g.checkRefs)) if(!part.has(hid)){ g.checkRefs[hid].off(); delete g.checkRefs[hid]; delete g.huntCheck[hid]; }
@@ -464,14 +497,20 @@ function syncHuntPos(){
         mr.on('value', s => { diagHit('moln: huntMsg'); if(g.msgRefs[hid] === mr){ g.huntMsg[hid] = s.val() || {}; msgOnData(g, hid); scheduleRender(); } }, () => { if(g.msgRefs[hid] === mr){ delete g.msgRefs[hid]; delete g.huntMsg[hid]; } });
         g.msgRefs[hid] = mr;
       }
+      // Jaktens nyckel (msg.js): positioner och spår är krypterade med den och avkrypteras av posRefresh
+      if(!g.keyRefs[hid] && msgCryptoOk()){
+        const kr = fb.db.ref(`groups/${g.id}/huntKey/${hid}`);
+        kr.on('value', s => { diagHit('moln: huntKey'); if(g.keyRefs[hid] === kr){ g.huntKey[hid] = s.val(); hkSync(g, hid); posRefresh(g, hid); } }, () => { if(g.keyRefs[hid] === kr){ delete g.keyRefs[hid]; delete g.huntKey[hid]; } });
+        g.keyRefs[hid] = kr;
+      }
       if(!g.trailRefs[hid]){
         const tr = fb.db.ref(`groups/${g.id}/huntTrail/${hid}`);
-        tr.on('value', s => { diagHit('moln: huntTrail'); if(g.trailRefs[hid] === tr){ g.huntTrail[hid] = s.val() || {}; renderTrails(); } }, () => { if(g.trailRefs[hid] === tr){ delete g.trailRefs[hid]; delete g.huntTrail[hid]; renderTrails(); } });
+        tr.on('value', s => { diagHit('moln: huntTrail'); if(g.trailRefs[hid] === tr){ g.huntTrailEnc[hid] = s.val() || {}; posRefresh(g, hid); } }, () => { if(g.trailRefs[hid] === tr){ delete g.trailRefs[hid]; delete g.huntTrail[hid]; delete g.huntTrailEnc[hid]; renderTrails(); } });
         g.trailRefs[hid] = tr;
       }
       if(g.posRefs[hid]) continue;
       const r = fb.db.ref(`groups/${g.id}/huntPos/${hid}`);
-      r.on('value', s => { diagHit('moln: huntPos'); if(g.posRefs[hid] === r){ g.huntPos[hid] = s.val() || {}; renderPositions(); } }, () => { if(g.posRefs[hid] === r){ delete g.posRefs[hid]; delete g.huntPos[hid]; renderPositions(); } });
+      r.on('value', s => { diagHit('moln: huntPos'); if(g.posRefs[hid] === r){ g.huntPosEnc[hid] = s.val() || {}; posRefresh(g, hid); } }, () => { if(g.posRefs[hid] === r){ delete g.posRefs[hid]; delete g.huntPos[hid]; delete g.huntPosEnc[hid]; renderPositions(); } });
       g.posRefs[hid] = r;
     }
     // Jakter som passerat sluttiden städas bort efter en stund av en jaktledare eller admin, så att inget ligger kvar i databasen.
@@ -485,7 +524,7 @@ function syncHuntPos(){
     for(const h of Object.values(g.hunts || {})) if(h){ for(const t of [h.starts, h.expires, cleanAt(h)]) if(t > Date.now() && t < next) next = t; }
   }
   if(cloud.sharing && !anyLiveHunt()){ stopSharing(); toast('Jakten är slut. Din position delas inte längre.', 5000); }
-  autoShare(); phoneSync();
+  autoShare(); phoneSync(); hkSyncAll();
   if(typeof checkPass === 'function') checkPass();
   renderPositions(); renderObs(); scheduleRender();
   clearTimeout(huntPosTimer);
@@ -886,23 +925,33 @@ const shareableLive = () => Object.values(cloud.groups).some(g => liveHunts(g).s
 /* I appen skickas positionen med telefonens egen HTTP (natPutPos). Varken i appen eller på webben tar Firebase bort den när
    anslutningen bryts (onDisconnect): då skulle den som låser telefonen eller tappar täckningen försvinna från kartan, i stället
    för att synas som "inte hörd av" (posLost). Den tas bort när man stoppar delningen eller jakten slutar, och visas inte
-   efter 30 minuter. */
+   efter 30 minuter.
+   Positionen och spårpunkterna krypteras med jaktens nyckel (posSeal i msg.js). Saknas nyckeln än skickas inget till
+   den jakten: då väntar man på att någon i jakten lämnar över den (hkSync), vilket brukar ta några sekunder. */
 function sendPos(){
   if(!fb || !cloud.user || !myPos) return;
+  const t = Date.now(), pos = {lat:+myPos.lat.toFixed(6), lng:+myPos.lng.toFixed(6), acc:Math.round(myPos.acc || 0), name:myName()};
   for(const g of Object.values(cloud.groups)) for(const hid of shareHunts(g)){
-    const path = `groups/${g.id}/huntPos/${hid}/${myUid()}`, val = {lat:+myPos.lat.toFixed(6), lng:+myPos.lng.toFixed(6), acc:Math.round(myPos.acc || 0), t:Date.now(), name:myName()};
-    if(NAT.on){ natPutPos(path, val); continue; }
-    fb.db.ref(path).set(val).catch(() => {});
+    const path = `groups/${g.id}/huntPos/${hid}/${myUid()}`;
+    posSeal(g, hid, t, pos, 'pos').then(x => {
+      if(!x){ hkSync(g, hid); return; }
+      const val = {e:x.e, k:x.k, t};
+      if(NAT.on) natPutPos(path, val); else fb.db.ref(path).set(val).catch(() => {});
+    }).catch(() => {});
   }
   // Spårpunkt när man flyttat sig minst 10 m, eller varje minut, och högst var 5:e sekund. Punkten skrivs med nyckeln
   // t<tid> tillsammans med last = {k, t}: reglerna släpper bara igenom en punkt per skrivning och 4 sekunder.
-  const lt = cloud.lastTrail, now = Date.now();
-  if((myPos.acc || 0) <= 100 && (!lt || (now - lt.t >= TRAIL_GAP_MS && (now - lt.t >= 60000 || distM(lt, myPos) >= 10)))){
-    cloud.lastTrail = {lat:myPos.lat, lng:myPos.lng, t:now};
-    const k = 't' + now, upd = {[k]:{lat:+myPos.lat.toFixed(6), lng:+myPos.lng.toFixed(6), t:now}, last:{k, t:now}};
+  const lt = cloud.lastTrail;
+  if((myPos.acc || 0) <= 100 && (!lt || (t - lt.t >= TRAIL_GAP_MS && (t - lt.t >= 60000 || distM(lt, myPos) >= 10)))){
+    cloud.lastTrail = {lat:myPos.lat, lng:myPos.lng, t};
+    const k = 't' + t, pt = {lat:pos.lat, lng:pos.lng};
     for(const g of Object.values(cloud.groups)) for(const hid of shareHunts(g)){
       const path = `groups/${g.id}/huntTrail/${hid}/${myUid()}`;
-      if(NAT.on) natPatchTrail(path, upd); else fb.db.ref(path).update(upd).catch(() => {});
+      posSeal(g, hid, t, pt, 'trail').then(x => {
+        if(!x) return;
+        const upd = {[k]:{e:x.e, k:x.k, t}, last:{k, t}};
+        if(NAT.on) natPatchTrail(path, upd); else fb.db.ref(path).update(upd).catch(() => {});
+      }).catch(() => {});
     }
   }
 }
@@ -1446,9 +1495,13 @@ function renderJakt(){
   // Stänger man av själv under en jakt man deltar i startar delningen inte automatiskt igen för den jakten.
   const stg = $('#shareToggle'); if(stg) stg.addEventListener('change', e => { if(e.target.checked){ cloud.autoOff = {}; startSharing(); } else { for(const k of acceptedLive()) cloud.autoOff[k] = true; stopSharing(); renderJakt(); } });
 }
+/* Saknar någon av de pågående jakterna man deltar i nyckeln än? */
+const keyWaiting = () => msgCryptoOk() && Object.values(cloud.groups).some(g => myLiveHunts(g).some(hid => !hkHave(g, hid)));
 /* Dela min position: under jakten, i jaktlagets flik Jakt */
 function shareHtml(){
   return `<label class="bigtoggle" for="shareToggle"><span><strong>Dela min position</strong><br><span class="small muted">Syns bara för deltagarna i pågående jakter</span></span><input class="sw-toggle" type="checkbox" id="shareToggle" ${cloud.sharing ? 'checked' : ''} ${shareableLive() ? '' : 'disabled'}></label>
+    ${cloud.sharing && keyWaiting() ? '<p class="note">Väntar på jaktens krypteringsnyckel från någon annan i jakten. Positionerna skickas och syns när den har kommit.</p>' : ''}
+    ${!msgCryptoOk() ? '<p class="note">Den här webbläsaren kan inte kryptera positioner, så de kan varken delas eller ses här. Använd appen eller en nyare webbläsare.</p>' : ''}
     <p class="note" id="posCount">${posCountText()}</p><div class="pos-chips" id="posChips">${posChipsHtml()}</div>
     ${cloud.sharing ? (NAT.on ? '<p class="note">Positionen skickas även med släckt skärm. Aviseringen <b>Jaktkartan delar din position</b> visar att den delas.</p>'
       : `<div class="share-warn"><b>Lås inte telefonen och byt inte app.</b> Då slutar positionen att delas, och laget ser att du inte hörts av. Lägg telefonen i fickan i <b>Fickläge</b>: skärmen blir svart och tål tryck, men positionen delas.</div>
@@ -1694,7 +1747,7 @@ async function endHunt(g, hid, auto){
   // Jakten sparas bland lagets tidigare jakter, med deltagarna (de som svarat Jag deltar, och gästerna). En jakt som aldrig
   // startades (jaktledaren startar den för hand) sparas inte.
   if(hunt && !hunt.manual) up[`groups/${g.id}/huntLog/${hid}`] = hlogRec({name:hunt.name, day:huntDay(hunt), starts:hunt.starts, ends:Math.min(hunt.expires, Date.now()), people:hlogPeople(g, hid)});
-  up[`groups/${g.id}/hunts/${hid}`] = null; up[`groups/${g.id}/huntPos/${hid}`] = null; up[`groups/${g.id}/huntTrail/${hid}`] = null; up[`groups/${g.id}/huntObs/${hid}`] = null; up[`groups/${g.id}/huntPlan/${hid}`] = null; up[`groups/${g.id}/huntRsvp/${hid}`] = null; up[`groups/${g.id}/huntMsg/${hid}`] = null; up[`groups/${g.id}/huntCheck/${hid}`] = null; up[`groups/${g.id}/huntPhone/${hid}`] = null;
+  up[`groups/${g.id}/hunts/${hid}`] = null; up[`groups/${g.id}/huntPos/${hid}`] = null; up[`groups/${g.id}/huntTrail/${hid}`] = null; up[`groups/${g.id}/huntKey/${hid}`] = null; up[`groups/${g.id}/huntObs/${hid}`] = null; up[`groups/${g.id}/huntPlan/${hid}`] = null; up[`groups/${g.id}/huntRsvp/${hid}`] = null; up[`groups/${g.id}/huntMsg/${hid}`] = null; up[`groups/${g.id}/huntCheck/${hid}`] = null; up[`groups/${g.id}/huntPhone/${hid}`] = null;
   for(const [gu, v] of Object.entries(g.guests || {})) if(v && v.hid === hid){ up[`groups/${g.id}/guests/${gu}`] = null; up[`groups/${g.id}/msgKeys/${gu}`] = null; if((g.gear || {})[gu]) up[`groups/${g.id}/gear/${gu}`] = null; }
   // Koden tas bara bort om den finns kvar och hör till jakten (annars nekas hela skrivningen och jakten blir aldrig städad)
   if(hunt && hunt.code){ try { const c = (await fb.db.ref(`huntCodes/${hunt.code}`).get()).val(); if(c && c.hid === hid && c.gid === g.id) up[`huntCodes/${hunt.code}`] = null; } catch(e){} }
