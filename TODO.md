@@ -114,7 +114,7 @@ betalning per lag; besluten nedan gäller före dokumentet.
 - **Provperiod: 30 dagar per person.** Den startar vid första inloggningen med Google och kan inte startas om.
 - **Obetald användare = som gäst:** kan bjudas in till en jakt, dela position, se jaktens karta och larma SOS,
   men ser inte lagets karta mellan jakter och kan inte skapa lag, leda eller ändra. Gäster är gratis.
-- **Vem som helst kan skapa lag, utan gräns för antal.** Laget i sig kostar inget.
+- **Alla som har provperiod eller har betalat kan skapa lag, utan gräns för antal.** Laget i sig kostar inget.
 - Android-appen säljer inget och länkar inte till köp, så Google Play Billing behövs inte. Kontrollera Googles regler
   för EES innan appen läggs i Play.
 
