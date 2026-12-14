@@ -99,6 +99,43 @@ Prioritet: **H** = bör fixas snart, **M** = värt att göra, **L** = när tid f
 - [ ] **L – `tests/test2.js` är ett enda långt scenario.** Ett fel tidigt följer med till många senare tester.
   Åtgärd: dela upp det i fristående delar som var och en sätter upp sitt läge. *Delvis: regeltesterna (128 st) är en egen svit, `tests/test8.js`. Webbläsardelarna bygger på varandras läge och är kvar i test2.*
 
+## Konton och betalning per användare (beslutat, ej påbörjat)
+
+Målet är att vem som helst ska kunna skapa ett jaktlag, och att varje användare betalar för sig, så att appen kan säljas.
+Bakgrund och kostnader: Claude Doc "Jaktkartan: konton och betalning per jaktlag" (december 2026). Den skrevs för
+betalning per lag; besluten nedan gäller före dokumentet.
+
+### Beslut (ägaren, 2026-12-14)
+- **Betalning per användare och år, via Stripe på webben.** Ungefärliga priser: vanlig användare 200–300 kr/år,
+  hundförare 900 kr/år inklusive ett halsband, extra halsband 600–700 kr/år. En Cloud Function tar emot Stripes
+  webhook och skriver `billing/$uid` (nivå, antal halsband, `until`).
+- **Halsband: licens per halsband.** Avgiften låser upp ett halsband i appen; hårdvaran säljs separat
+  (egen försäljning med garanti och CE-märkning, inte en del av abonnemanget).
+- **Provperiod: 30 dagar per person.** Den startar vid första inloggningen med Google och kan inte startas om.
+- **Obetald användare = som gäst:** kan bjudas in till en jakt, dela position, se jaktens karta och larma SOS,
+  men ser inte lagets karta mellan jakter och kan inte skapa lag, leda eller ändra. Gäster är gratis.
+- **Alla som har provperiod eller har betalat kan skapa lag, utan gräns för antal.** Laget i sig kostar inget.
+- **Lag där ingen har betalat tas bort efter 12 månader**, räknat från att sista betalningen gick ut, efter en
+  varning (schemalagd Cloud Function, steg 3 eller senare).
+- Android-appen säljer inget och länkar inte till köp, så Google Play Billing behövs inte. Kontrollera Googles regler
+  för EES innan appen läggs i Play.
+
+### Steg (i ordning)
+1. Självregistrering och provperiod (regler, ingen server): kravet på `owner`/`creators` tas bort, `trials/$uid/start`
+   sätts till serverns tid vid första inloggningen och går inte att ändra, `billing/$uid` skrivs bara av servern och
+   ägaren, adminvy där ägaren aktiverar användare för hand.
+2. Spärr per användare efter respit (14 dagar): obetald blir som gäst (se Beslut). SOS, läsa och exportera egna data, gå ur lag och ta bort konto fungerar
+   alltid, och en pågående jakt får gå klart. Alla befintliga användare får `billing` först. Regler efter merge.
+3. Blaze, mappen `functions/`, tester mot Firebase-emulatorn utan nät, GitHub Action som deployar funktioner och regler.
+4. SOS-push: `pushTokens/$uid/$token`, funktion på `groups/$gid/sos/$uid`, FCM med hög prioritet,
+   `@capacitor/push-notifications` och en notiskanal med larmljud (ny Android-version).
+5. Stripe: Checkout med nivåerna vanlig och hundförare, antal extra halsband, kundportal, webhook. Låtsassvar i testerna.
+6. Senare: Google Play utan köp i appen.
+
+### Öppna frågor (fråga ägaren en i taget)
+- Exakta priser, inklusive moms.
+- För ägaren: företag med F-skatt, integritetspolicy och villkor, Blaze med budgetvarning, Stripe-konto.
+
 ## Garmin-pejlar live under jakten (väntar)
 
 Målet är att se hundarnas positioner från Garmins hundpejlar (Alpha eller Astro med halsband) i Jaktkartan medan jakten pågår.
