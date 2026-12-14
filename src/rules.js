@@ -45,9 +45,10 @@ const rules = { rules: {
   owner: { '.read': signed, '.write': `${signed} && !data.exists() && newData.val() === auth.uid && auth.token.firebase.sign_in_provider !== 'anonymous'` },
   creators: { '$uid': { '.read': `${signed} && (auth.uid === $uid || root.child('owner').val() === auth.uid)`, '.write': `${signed} && root.child('owner').val() === auth.uid`, '.validate': 'newData.isBoolean()' } },
   // Egen profil (telefonnummer och om det ska delas). Bara man själv läser och skriver.
+  // Telefonnumret sparas numera bara på enheten. Äldre versioner lade det här; appen läser det en gång, flyttar det
+  // till enheten och raderar det. Därför går det bara att läsa och radera sin egen post, inte skriva något nytt.
   profiles: { '$uid': {
-    '.read': `${signed} && auth.uid === $uid`, '.write': `${signed} && auth.uid === $uid`,
-    phone: {'.validate': PHONE}, share: {'.validate': 'newData.isBoolean()'}, '$other': {'.validate': false}
+    '.read': `${signed} && auth.uid === $uid`, '.write': `${signed} && auth.uid === $uid && !newData.exists()`
   } },
   userGroups: { '$uid': { '.read': `${signed} && auth.uid === $uid`, '.write': `${signed} && auth.uid === $uid` } },
   // Inbjudningar till ett jaktlag. Admin skapar och återkallar. once: engångskod, approve: admin godkänner den som går med.

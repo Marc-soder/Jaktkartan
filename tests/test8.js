@@ -18,7 +18,7 @@ const tok = uid => ({uid, token:{firebase:{sign_in_provider:String(uid).startsWi
     return {read: p => d.read(p, now || t0), write: (p, v) => d.write(p, v, undefined, now || t0), update: (p, v) => d.update(p, v, now || t0)}; };
   const m = (role, extra) => Object.assign({role, name:'N'}, extra || {});
   // Telefonnummer per jakt och profil
-  const baseP = {owner:'o', groups:{g:{meta:{name:'L', owner:'o'}, members:{o:{role:'admin', name:'O'}, a2:{role:'admin', name:'A2'}, l:{role:'leader', name:'L'}, e:{role:'editor', name:'E'}, v:{role:'viewer', name:'V'}, n:{role:'editor', name:'N'}},
+  const baseP = {owner:'o', profiles:{e:{phone:'070-123 45 67', share:true}}, groups:{g:{meta:{name:'L', owner:'o'}, members:{o:{role:'admin', name:'O'}, a2:{role:'admin', name:'A2'}, l:{role:'leader', name:'L'}, e:{role:'editor', name:'E'}, v:{role:'viewer', name:'V'}, n:{role:'editor', name:'N'}},
     hunts:{h:{name:'J', expires:t0 + 1000, code:'HUNTCODE'}, h2:{name:'J2', starts:t0 + 500, expires:t0 + 1000, code:'HUNTCOD2'}},
     guests:{gu:{hid:'h', code:'HUNTCODE', name:'G', expires:t0 + 1000}},
     huntRsvp:{h:{e:{name:'E', t:1}, v:{name:'V', t:1, no:true}}, h2:{e:{name:'E', t:1}}},
@@ -57,7 +57,7 @@ const tok = uid => ({uid, token:{firebase:{sign_in_provider:String(uid).startsWi
   check(DP('e').write('/groups/g/huntMsg/h/m1', MSN('e')) && DP('gu').write('/groups/g/huntMsg/h/m1', MSN('gu')) && !DP('n').write('/groups/g/huntMsg/h/m1', MSN('n')) && !DP('v').write('/groups/g/huntMsg/h/m1', MSN('v')), 'regel: deltagare: bara deltagare skickar meddelanden');
   check(DP('e').write('/groups/g/huntCheck/h/e', {pid:'q', in:true, t:t0, name:'E'}) && !DP('n').write('/groups/g/huntCheck/h/n', {pid:'p', in:true, t:t0, name:'N'}), 'regel: deltagare: den som inte svarat kan inte checka in, inte ens på sitt pass');
   check(DP('o').write('/groups/g/huntPhone/h', null) && !DP('e').write('/groups/g/huntPhone/h', null), 'regel: telefon: jaktledare och admin kan radera jaktens nummer');
-  check(DP('e').write('/profiles/e', {phone:'070-123 45 67', share:true}) && DP('e').read('/profiles/e') && !DP('o').read('/profiles/e') && !DP('o').write('/profiles/e', {share:false}) && !DP('e').write('/profiles/e', {phone:'x'}), 'regel: profil: bara man själv läser och skriver, och bara giltigt nummer');
+  check(DP('e').read('/profiles/e') && DP('e').write('/profiles/e', null) && !DP('o').read('/profiles/e') && !DP('o').write('/profiles/e', null) && !DP('e').write('/profiles/e', {phone:'070-123 45 67', share:true}) && !DP('e').write('/profiles/e/share', false) && !DP('n').write('/profiles/n', {phone:'070-123 45 67'}), 'regel: profil: bara man själv läser och raderar sitt gamla nummer, och inget nytt kan sparas i molnet');
   check(!D(null).read('/groups/g/pins').allowed && !D('x').read('/groups/g/pins').allowed && !D('x').read('/groups/g/meta').allowed, 'regel: utloggad och utomstående kan inte läsa laget');
   check(!D('x').read('/invites').allowed && !D('x').read('/groups').allowed && !D('x').read('/huntCodes').allowed, 'regel: ingen kan lista inbjudningar, jaktkoder eller alla lag');
   check(D('x').write('/groups/g/members/x', m('editor', {code:'INVITECODE1'})).allowed, 'regel: gå med via giltig inbjudan tillåts');
