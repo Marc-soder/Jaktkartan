@@ -514,3 +514,30 @@ Rapporter i Viltrapport förs vidare till Viltdata. Slutrapporten för kronhjort
   som Jaktkartan inte kan använda åt någon. Rapporter i Viltdata och Jaktrapport förs automatiskt över till Älgdata.
   Fråga Älgdata (algdata.se) om ett API finns eller planeras. Byte av rapporteringssystem bestäms av skötselområdet,
   inför ett nytt jaktår.
+
+## Dataskydd (GDPR) inför försäljning (beslutat, ej byggt)
+
+Granskning 2026-12-13 av hur appen hanterar personuppgifter. Den fullständiga rapporten ligger i ägarens projekt, inte i repot.
+Ägaren beslutade 2026-12-14:
+
+- **Personuppgiftsansvarig är företaget** som säljer Jaktkartan, för konton, positioner, chatt och lagens data.
+  Firebase/Google är biträde. Det behövs integritetspolicy och användarvillkor, men inga personuppgiftsbiträdesavtal med jaktlagen.
+- **Radering av konto:** allt om personen raderas, men namnet i lagets historik (`huntLog`, `kills`) byts mot
+  "Raderad användare", så att statistiken finns kvar.
+- **Lagringstider:** fällt vilt, jaktlogg och observationer (`kills`, `huntLog`, `obsArchive`) i 5 jaktsäsonger.
+  Bilder tills nålen tas bort. Konton som inte använts på 24 månader raderas.
+
+Det som återstår, i ordning:
+
+1. Godkänn Firebase/Google Clouds databehandlingsvillkor i Firebase-konsolen.
+2. Integritetspolicy och användarvillkor på svenska, länkade från inloggning, Mitt konto och butikssidan. Låt en jurist granska.
+3. "Radera mitt konto" för alla, även Google-inloggade: lämna alla lag, ta bort `profiles`, `userGroups`, `msgKeys`,
+   svar, `sos`, byt namn enligt ovan, sist `user.delete()` (kräver färsk inloggning). Plus en webbsida för begäran om
+   radering (krav i Google Play).
+4. Rensning på servern (Cloud Functions, Blaze): `endHunt` och SOS-rensningen körs i dag bara i en jaktledares app, så
+   jaktdata blir kvar om ingen jaktledare öppnar appen. Lägg också till rensning enligt lagringstiderna ovan.
+5. Kort text om automatisk positionsdelning vid "Jag deltar" och innan appen ber om plats.
+6. Typsnitten från egen domän i stället för Google Fonts. Valet "Rensa allt på enheten" vid utloggning (i dag blir
+   Lantmäteriets lösenord `jk.lm`, namn, spår och nålar kvar).
+7. Export av egna molnuppgifter (rätt till dataportabilitet).
+8. Konsekvensbedömning (DPIA) för positionsdelningen, registerförteckning och incidentrutin (72 timmar till IMY).
