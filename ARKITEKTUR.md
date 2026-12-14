@@ -8,7 +8,7 @@ delarna hänger ihop. Uppdatera filen i samma PR när moduler, INJECT-ordningen,
 
 - `src/src.html` är sidan: HTML, CSS och huvudskriptet. Huvudskriptet är **en** IIFE (`(function(){ 'use strict'; … })();`).
 - Vid raden `/*INJECT*/` i den IIFE:n klistras filerna i listan `INJECT` in, i den här ordningen:
-  `vilt.js`, `native.js`, `cloud.js`, `loupe.js`, `border.js`, `overlay.js`, `tools.js`, `plan.js`, `wx.js`, `msg.js`,
+  `vilt.js`, `native.js`, `cloud.js`, `acct.js`, `loupe.js`, `border.js`, `overlay.js`, `tools.js`, `plan.js`, `wx.js`, `msg.js`,
   `mesh.js`, `meshradio.js`, `offmap.js`, `sos.js`, `cal.js`, `hlog.js`, `docs.js`, `intro.js`.
 - Allt blir ett skript med gemensam namnrymd (IIFE:ns scope, inte `window`). En funktion i en modul kan anropa vilken
   funktion som helst i en annan. Toppnivåkod körs i ordningen ovan, så en `const` från en senare fil finns inte än när en
@@ -59,6 +59,10 @@ Format: egna viktiga funktioner → vad den använder från andra filer.
   `openHuntForm`, `startHunt`, `endHunt` (arkiverar och raderar jaktdata), `rsvpSet`, `renderKonto`, `renderJakt`
   → src.html, native (`NAT`, `natPutPos`), vilt, plan (`planOnData`, `openPlan`), msg (`msgOnData`, `msgPublish`),
   sos (`sosOnData`), hlog (`hlogRec`, `hlogBackfill`), cal (`huntInvitesCheck`, `calAgendaHtml`), mesh (`meshSendPos`).
+- `acct.js` provperiod och betalning per användare: `acct`, `acctStart`/`acctStop` (från `onAuth`), `acctEnsure`
+  (skriver `trials/$uid` en gång, från provperiodens och ägarens lyssnare), `acctCanCreate` (används av `canCreate`),
+  `acctKontoHtml`, `acctNoCreateNote`, ägarens lista `acctAdminHtml` och `acctEdit` → cloud (`cloud`, `fb`, `myName`,
+  `scheduleRender`, `fail`), cal (`isoOf`), vilt (`MON`). Appens ägare har alltid full behörighet här och i reglerna.
 - `loupe.js` förstoringsglas: `loupeShow`, `loupeHide`, `loupeDrag`, `dragHandle` → border (`drawing`, `areaRings`),
   overlay (`shots`, `shotLayersFor`), src.html (`BASES`).
 - `border.js` gränser, linjer, kartext, ritning, gränsfiler, skogsvägar: `parseBorder`, `areaRings`, `areaHa`,
@@ -102,12 +106,14 @@ med `expires` och `hid`. "Pågår" = jaktens `starts` ≤ nu < `expires`.
 
 | Sökväg | Läsa / skriva i stora drag | Modul |
 |---|---|---|
-| `owner`, `creators/$uid` | appens ägare och vem som får skapa lag | cloud |
+| `owner`, `creators/$uid` | appens ägare; skapare utan slutdatum (ägaren skriver och läser alla) | cloud, acct |
+| `trials/$uid` | `start` (serverns tid, en gång, kan inte tas bort), `name`; egen läser, ägaren läser alla | acct |
+| `billing/$uid` | `level` (normal/dog), `collars`, `until`, `t`; bara ägaren skriver, egen läser | acct |
 | `profiles/$uid` | bara egen; bara läsa och radera (gammalt telefonnummer, flyttas till enheten) | cloud |
 | `userGroups/$uid` | bara egen | cloud |
 | `invites/$code` | inloggade läser; lagets admin skapar | cloud |
 | `huntCodes/$code` | inloggade läser (koden har eget `expires`); jaktledare skriver | cloud |
-| `groups/$gid/meta` | medlem/gäst läser; ägaren skapar | cloud |
+| `groups/$gid/meta` | medlem/gäst läser; skapas av ägaren, skapare, betalande och de med provperiod (30 dagar) | cloud |
 | `…/members`, `requests`, `inviteList` | medlemmar läser; admin skriver (egen anslutning undantagen) | cloud |
 | `…/areas`, `pins`, `types` | medlemmar (gäst: jaktens områden) läser; editor skriver | cloud (`cloudSync` av `state`, som src.html och border ändrar); plan läser |
 | `…/photos/$aid/$pid` | som pins | tools, cloud |

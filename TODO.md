@@ -99,7 +99,7 @@ Prioritet: **H** = bör fixas snart, **M** = värt att göra, **L** = när tid f
 - [ ] **L – `tests/test2.js` är ett enda långt scenario.** Ett fel tidigt följer med till många senare tester.
   Åtgärd: dela upp det i fristående delar som var och en sätter upp sitt läge. *Delvis: regeltesterna (128 st) är en egen svit, `tests/test8.js`. Webbläsardelarna bygger på varandras läge och är kvar i test2.*
 
-## Konton och betalning per användare (beslutat, ej påbörjat)
+## Konton och betalning per användare (steg 1 klart)
 
 Målet är att vem som helst ska kunna skapa ett jaktlag, och att varje användare betalar för sig, så att appen kan säljas.
 Bakgrund och kostnader: Claude Doc "Jaktkartan: konton och betalning per jaktlag" (december 2026). Den skrevs för
@@ -121,9 +121,12 @@ betalning per lag; besluten nedan gäller före dokumentet.
   för EES innan appen läggs i Play.
 
 ### Steg (i ordning)
-1. Självregistrering och provperiod (regler, ingen server): kravet på `owner`/`creators` tas bort, `trials/$uid/start`
-   sätts till serverns tid vid första inloggningen och går inte att ändra, `billing/$uid` skrivs bara av servern och
-   ägaren, adminvy där ägaren aktiverar användare för hand.
+1. **Klart (december 2026, `acct.js`):** Självregistrering och provperiod (regler, ingen server): `trials/$uid/start`
+   sätts till serverns tid vid första inloggningen och går inte att ändra, `billing/$uid` skrivs bara av ägaren
+   (senare servern), ägaren aktiverar användare för hand under Användare i Mitt konto. `creators/$uid` finns kvar och
+   betyder aktiverad utan slutdatum. Efter provperioden kan man inte skapa nya lag; befintliga lag påverkas inte än.
+   **Krav (ägaren, 2026-12-14): appens ägare (`owner`) spärras aldrig av provperiod eller betalning och behåller
+   adminbehörigheten.** Gäller alla senare steg; testas i `tests/test8.js` och `tests/test2.js`.
 2. Spärr per användare efter respit (14 dagar): obetald blir som gäst (se Beslut). SOS, läsa och exportera egna data, gå ur lag och ta bort konto fungerar
    alltid, och en pågående jakt får gå klart. Alla befintliga användare får `billing` först. Regler efter merge.
 3. Blaze, mappen `functions/`, tester mot Firebase-emulatorn utan nät, GitHub Action som deployar funktioner och regler.
@@ -134,6 +137,8 @@ betalning per lag; besluten nedan gäller före dokumentet.
 
 ### Öppna frågor (fråga ägaren en i taget)
 - Exakta priser, inklusive moms.
+- En ny provperiod efter att man raderat kontot: Firebase ger samma Google-konto ett nytt uid, så `trials/$uid` stoppar
+  inte det. Att stoppa det kräver något som sparas efter raderingen (t.ex. en hash av e-postadressen), alltså persondata.
 - För ägaren: företag med F-skatt, integritetspolicy och villkor, Blaze med budgetvarning, Stripe-konto.
 
 ## Garmin-pejlar live under jakten (väntar)
