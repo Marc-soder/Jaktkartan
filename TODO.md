@@ -115,6 +115,8 @@ betalning per lag; besluten nedan gäller före dokumentet.
 - **Obetald användare = som gäst:** kan bjudas in till en jakt, dela position, se jaktens karta och larma SOS,
   men ser inte lagets karta mellan jakter och kan inte skapa lag, leda eller ändra. Gäster är gratis.
 - **Alla som har provperiod eller har betalat kan skapa lag, utan gräns för antal.** Laget i sig kostar inget.
+- **Lag där ingen har betalat tas bort efter 12 månader**, räknat från att sista betalningen gick ut, efter en
+  varning (schemalagd Cloud Function, steg 3 eller senare).
 - Android-appen säljer inget och länkar inte till köp, så Google Play Billing behövs inte. Kontrollera Googles regler
   för EES innan appen läggs i Play.
 
@@ -132,7 +134,6 @@ betalning per lag; besluten nedan gäller före dokumentet.
 
 ### Öppna frågor (fråga ägaren en i taget)
 - Exakta priser, inklusive moms.
-- Hur länge ett lag där ingen har betalat ligger kvar innan det tas bort (förslag 12 månader, med varning).
 - För ägaren: företag med F-skatt, integritetspolicy och villkor, Blaze med budgetvarning, Stripe-konto.
 
 ## Garmin-pejlar live under jakten (väntar)
