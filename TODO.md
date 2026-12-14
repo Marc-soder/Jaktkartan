@@ -112,6 +112,8 @@ betalning per lag; besluten nedan gäller före dokumentet.
 - **Halsband: licens per halsband.** Avgiften låser upp ett halsband i appen; hårdvaran säljs separat
   (egen försäljning med garanti och CE-märkning, inte en del av abonnemanget).
 - **Provperiod: 30 dagar per person.** Den startar vid första inloggningen med Google och kan inte startas om.
+- **Obetald användare = som gäst:** kan bjudas in till en jakt, dela position, se jaktens karta och larma SOS,
+  men ser inte lagets karta mellan jakter och kan inte skapa lag, leda eller ändra. Gäster är gratis.
 - **Vem som helst kan skapa lag, utan gräns för antal.** Laget i sig kostar inget.
 - Android-appen säljer inget och länkar inte till köp, så Google Play Billing behövs inte. Kontrollera Googles regler
   för EES innan appen läggs i Play.
@@ -120,7 +122,7 @@ betalning per lag; besluten nedan gäller före dokumentet.
 1. Självregistrering och provperiod (regler, ingen server): kravet på `owner`/`creators` tas bort, `trials/$uid/start`
    sätts till serverns tid vid första inloggningen och går inte att ändra, `billing/$uid` skrivs bara av servern och
    ägaren, adminvy där ägaren aktiverar användare för hand.
-2. Spärr per användare efter respit (14 dagar). SOS, läsa och exportera egna data, gå ur lag och ta bort konto fungerar
+2. Spärr per användare efter respit (14 dagar): obetald blir som gäst (se Beslut). SOS, läsa och exportera egna data, gå ur lag och ta bort konto fungerar
    alltid, och en pågående jakt får gå klart. Alla befintliga användare får `billing` först. Regler efter merge.
 3. Blaze, mappen `functions/`, tester mot Firebase-emulatorn utan nät, GitHub Action som deployar funktioner och regler.
 4. SOS-push: `pushTokens/$uid/$token`, funktion på `groups/$gid/sos/$uid`, FCM med hög prioritet,
@@ -129,10 +131,8 @@ betalning per lag; besluten nedan gäller före dokumentet.
 6. Senare: Google Play utan köp i appen.
 
 ### Öppna frågor (fråga ägaren en i taget)
-- Vad en obetald användare inte får göra (t.ex. dela position, se lagets karta, delta i jakter).
-- Är gäster (anonyma, per jakt) gratis?
 - Exakta priser, inklusive moms.
-- Hur länge data för en obetald användare sparas (förslag 12 månader, med varning).
+- Hur länge ett lag där ingen har betalat ligger kvar innan det tas bort (förslag 12 månader, med varning).
 - För ägaren: företag med F-skatt, integritetspolicy och villkor, Blaze med budgetvarning, Stripe-konto.
 
 ## Garmin-pejlar live under jakten (väntar)
