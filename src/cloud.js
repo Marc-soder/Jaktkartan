@@ -497,10 +497,12 @@ function syncHuntPos(){
         mr.on('value', s => { diagHit('moln: huntMsg'); if(g.msgRefs[hid] === mr){ g.huntMsg[hid] = s.val() || {}; msgOnData(g, hid); scheduleRender(); } }, () => { if(g.msgRefs[hid] === mr){ delete g.msgRefs[hid]; delete g.huntMsg[hid]; } });
         g.msgRefs[hid] = mr;
       }
-      // Jaktens nyckel (msg.js): positioner och spår är krypterade med den och avkrypteras av posRefresh
+      // Jaktens nyckel (msg.js): positioner och spår är krypterade med den och avkrypteras av posRefresh. Nekas läsningen
+      // (jakten har precis startat enligt min klocka men inte serverns, eller svaret har inte hunnit fram) försöker vi
+      // igen om 3 s: utan nyckeln kan man varken skicka eller se positioner.
       if(!g.keyRefs[hid] && msgCryptoOk()){
         const kr = fb.db.ref(`groups/${g.id}/huntKey/${hid}`);
-        kr.on('value', s => { diagHit('moln: huntKey'); if(g.keyRefs[hid] === kr){ g.huntKey[hid] = s.val(); hkSync(g, hid); posRefresh(g, hid); } }, () => { if(g.keyRefs[hid] === kr){ delete g.keyRefs[hid]; delete g.huntKey[hid]; } });
+        kr.on('value', s => { diagHit('moln: huntKey'); if(g.keyRefs[hid] === kr){ g.huntKey[hid] = s.val(); hkSync(g, hid); posRefresh(g, hid); } }, () => { if(g.keyRefs[hid] === kr){ delete g.keyRefs[hid]; delete g.huntKey[hid]; setTimeout(syncHuntPos, 3000); } });
         g.keyRefs[hid] = kr;
       }
       if(!g.trailRefs[hid]){

@@ -477,6 +477,7 @@ async function inviteRevokeAll(){
     await pick(pA, '[data-pm="u:alice"]');
     check(st(pA).uid === 'alice' && !st(pB).who && !st(pB).uid && await isFree(pB) && (await B.innerText('#planMapBar')).includes('1 av 2 pass'), 'placeras samma person på ett annat pass flyttas hen, och det gamla passet blir ledigt');
     await pick(pA, '[data-pm=""]');
+    await waitFor(async () => !st(pA).uid && await isFree(pA), 3000);
     check(!st(pA).who && !st(pA).uid && await isFree(pA) && await isFree(pB) && (await B.innerText('#planMapBar')).includes('0 av 2 pass'), 'Ingen gör passet ledigt, och ett ledigt pass ser ut som en vanlig nål');
     await pick(pA, '[data-pm="u:anon-carl"]');
     await B.click(icon(pB)); await W(B, 200); await B.fill('#pmName', 'Kalle utan app'); await B.click('#pmForm button'); await W(B, 500);
