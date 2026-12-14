@@ -972,6 +972,20 @@ input[type=color].color-opt::-webkit-color-swatch{border:0;border-radius:50%}
 (function(){
 'use strict';
 
+/* ---------- Rensa enheten ----------
+   "Logga ut och rensa enheten" (clearDevice i cloud.js) loggar ut, sätter jk.wipe och laddar om. Här, innan någon modul
+   har öppnat en databas, raderas allt appen sparat: localStorage (utom Firebase-konfigurationen), alla IndexedDB-databaser
+   och kartrutorna i service workerns cache. Lägger du till en databas eller cache: lägg till den här. */
+const WIPE_KEY = 'jk.wipe';
+try {
+  if(localStorage.getItem(WIPE_KEY)){
+    const cfg = localStorage.getItem('faltkartan.fb');
+    localStorage.clear(); if(cfg) localStorage.setItem('faltkartan.fb', cfg);
+    for(const n of ['faltkartan-keys', 'jaktkartan', 'jk-lm', 'jk-docs', 'jk-team']) indexedDB.deleteDatabase(n);
+    if(window.caches) caches.delete('jk-tiles-v1').catch(() => {});
+  }
+} catch(e){}
+
 /* ---------- Hjälpfunktioner ---------- */
 const STORE = 'faltkartan.v1';
 const DEG = Math.PI / 180;

@@ -195,8 +195,10 @@ async function inviteRevokeAll(){
   check(await A.isVisible('[data-j="go-konto"]') && (await A.innerText('#pTitle')) === 'Jakt', 'utloggad: Jakt hänvisar till inloggning under Mitt konto');
   await A.click('[data-j="go-konto"]'); await W(A, 200);
   check(await A.isVisible('[data-j="login-google"]') && (await A.innerText('#pTitle')) === 'Mitt konto', 'utloggad: inloggningsknapp visas under Mitt konto');
+  data.profiles = {alice:{phone:'070-999 88 77', share:false}};   // nummer sparat i molnet av en äldre version
   await A.click('[data-j="login-google"]'); await W(A);
   check(data.owner === 'alice', 'första inloggade (Alice) blev ägare');
+  check(!(data.profiles || {}).alice && JSON.parse(await A.evaluate(() => localStorage.getItem('jk.phone.alice')) || '{}').phone === '070-999 88 77', 'ett gammalt nummer i molnet flyttas till enheten och raderas i molnet');
   check((await A.innerText('#paneKonto')).includes('Byt namn') && (await A.innerText('#paneKonto')).includes('Logga ut') && (await A.innerText('#paneKonto')).toLowerCase().includes('mina dokument') && await A.isVisible('#docsOpenBtn'), 'Mitt konto har Byt namn, Logga ut och Mina dokument');
   await go(A, 'jakt'); await A.click('[data-j="group-new"]'); await A.fill('#atVal', 'Älglaget'); await A.click('#atForm button[type=submit]'); await W(A, 500);
   const gid = gids()[0];
@@ -906,12 +908,13 @@ async function inviteRevokeAll(){
   check(rw === 'denied' && rw2 === 'denied', 'man kan bara svara för sig själv');
   // ---- Telefonnummer: delas med deltagarna i jakter man deltar i ----
   await go(A, 'konto');
-  check(await A.isVisible('#phNum') && !(await A.isChecked('#phShare')), 'Mitt konto har fält för telefonnummer och val för att dela det');
+  check(await A.isVisible('#phNum') && (await A.inputValue('#phNum')) === '070-999 88 77' && !(await A.isChecked('#phShare')), 'Mitt konto har fält för telefonnummer (med det flyttade numret) och val för att dela det');
   await A.fill('#phNum', 'ring mig'); await A.check('#phShare', {force:true}); await A.click('[data-j="phone-save"]'); await W(A, 300);
-  check(!(data.profiles || {}).alice && (await A.innerText('#toast')).includes('siffror'), 'ett ogiltigt nummer sparas inte');
+  const aPh = async () => JSON.parse(await A.evaluate(() => localStorage.getItem('jk.phone.alice')) || '{}');
+  check((await aPh()).phone === '070-999 88 77' && (await A.innerText('#toast')).includes('siffror'), 'ett ogiltigt nummer sparas inte');
   await A.fill('#phNum', '070-111 22 33'); await A.click('[data-j="phone-save"]'); await W(A, 700);
   const php = () => ((data.groups[gid].huntPhone || {})[hid] || {});
-  check(data.profiles.alice.phone === '070-111 22 33' && data.profiles.alice.share === true && php().alice && php().alice.phone === '070-111 22 33' && php().alice.name === 'Alice Test', 'Alice sparar och delar sitt nummer: det läggs i jakten hon deltar i');
+  check((await aPh()).phone === '070-111 22 33' && (await aPh()).share === true && !(data.profiles || {}).alice && php().alice && php().alice.phone === '070-111 22 33' && php().alice.name === 'Alice Test', 'Alice sparar och delar sitt nummer: det sparas bara på enheten och läggs i jakten hon deltar i');
   await go(C, 'konto'); await C.fill('#phNum', '+46 70 444 55 66'); await C.check('#phShare', {force:true}); await C.click('[data-j="phone-save"]'); await W(C, 700);
   check(php()['anon-carl'] && php()['anon-carl'].phone === '+46 70 444 55 66', 'gästen Carl delar sitt nummer i jakten');
   await team(A, 'jakt'); await W(A, 300);
@@ -923,7 +926,7 @@ async function inviteRevokeAll(){
   check((await C.getAttribute('.leaflet-popup a[data-tel]', 'href')) === 'tel:0701112233', 'Carl kan ringa Alice från hennes position på kartan');
   await C.evaluate(() => __fk.map.closePopup());
   await go(A, 'konto'); await A.uncheck('#phShare', {force:true}); await A.click('[data-j="phone-save"]'); await W(A, 700);
-  check(data.profiles.alice.share === false && !php().alice && php()['anon-carl'], 'slutar Alice dela tas numret bort ur jakten');
+  check((await aPh()).share === false && !php().alice && php()['anon-carl'], 'slutar Alice dela tas numret bort ur jakten');
   await A.check('#phShare', {force:true}); await A.click('[data-j="phone-save"]'); await W(A, 700);
   check(php().alice && php().alice.phone === '070-111 22 33', 'delar hon igen läggs det tillbaka');
   await team(A, 'jakt'); await team(C, 'jakt');   // tillbaka till jakten, som testerna nedan utgår från
@@ -2164,11 +2167,28 @@ async function inviteRevokeAll(){
     check((await O.evaluate(() => __fk.cloud.status)) === 'error' && (await st(O)).areas.some(a => a.id === aid) && (await myPins()).length === pins0.length - 1, 'går Firebase inte att ladda visas lagets område och nålar från kopian');
     await O.unroute('**/*firebase-app-compat*'); drop(); await O.reload(); await W(O, 900);
     // Utloggning rensar kopian
-    await go(O, 'konto'); await O.click('[data-j="logout"]'); await W(O, 600);
+    await go(O, 'konto'); await O.click('[data-j="logout"]'); await W(O, 200);
+    check(await O.isVisible('#loKeep') && await O.isVisible('#loWipe') && (await O.evaluate(() => __fk.cloud.user && __fk.cloud.user.uid)) === 'alice', 'Logga ut frågar om enheten också ska rensas, och loggar inte ut förrän man valt');
+    await O.click('#loKeep'); await W(O, 600);
     check(await until(async () => !(await rec())) && (await O.evaluate(() => localStorage.getItem('jk.teamUid'))) === null && !(await st(O)).areas.some(a => a.gid), 'utloggning rensar kopian och lagets områden');
     await O.evaluate(() => localStorage.setItem('__fbOffline', '1')); drop(); await O.reload(); await W(O, 900);
     check(!(await st(O)).areas.some(a => a.gid) && !(await O.evaluate(() => Object.keys(__fk.cloud.groups).length)), 'efter utloggning visas inget från laget vid start');
-    check(!O.errs.length, `offlinekopian: inga JS-fel ${O.errs.slice(0, 2)}`); }
+    check(!O.errs.length, `offlinekopian: inga JS-fel ${O.errs.slice(0, 2)}`);
+    // ---- Logga ut och rensa enheten ----
+    await O.evaluate(() => localStorage.removeItem('__fbOffline')); drop(); await O.reload(); await W(O, 500);
+    await O.evaluate(() => localStorage.setItem('__fbKeep', '1'));
+    await go(O, 'konto'); await O.click('[data-j="login-google"]'); await W(O, 700);
+    await until(async () => !!(await rec()));
+    await O.evaluate(() => { localStorage.setItem('jk.lm', JSON.stringify({u:'x', p:'y'})); localStorage.setItem('faltkartan.name', 'Alice Test');
+      localStorage.setItem('jk.phone.alice', JSON.stringify({phone:'070-111 22 33', share:true})); });
+    const before = await O.evaluate(() => localStorage.getItem('faltkartan.fb'));
+    await go(O, 'konto'); await O.click('[data-j="logout"]'); await W(O, 200);
+    drop(); await Promise.all([O.waitForEvent('load'), O.click('#loWipe')]); await W(O, 900);
+    const left = await O.evaluate(() => ({lm:localStorage.getItem('jk.lm'), name:localStorage.getItem('faltkartan.name'), phone:localStorage.getItem('jk.phone.alice'),
+      keep:localStorage.getItem('__fbKeep'), wipe:localStorage.getItem('jk.wipe'), cfg:localStorage.getItem('faltkartan.fb'), user:!!__fk.cloud.user}));
+    check(!left.lm && !left.name && !left.phone && !left.keep && !left.wipe && !left.user && left.cfg === before && !(await rec()),
+      `rensa enheten tar bort Lantmäteriets inloggning, namn, telefonnummer, lagkopian och inloggningen, men behåller Firebase-konfigurationen (${JSON.stringify(left)})`);
+    check(!O.errs.length, `rensa enheten: inga JS-fel ${O.errs.slice(0, 2)}`); }
   await browser.close(); server.close();
   console.log(`\n${passes} PASS, ${fails.length} FAIL` + (fails.length ? '\n' + fails.join('\n') : ''));
   process.exitCode = fails.length ? 1 : 0;

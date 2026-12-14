@@ -57,16 +57,7 @@
     "profiles": {
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
-        ".write": "auth != null && auth.uid === $uid",
-        "phone": {
-          ".validate": "newData.isString() && newData.val().matches(/^[+]?[0-9][0-9 -]{4,18}[0-9]$/)"
-        },
-        "share": {
-          ".validate": "newData.isBoolean()"
-        },
-        "$other": {
-          ".validate": false
-        }
+        ".write": "auth != null && auth.uid === $uid && !newData.exists()"
       }
     },
     "userGroups": {

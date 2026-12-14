@@ -568,6 +568,8 @@ Granskning 2026-12-13 av hur appen hanterar personuppgifter. Den fullständiga r
   "Raderad användare", så att statistiken finns kvar.
 - **Lagringstider:** fällt vilt, jaktlogg och observationer (`kills`, `huntLog`, `obsArchive`) i 5 jaktsäsonger.
   Bilder tills nålen tas bort. Konton som inte använts på 24 månader raderas.
+- **Minimering (2026-12-14):** värmekartan (`obsArchive`) behåller exakta positioner. Telefonnumret sparas bara på enheten
+  och delas per jakt om användaren valt det. Betalningen sparar bara `billing/<uid>/until`; kortuppgifter ligger hos Stripe.
 
 Det som återstår, i ordning:
 
@@ -579,7 +581,7 @@ Det som återstår, i ordning:
 4. Rensning på servern (Cloud Functions, Blaze): `endHunt` och SOS-rensningen körs i dag bara i en jaktledares app, så
    jaktdata blir kvar om ingen jaktledare öppnar appen. Lägg också till rensning enligt lagringstiderna ovan.
 5. Kort text om automatisk positionsdelning vid "Jag deltar" och innan appen ber om plats.
-6. Typsnitten från egen domän i stället för Google Fonts. Valet "Rensa allt på enheten" vid utloggning (i dag blir
-   Lantmäteriets lösenord `jk.lm`, namn, spår och nålar kvar).
+6. Typsnitten från egen domän i stället för Google Fonts. (Klart: "Logga ut och rensa enheten", och telefonnumret
+   sparas bara på enheten i `jk.phone.<uid>`, inte längre i `profiles`.)
 7. Export av egna molnuppgifter (rätt till dataportabilitet).
 8. Konsekvensbedömning (DPIA) för positionsdelningen, registerförteckning och incidentrutin (72 timmar till IMY).

@@ -71,9 +71,10 @@ const rules = { rules: {
     '$other': {'.validate': false}
   } },
   // Egen profil (telefonnummer och om det ska delas). Bara man själv läser och skriver.
+  // Telefonnumret sparas numera bara på enheten. Äldre versioner lade det här; appen läser det en gång, flyttar det
+  // till enheten och raderar det. Därför går det bara att läsa och radera sin egen post, inte skriva något nytt.
   profiles: { '$uid': {
-    '.read': `${signed} && auth.uid === $uid`, '.write': `${signed} && auth.uid === $uid`,
-    phone: {'.validate': PHONE}, share: {'.validate': 'newData.isBoolean()'}, '$other': {'.validate': false}
+    '.read': `${signed} && auth.uid === $uid`, '.write': `${signed} && auth.uid === $uid && !newData.exists()`
   } },
   userGroups: { '$uid': { '.read': `${signed} && auth.uid === $uid`, '.write': `${signed} && auth.uid === $uid` } },
   // Inbjudningar till ett jaktlag. Admin skapar och återkallar. once: engångskod, approve: admin godkänner den som går med.

@@ -109,7 +109,7 @@ med `expires` och `hid`. "Pågår" = jaktens `starts` ≤ nu < `expires`.
 | `owner`, `creators/$uid` | appens ägare; skapare utan slutdatum (ägaren skriver och läser alla) | cloud, acct |
 | `trials/$uid` | `start` (serverns tid, en gång, kan inte tas bort), `name`; egen läser, ägaren läser alla | acct |
 | `billing/$uid` | `level` (normal/dog), `collars`, `until`, `t`; bara ägaren skriver, egen läser | acct |
-| `profiles/$uid` | bara egen (telefon) | cloud |
+| `profiles/$uid` | bara egen; bara läsa och radera (gammalt telefonnummer, flyttas till enheten) | cloud |
 | `userGroups/$uid` | bara egen | cloud |
 | `invites/$code` | inloggade läser; lagets admin skapar | cloud |
 | `huntCodes/$code` | inloggade läser (koden har eget `expires`); jaktledare skriver | cloud |
@@ -136,10 +136,13 @@ Byter man ett namn tappar användarna sina sparade data. Lägg till nya namn i s
 - IndexedDB: `'faltkartan-keys'` (msg, meddelandenycklar), `'jaktkartan'` (overlay, skärmdumpar), `'jk-lm'` (offmap,
   kartrutor), `'jk-docs'` (docs, `DOCS_DB`), `'jk-team'` (cloud, `TC_DB`, kopia av lagen per användare).
 - localStorage: `faltkartan.v1` (src.html, `STORE`), `faltkartan.fb`, `faltkartan.name`, `faltkartan.trail`,
-  `jk.teamUid`, `jk.hc`, `jk.phonePub.<uid>` (cloud), `faltkartan.shots` (overlay), `jk.intro` (intro), `jk.lm`
+  `jk.teamUid`, `jk.hc`, `jk.phonePub.<uid>`, `jk.phone.<uid>` (cloud), `faltkartan.shots` (overlay), `jk.intro` (intro), `jk.lm`
   (offmap, Lantmäteriet-inloggning), `jk.natUpd`, `jk.natUpdSeen`, `jk.natRem` (native), `jk.diag` (tools),
   `jk.meshMsgs`, `jk.meshRead` (meshradio), `jk.docsRemind` (docs), `jk.msgRead.<uid>` (msg), `jk.huntInv.<uid>` (cal).
 - Service workerns cachar (`src/sw.js`): `jk-libs-v1`, `jk-tiles-v1`.
+- "Logga ut och rensa enheten" (`clearDevice` i cloud) sätter `jk.wipe` och laddar om. Startblocket överst i `src/src.html`
+  raderar då all localStorage utom `faltkartan.fb`, alla IndexedDB-databaser ovan och `jk-tiles-v1`.
+  **Ny databas eller cache: lägg till den i den listan.**
 
 ## Ändrar du X – titta i Y – kör Z
 

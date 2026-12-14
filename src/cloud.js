@@ -4,7 +4,7 @@ const BAKED_CFG = {apiKey:"AIzaSyDlhnsDFs3HxuMmGPYBUm-3e0ZBmVsCiq0", authDomain:
 const ROLES = {admin:'Admin', leader:'Jaktledare', editor:'Medlem', viewer:'Läsare'};
 const ROLE_HELP = {admin:'Allt, även medlemmar och rättigheter', leader:'Skapa jakter, ändra nålar', editor:'Lägga till och ändra nålar', viewer:'Bara titta'};
 let fb = null;
-const cloud = {autoOff:{}, autoShared:false, cleanAfter:3600000, cleaning:{}, owner:undefined, creator:false, ownRef:null, cfg:null, status:'off', user:null, groups:{}, ugRef:null, sharing:false, watchId:null, lastSent:0, err:'', pending:null, pend:{}, profile:null, profRef:null};
+const cloud = {autoOff:{}, autoShared:false, cleanAfter:3600000, cleaning:{}, owner:undefined, creator:false, ownRef:null, cfg:null, status:'off', user:null, groups:{}, ugRef:null, sharing:false, watchId:null, lastSent:0, err:'', pending:null, pend:{}, profile:null};
 const newCode = n => { const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', a = new Uint32Array(n); crypto.getRandomValues(a); return Array.from(a, x => abc[x % 32]).join(''); };
 const canon = o => JSON.stringify(o, (k, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.keys(v).sort().reduce((r, key) => { r[key] = v[key]; return r; }, {}) : v);
 const lsGet = k => { try { return localStorage.getItem(k); } catch(e){ return null; } };
@@ -112,7 +112,7 @@ function onAuth(user){
   for(const gid of Object.keys(cloud.pend)) pendStop(gid);
   if(cloud.ugRef){ cloud.ugRef.off(); cloud.ugRef = null; }
   if(cloud.ownRef){ cloud.ownRef.off(); cloud.ownRef = null; }
-  if(cloud.profRef){ cloud.profRef.off(); cloud.profRef = null; } cloud.profile = null;
+  cloud.profile = null;
   cloud.owner = undefined; cloud.creator = false; acctStop();
   stopSharing(true);
   cloud.user = user; cloud.status = user ? 'in' : 'out';
@@ -125,8 +125,8 @@ function onAuth(user){
       for(const gid of Object.keys(v)) if(v[gid] === 'pending') pendWatch(gid); else if(!cloud.groups[gid]) subGroup(gid, v[gid] === 'guest' ? 'guest' : 'member');
       scheduleRender();
     }, () => {});
-    cloud.profRef = fb.db.ref('profiles/' + user.uid);
-    cloud.profRef.on('value', s => { diagHit('moln: profil'); cloud.profile = s.val() || {}; phoneSync(); scheduleRender(); }, () => { cloud.profile = {}; });
+    cloud.profile = phoneLoad(user.uid);
+    phoneMigrate(user);
     // Den första som loggar in med Google blir ägare. Andra får en provperiod (acct.js).
     acctStart(user);
     cloud.ownRef = fb.db.ref('owner');
@@ -1070,13 +1070,31 @@ function createGroup(name){
   return fb.db.ref().update(up).then(() => toast(`Jaktlaget ”${name}” skapades`)).catch(fail());
 }
 /* ---------- Telefonnummer ----------
-   Profilen (profiles/<uid>: phone, share) läser och skriver bara man själv. Har man valt att dela läggs numret i varje jakt
-   man deltar i (groups/<lag>/huntPhone/<jakt>/<uid>), som bara jaktens deltagare och jaktledare kan läsa medan jakten pågår.
+   Numret och valet att dela sparas bara på enheten (localStorage jk.phone.<uid>: phone, share), aldrig i molnet.
+   Har man valt att dela läggs numret i varje jakt man deltar i (groups/<lag>/huntPhone/<jakt>/<uid>), som bara jaktens
+   deltagare och jaktledare kan läsa medan jakten pågår, och som raderas när jakten avslutas.
    Vilka jakter numret ligger i sparas på enheten, så att det tas bort när man avböjer eller slutar dela. */
 const PHONE_RE = /^[+]?[0-9][0-9 -]{4,18}[0-9]$/;
 const normPhone = v => String(v || '').trim().replace(/\s+/g, ' ');
 const telHref = v => 'tel:' + String(v || '').replace(/[^+0-9]/g, '');
 const phonePubKey = () => 'jk.phonePub.' + myUid();
+const phoneKey = uid => 'jk.phone.' + uid;
+function phoneLoad(uid){
+  let v = null; try { v = JSON.parse(lsGet(phoneKey(uid)) || 'null'); } catch(e){}
+  return v && typeof v.phone === 'string' && PHONE_RE.test(v.phone) ? {phone:v.phone, share:v.share === true} : {};
+}
+/* Äldre versioner sparade numret i molnet (profiles/<uid>). Finns det kvar flyttas det till enheten och raderas i molnet. */
+function phoneMigrate(user){
+  const ref = fb.db.ref('profiles/' + user.uid);
+  ref.get().then(s => {
+    const v = s.val(); if(!v) return;
+    if(cloud.user === user && !cloud.profile.phone && typeof v.phone === 'string' && PHONE_RE.test(v.phone)){
+      cloud.profile = {phone:v.phone, share:v.share === true};
+      lsSet(phoneKey(user.uid), JSON.stringify(cloud.profile));
+    }
+    return ref.remove();
+  }).catch(() => {}).then(() => { if(cloud.user === user){ phoneSync(); scheduleRender(); } });
+}
 function phoneOf(uid){
   for(const g of Object.values(cloud.groups)) for(const hid of liveHunts(g)){ const p = ((g.huntPhone || {})[hid] || {})[uid]; if(p && p.phone) return p.phone; }
   return '';
@@ -1085,8 +1103,11 @@ function phoneSave(){
   const num = normPhone($('#phNum').value), share = $('#phShare').checked;
   if(num && !PHONE_RE.test(num)){ toast('Skriv numret med siffror, till exempel 070-123 45 67 eller +46 70 123 45 67.', 6000); return; }
   if(share && !num){ toast('Fyll i ett nummer för att kunna dela det.'); return; }
-  const val = num ? {phone:num, share} : null;
-  fb.db.ref('profiles/' + myUid()).set(val).then(() => toast(!num ? 'Numret är borttaget.' : share ? 'Numret är sparat och delas med deltagarna i jakter du deltar i.' : 'Numret är sparat. Det delas inte.', 5000)).catch(fail());
+  cloud.profile = num ? {phone:num, share} : {};
+  try { if(num) localStorage.setItem(phoneKey(myUid()), JSON.stringify(cloud.profile)); else localStorage.removeItem(phoneKey(myUid())); }
+  catch(e){ toast('Numret kunde inte sparas på enheten.'); return; }
+  phoneSync();
+  toast(!num ? 'Numret är borttaget.' : share ? 'Numret är sparat på telefonen och delas med deltagarna i jakter du deltar i.' : 'Numret är sparat på telefonen. Det delas inte.', 5000);
 }
 function phoneSync(){
   if(!fb || !cloud.user || !cloud.profile) return;
@@ -1320,7 +1341,7 @@ function renderKonto(){
   }
   if(cloud.status === 'in' && cloud.user){ const pf = cloud.profile || {};
     html += `<h3 class="sec">Telefonnummer</h3><label class="field" style="margin-top:0"><span>Ditt nummer</span><input class="input" id="phNum" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" value="${esc(pf.phone || '')}" placeholder="070-123 45 67"></label>
-      <label class="checkline"><input type="checkbox" id="phShare" ${pf.share ? 'checked' : ''}><span>Dela med deltagarna i jakter jag deltar i<br><span class="small muted">Numret syns bara för jaktens deltagare och jaktledare, och bara medan jakten pågår. De kan då ringa dig från deltagarlistan, din position och ett nödlarm.</span></span></label>
+      <label class="checkline"><input type="checkbox" id="phShare" ${pf.share ? 'checked' : ''}><span>Dela med deltagarna i jakter jag deltar i<br><span class="small muted">Numret syns bara för jaktens deltagare och jaktledare, och bara medan jakten pågår. De kan då ringa dig från deltagarlistan, din position och ett nödlarm. Numret sparas bara på den här enheten.</span></span></label>
       <div class="btnrow"><button class="btn sm" type="button" data-j="phone-save">Spara</button></div>`; }
   if(NAT.app) html += `<p class="note" style="margin-top:10px">Appen för Android, version ${esc(NAT.app.versionName || '')}.${NAT.upd ? ` Version ${esc(NAT.upd.name)} finns.` : ''}
     <button class="linkbtn" type="button" data-j="${NAT.upd ? 'app-update' : 'app-check'}">${NAT.upd ? 'Uppdatera' : 'Sök efter uppdatering'}</button></p>`;
@@ -1498,6 +1519,26 @@ function renderDrawerTeams(){
   const box = document.getElementById('drTeams'); if(!box) return;
   const gs = cloud.status === 'in' ? teamGroups() : [];
   box.innerHTML = gs.map(g => `<button class="dr-team${nav.tab === 'jakt' && nav.team === g.id ? ' on' : ''}" type="button" data-team="${esc(g.id)}"><span>${esc(gname(g))}</span>${teamLive(g) ? '<span class="tag on">Pågår</span>' : ''}</button>`).join('');
+}
+/* ---------- Logga ut, och om man vill rensa allt som appen sparat på enheten ----------
+   Rensningen görs vid nästa start (WIPE i src.html), innan någon modul hunnit öppna sina databaser. */
+function logout(){ stopSharing(); natLogout(); tcClear(); return fb.auth.signOut(); }
+function askLogout(){
+  openModal(`<h2>Logga ut</h2><p>Vill du också rensa allt som appen har sparat på den här enheten?</p>
+    <p class="note">Rensa tar bort egna nålar och områden, spår, telefonnummer, namn, sparade kartor och skärmdumpar, Mina dokument,
+    meddelandenycklar och inloggningen till Lantmäteriet. Det som delas med ett jaktlag ligger kvar i laget. Det går inte att ångra.</p>
+    <div class="actions"><button class="btn primary grow" type="button" id="loKeep">Logga ut</button><button class="btn ghost" type="button" id="loCancel">Avbryt</button></div>
+    <div class="actions"><button class="btn danger grow" type="button" id="loWipe">Logga ut och rensa enheten</button></div>`, m => {
+    m.querySelector('#loCancel').addEventListener('click', closeModal);
+    m.querySelector('#loKeep').addEventListener('click', () => { closeModal(); logout(); });
+    m.querySelector('#loWipe').addEventListener('click', () => { closeModal(); clearDevice(); });
+  });
+}
+function clearDevice(){
+  Promise.resolve().then(logout).catch(() => {}).then(() => {
+    try { localStorage.setItem(WIPE_KEY, '1'); } catch(e){}
+    location.reload();
+  });
 }
 function askText(title, label, value, okLabel, cb, max){
   openModal(`<h2>${esc(title)}</h2><form id="atForm"><label class="field"><span>${esc(label)}</span><input class="input" id="atVal" maxlength="${max || 60}" value="${esc(value || '')}" autocomplete="off"></label>
@@ -1679,7 +1720,7 @@ function jaktClick(e){
   else if(act === 'login-google' && NAT.on) natGoogleLogin();
   else if(act === 'login-google') fb.auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(err => toast(err && err.code === 'auth/unauthorized-domain' ? 'Webbadressen är inte godkänd i Firebase. Lägg till den under Authentication, Settings, Authorized domains.' : 'Inloggningen avbröts.', 6000));
   else if(act === 'login-guest'){ const n = $('#gName').value.trim(), c = $('#gCode').value.trim(); if(!n || !c){ toast('Fyll i namn och jaktkod.'); return; } lsSet(NAMEKEY, n); cloud.pending = c.toUpperCase(); fb.auth.signInAnonymously().catch(() => toast('Gästinloggning är inte påslagen i Firebase (Anonym).', 6000)); }
-  else if(act === 'logout'){ stopSharing(); natLogout(); tcClear(); fb.auth.signOut(); }
+  else if(act === 'logout') askLogout();
   else if(act === 'name') askText('Byt namn', 'Namn som syns för andra', myName(), 'Spara', v => { lsSet(NAMEKEY, v); for(const gr of Object.values(cloud.groups)){ if(gr.kind === 'member'){ fb.db.ref(`groups/${gr.id}/members/${myUid()}/name`).set(v).catch(() => {}); for(const [h, r] of Object.entries(gr.huntRsvp || {})) if(r && r[myUid()]) fb.db.ref(`groups/${gr.id}/huntRsvp/${h}/${myUid()}/name`).set(v).catch(() => {}); } else fb.db.ref(`groups/${gr.id}/guests/${myUid()}/name`).set(v).catch(() => {}); msgPublish(gr); } renderJakt(); }, 40);
   else if(act === 'notif' && NAT.on) natNotifPerm();
   else if(act === 'app-update') natUpdateGo();
