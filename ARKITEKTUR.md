@@ -9,7 +9,7 @@ delarna hänger ihop. Uppdatera filen i samma PR när moduler, INJECT-ordningen,
 - `src/src.html` är sidan: HTML, CSS och huvudskriptet. Huvudskriptet är **en** IIFE (`(function(){ 'use strict'; … })();`).
 - Vid raden `/*INJECT*/` i den IIFE:n klistras filerna i listan `INJECT` in, i den här ordningen:
   `vilt.js`, `native.js`, `cloud.js`, `acct.js`, `loupe.js`, `border.js`, `overlay.js`, `tools.js`, `plan.js`, `wx.js`, `msg.js`,
-  `mesh.js`, `meshradio.js`, `offmap.js`, `sos.js`, `cal.js`, `hlog.js`, `docs.js`, `intro.js`.
+  `mesh.js`, `meshradio.js`, `offmap.js`, `sos.js`, `cal.js`, `hlog.js`, `docs.js`, `erase.js`, `intro.js`.
 - Allt blir ett skript med gemensam namnrymd (IIFE:ns scope, inte `window`). En funktion i en modul kan anropa vilken
   funktion som helst i en annan. Toppnivåkod körs i ordningen ovan, så en `const` från en senare fil finns inte än när en
   tidigare fil kör sin toppnivåkod. Inom funktioner spelar ordningen ingen roll. Därför anropar modulerna varandra
@@ -94,6 +94,11 @@ Format: egna viktiga funktioner → vad den använder från andra filer.
   `seasonOf`, `memberNames`, `openLateObsForm`), cal (`dayLabel`, `isoOf`), vilt (`todayISO`).
 - `docs.js` Mina dokument (AES-GCM, bara på enheten): `docsUnlock`, `docsLock`, `docsSave`, `docsPdf`, `openDocs`
   → msg (`te`), vilt (`todayISO`), cloud (`fmtDay`). pdf.js laddas från `pdfjs/`.
+- `erase.js` Radera mitt konto: `eraseKontoHtml` (i Mitt konto), `eraseOpen`, `eraseSteps` (skrivningarna per lag), `eraseDelete`,
+  `eraseLocalClear`, `eraseBusy` → cloud (`cloud`, `fb`, `teamGroups`, `stopSharing`, `tcClear`, `NAMEKEY`, `TRAIL_KEY`,
+  `phoneKey`; `guestAccountDone` och `phoneSync` läser `eraseBusy`), acct (`acctEnsure` läser `eraseBusy`; `trials/$uid/name`
+  tas bort), native (`NAT`, `natLogout`, `natRemindersClear`), offmap (`LMKEY`),
+  msg (`msgKeyP`, `idbReq`). Spärrat för appens ägare och för den som äger ett lag (lämna över med Gör till ägare i cloud).
 - `intro.js` introduktionen: `introFirst`, `renderIntro` → native (`natNotifPerm`), offmap (`openOffline`), plan (`CHECK_IN`).
 
 Utanför INJECT: `src/sw.js` (service worker, cacharna `jk-app-<version>`, `jk-libs-v1`, `jk-tiles-v1`),
@@ -113,7 +118,7 @@ med `expires` och `hid`. "Pågår" = jaktens `starts` ≤ nu < `expires`.
 | `userGroups/$uid` | bara egen | cloud |
 | `invites/$code` | inloggade läser; lagets admin skapar | cloud |
 | `huntCodes/$code` | inloggade läser (koden har eget `expires`); jaktledare skriver | cloud |
-| `groups/$gid/meta` | medlem/gäst läser; skapas av ägaren, skapare, betalande och de med provperiod (30 dagar) | cloud |
+| `groups/$gid/meta` | medlem/gäst läser; skapas av ägaren, skapare, betalande och de med provperiod (30 dagar); ägaren lämnar över `owner` till en admin | cloud |
 | `…/members`, `requests`, `inviteList` | medlemmar läser; admin skriver (egen anslutning undantagen) | cloud |
 | `…/areas`, `pins`, `types` | medlemmar (gäst: jaktens områden) läser; editor skriver | cloud (`cloudSync` av `state`, som src.html och border ändrar); plan läser |
 | `…/photos/$aid/$pid` | som pins | tools, cloud |
@@ -124,10 +129,12 @@ med `expires` och `hid`. "Pågår" = jaktens `starts` ≤ nu < `expires`.
 | `…/huntCheck/$hid/$uid` | deltagare medan jakten pågår; bara på eget pass | plan, cloud |
 | `…/huntRsvp/$hid/$uid` | medlemmar läser; egen svarspost | cloud |
 | `…/sos/$uid` | medlem/gäst läser; egen post; jaktledare raderar | sos, cloud |
-| `…/gear/$uid` | jaktledare läser och skriver | plan, cloud |
-| `…/obsArchive`, `kills`, `huntLog` | jaktledare skriver; obsArchive läses bara av jaktledare | cloud, hlog, tools |
+| `…/gear/$uid` | jaktledare läser och skriver; egen post tas bort | plan, cloud, erase |
+| `…/obsArchive`, `kills`, `huntLog` | jaktledare skriver; obsArchive läses bara av jaktledare; medlem byter eget namn (skytt, deltagare) mot "Raderad användare" | cloud, hlog, tools, erase |
 
 Delad data under en jakt ligger per jakt och får bara läsas och skrivas medan jakten pågår (se CLAUDE.md).
+Undantag för Radera mitt konto: egen post i `huntPos`, `huntTrail`, `huntCheck` får alltid tas bort, och en medlem får ta
+bort sig själv (`who`, `uid`) ur pass och vägar i `huntPlan`.
 
 ## Lokal lagring – namnen får inte bytas
 

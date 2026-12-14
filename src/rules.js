@@ -37,6 +37,12 @@ const PHONE = "newData.isString() && newData.val().matches(/^[+]?[0-9][0-9 -]{4,
 // Databasen som den blir efter skrivningen, sett från groups/$gid/<nod>/$uid (fyra nivåer upp). Används när flera ställen
 // skrivs i samma uppdatering: en engångskod måste markeras som använd (invites/<kod>/usedBy) i samma skrivning som man går med.
 const newRoot = 'newData.parent().parent().parent().parent()';
+// Radera mitt konto: namnet i lagets historik byts mot DELETED, och man tar bort sig själv ur jaktplaner och sin egen jaktdata.
+const DELETED = 'Raderad användare';
+const ownDelete = `(${signed} && $uid === auth.uid && !newData.exists())`;
+// Ta bort sig själv (who och uid) ur ett pass eller en väg i jaktplanen. Allt annat i posten ska vara oförändrat.
+const planSelfOut = keys => `(${isMember} && data.child('uid').val() === auth.uid && !newData.child('uid').exists() && !newData.child('who').exists()` +
+  keys.map(k => ` && newData.child('${k}').val() === data.child('${k}').val()`).join('') + ')';
 const inviteOk = role => `${invite}.child('gid').val() === $gid && ${invite}.child('expires').val() > now && ${role} === ${invite}.child('role').val()` +
   ` && (${invite}.child('once').val() !== true || (!${invite}.child('usedBy').exists() && ${newRoot}.child('invites/'+newData.child('code').val()+'/usedBy').val() === auth.uid))`;
 
@@ -104,7 +110,9 @@ const rules = { rules: {
     '.write': `${signed} && data.child('meta/owner').val() === auth.uid && !newData.exists()`,
     meta: {
       '.read': `${isMember} || ${isGuest}`,
-      '.write': `${signed} && ((!data.exists() && newData.child('owner').val() === auth.uid && ${mayCreate}) || (${isAdmin} && newData.child('owner').val() === data.child('owner').val()))`,
+      '.write': `${signed} && ((!data.exists() && newData.child('owner').val() === auth.uid && ${mayCreate}) || (${isAdmin} && newData.child('owner').val() === data.child('owner').val())` +
+        // Ägaren lämnar över laget till en annan admin (krävs innan ägaren kan radera sitt konto)
+        ` || (data.child('owner').val() === auth.uid && newData.child('owner').val() !== auth.uid && root.child(${G}+'/members/'+newData.child('owner').val()+'/role').val() === 'admin' && newData.child('name').val() === data.child('name').val()))`,
       '.validate': `newData.hasChildren(['name','owner']) && newData.child('name').isString() && newData.child('name').val().length <= 80`
     },
     members: {
@@ -236,7 +244,7 @@ const rules = { rules: {
         '.read': `${huntPart} && ${huntLive}`,
         '.write': cleanHunt,
         '$uid': {
-          '.write': `${signed} && $uid === auth.uid && ${huntLive} && ((${me}.exists() && ${invitedOk}) || (${isGuest} && ${guest}.child('hid').val() === $hid))`,
+          '.write': `(${signed} && $uid === auth.uid && ${huntLive} && ((${me}.exists() && ${invitedOk}) || (${isGuest} && ${guest}.child('hid').val() === $hid))) || ${ownDelete}`,
           '.validate': `newData.hasChildren(['lat','lng','t'])`,
           lat: {'.validate': 'newData.isNumber() && newData.val() >= -90 && newData.val() <= 90'},
           lng: {'.validate': 'newData.isNumber() && newData.val() >= -180 && newData.val() <= 180'},
@@ -270,7 +278,7 @@ const rules = { rules: {
     gear: {
       '.read': canLead,
       '$uid': {
-        '.write': canLead,
+        '.write': `${canLead} || ${ownDelete}`,
         '.validate': `${KEY('$uid')} && newData.hasChildren(['name'])`,
         name: {'.validate': 'newData.isString() && newData.val().length <= 60'},
         gun: {'.validate': "newData.val() === 'hagel' || newData.val() === 'kula' || newData.val() === 'both'"},
@@ -300,7 +308,9 @@ const rules = { rules: {
         '.write': canLead,
         '.validate': `${KEY('$kid')} && newData.hasChildren(['sp','n','t']) && newData.child('sp').isString() && newData.child('sp').val().length >= 1 && newData.child('sp').val().length <= 40 && newData.child('n').isNumber() && newData.child('n').val() >= 1 && newData.child('n').val() <= 999 && newData.child('n').val() % 1 === 0 && newData.child('t').isNumber() && newData.child('t').val() <= now + 60000`,
         sp: {'.validate': true}, n: {'.validate': true}, t: {'.validate': true},
-        shooter: {'.validate': 'newData.isString() && newData.val().length >= 1 && newData.val().length <= 60'},
+        // Den som raderar sitt konto byter sitt namn (lagets namn på medlemmen) som skytt mot DELETED
+        shooter: {'.write': `${isMember} && data.val() === ${me}.child('name').val() && newData.val() === '${DELETED}'`,
+          '.validate': 'newData.isString() && newData.val().length >= 1 && newData.val().length <= 60'},
         sex: {'.validate': "newData.val() === 'm' || newData.val() === 'f' || newData.val() === 'u'"},
         age: {'.validate': "newData.val() === 'ad' || newData.val() === 'juv' || newData.val() === 'u'"},
         hid: {'.validate': 'newData.isString() && newData.val().length <= 40'},
@@ -321,6 +331,8 @@ const rules = { rules: {
         starts: {'.validate': 'newData.isNumber()'},
         ends: {'.validate': 'newData.isNumber()'},
         people: {'$pk': {
+          // Den som raderar sitt konto byter sitt namn i deltagarlistan mot DELETED
+          '.write': `${isMember} && $pk === auth.uid && data.exists() && newData.child('name').val() === '${DELETED}' && newData.child('guest').val() === data.child('guest').val()`,
           '.validate': `${KEY('$pk')} && newData.hasChildren(['name'])`,
           name: {'.validate': 'newData.isString() && newData.val().length >= 1 && newData.val().length <= 60'},
           guest: {'.validate': 'newData.isBoolean()'},
@@ -340,6 +352,7 @@ const rules = { rules: {
         // Pass för hela jakten (när jakten inte är uppdelad i såtar) och förbjudna skjutriktningar (gäller i alla såtar).
         // ok: jaktledaren har godkänt placeringen trots en varning (lättillgängligt pass, hagel eller kula).
         stands: { '$pid': {
+          '.write': planSelfOut(['no', 'ok']),
           '.validate': KEY('$pid'),
           who: {'.validate': 'newData.isString() && newData.val().length <= 60'},
           uid: {'.validate': 'newData.isString() && newData.val().length <= 128'},
@@ -359,6 +372,7 @@ const rules = { rules: {
           // Samlingsplatsen efter såten: alla kallas dit när såten bryts
           meet: {'.validate': KEY('newData.val()')},
           pass: { '$pid': {
+            '.write': planSelfOut(['ok']),
             '.validate': KEY('$pid'),
             who: {'.validate': 'newData.isString() && newData.val().length <= 60'},
             uid: {'.validate': 'newData.isString() && newData.val().length <= 128'},
@@ -368,6 +382,7 @@ const rules = { rules: {
           '$other': {'.validate': false}
         } },
         routes: { '$rid': {
+          '.write': planSelfOut(['kind', 'pts', 'drive']),
           '.validate': `${KEY('$rid')} && newData.hasChildren(['kind','pts'])`,
           kind: {'.validate': "newData.val() === 'hund' || newData.val() === 'drev'"},
           who: {'.validate': 'newData.isString() && newData.val().length <= 60'},
@@ -492,7 +507,7 @@ const rules = { rules: {
         '.read': `${huntPart} && ${huntLive}`,
         '.write': cleanHunt,
         '$uid': {
-          '.write': `${signed} && $uid === auth.uid && ${huntLive} && ${huntPart}`,
+          '.write': `(${signed} && $uid === auth.uid && ${huntLive} && ${huntPart}) || ${ownDelete}`,
           '.validate': `newData.hasChildren(['pid','in','t','name'])`,
           pid: {'.validate': `newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]+$/) && newData.val().length <= 64 && (root.child(${G}+'/huntPlan/'+$hid+'/stands/'+newData.val()+'/uid').val() === auth.uid || (newData.parent().child('did').isString() && root.child(${G}+'/huntPlan/'+$hid+'/drives/'+newData.parent().child('did').val()+'/pass/'+newData.val()+'/uid').val() === auth.uid))`},
           did: {'.validate': `newData.isString() && ${KEY('newData.val()')}`},
@@ -527,7 +542,7 @@ const rules = { rules: {
         '.read': `${huntPart} && ${huntLive}`,
         '.write': cleanHunt,
         '$uid': {
-          '.write': `${signed} && $uid === auth.uid && ${huntLive} && ((${me}.exists() && ${invitedOk}) || (${isGuest} && ${guest}.child('hid').val() === $hid))`,
+          '.write': `(${signed} && $uid === auth.uid && ${huntLive} && ((${me}.exists() && ${invitedOk}) || (${isGuest} && ${guest}.child('hid').val() === $hid))) || ${ownDelete}`,
           last: {
             '.validate': `newData.hasChildren(['k','t']) && newData.child('k').val() !== 'last' && newData.parent().child(newData.child('k').val()).child('t').val() === newData.child('t').val()`,
             k: {'.validate': `newData.isString() && ${KEY('newData.val()')}`},

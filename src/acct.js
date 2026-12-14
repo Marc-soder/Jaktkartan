@@ -34,7 +34,7 @@ function acctStart(user){
 /* Anropas när provperioden eller ägaren har lästs in. Ägaren måste vara känd först: den första som loggar in blir
    ägare och ska inte få någon provperiod. */
 function acctEnsure(){
-  const u = cloud.user; if(!u || u.isAnonymous || u.uid !== acct.uid || acct.trial === undefined || !cloud.owner) return;
+  const u = cloud.user; if(!u || u.isAnonymous || u.uid !== acct.uid || acct.trial === undefined || !cloud.owner || eraseBusy) return;   // eraseBusy: kontot raderas
   acctAdmin();
   if(acctIsOwner() || acct.writing) return;
   const name = String(myName()).slice(0, 80), up = {};

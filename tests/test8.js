@@ -218,6 +218,51 @@ const tok = uid => ({uid, token:{firebase:{sign_in_provider:String(uid).startsWi
   { const e0 = targaryen.database(rules, {}, t0); check(e0.as(tok('first')).write('/owner', 'first', undefined, t0).allowed && !e0.as(tok('anon-z')).write('/owner', 'anon-z', undefined, t0).allowed && !e0.as(tok('first')).write('/owner', 'other', undefined, t0).allowed, 'regel: första Google-inloggade blir ägare, inte en gäst och inte åt någon annan'); }
   check(!D('x').write('/groups/new/meta', {name:'N', owner:'o'}).allowed && !D('x').write('/groups/g/meta', {name:'Kapad', owner:'x'}).allowed, 'regel: kan inte skapa lag åt någon annan eller ta över ett lag');
 }
+// Radera mitt konto: ägaren lämnar över laget, medlemmen byter sitt namn i historiken och tar bort sin egen data
+{
+  const t0 = Date.now(), DEL = 'Raderad användare';
+  const base = {owner:'o', groups:{g:{meta:{name:'L', owner:'o'}, members:{o:{role:'admin', name:'O'}, a2:{role:'admin', name:'A2'}, l:{role:'leader', name:'L'}, k:{role:'editor', name:'Kalle'}, v:{role:'viewer', name:'V'}},
+    hunts:{h:{name:'J', expires:t0 - 5000, code:'HUNTCODE'}, f:{name:'F', expires:t0 + 86400000, starts:t0 + 3600000, code:'HUNTCODF'}, l:{name:'P', expires:t0 + 3600000, code:'HUNTCODL'}},
+    huntObs:{l:{o1:{sp:'Rådjur', n:1, lat:1, lng:1, t:1, by:'k', name:'Kalle'}, o2:{sp:'Rådjur', n:1, lat:1, lng:1, t:1, by:'v', name:'V'}}},
+    huntMsg:{l:{m1:{from:'k', name:'Kalle', t:1, iv:'x', ct:'y', spk:'z', keys:{a:'b'}, all:true}, m2:{from:'v', name:'V', t:1, iv:'x', ct:'y', spk:'z', keys:{a:'b'}, all:true}}},
+    huntLog:{h:{name:'J', day:'2026-11-02', people:{k:{name:'Kalle'}, v:{name:'V'}, gu:{name:'G', guest:true}}}},
+    kills:{k1:{sp:'Älg', n:1, t:1, shooter:'Kalle'}, k2:{sp:'Älg', n:1, t:1, shooter:'V'}},
+    gear:{k:{name:'Kalle', gun:'kula'}, v:{name:'V'}},
+    huntPos:{h:{k:{lat:1, lng:1, t:1}, v:{lat:1, lng:1, t:1}}}, huntTrail:{h:{k:{p1:{lat:1, lng:1, t:1}, last:{k:'p1', t:1}}}}, huntCheck:{h:{k:{pid:'p', in:true, t:1, name:'Kalle'}}},
+    huntPlan:{f:{stands:{p:{uid:'k', who:'Kalle', no:5}, q:{uid:'v', who:'V'}}, drives:{d:{name:'S', ring:'1,1;1,2;2,2', pass:{p:{uid:'k', who:'Kalle', ok:true}}}}, routes:{r:{kind:'hund', pts:'1,1;2,2', uid:'k', who:'Kalle'}}}}}}};
+  const D = uid => { const d = targaryen.database(rules, base, t0).as(tok(uid)); return {write: (p, v) => d.write(p, v, undefined, t0).allowed, update: (p, v) => d.update(p, v, t0).allowed}; };
+  // Ägarbyte
+  check(D('o').write('/groups/g/meta/owner', 'a2') && !D('o').write('/groups/g/meta/owner', 'l') && !D('o').write('/groups/g/meta/owner', 'x'), 'regel: konto: ägaren kan lämna över laget, bara till en admin i laget');
+  check(!D('a2').write('/groups/g/meta/owner', 'a2') && !D('k').write('/groups/g/meta/owner', 'k') && !D('o').write('/groups/g/meta', {name:'Annat', owner:'a2'}), 'regel: konto: ingen annan kan ta över laget, och ägarbytet ändrar inget annat');
+  { const d = targaryen.database(rules, base, t0).as(tok('o')), r = d.write('/groups/g/meta/owner', 'a2', undefined, t0);
+    const after = targaryen.database(rules, r.newDatabase.snapshot('/').val(), t0);
+    check(r.allowed && after.as(tok('o')).write('/groups/g/members/o', null, undefined, t0).allowed && !after.as(tok('a2')).write('/groups/g/members/a2', null, undefined, t0).allowed && !after.as(tok('o')).write('/groups/g', null, undefined, t0).allowed,
+      'regel: konto: efter ägarbytet kan den förra ägaren lämna laget, den nya kan inte, och bara den nya kan ta bort laget'); }
+  // Namnet i historiken
+  check(D('k').write('/groups/g/huntLog/h/people/k/name', DEL) && !D('k').write('/groups/g/huntLog/h/people/k/name', 'Någon') && !D('k').write('/groups/g/huntLog/h/people/v/name', DEL) && !D('k').write('/groups/g/huntLog/h/people/k', null),
+    'regel: konto: en medlem byter bara sitt eget namn i jaktloggen, och bara mot Raderad användare');
+  check(!D('k').write('/groups/g/huntLog/h/people/k', {name:DEL, guest:true}) && !D('k').write('/groups/g/huntLog/h2/people/k/name', DEL) && !D('k').write('/groups/g/huntLog/h/name', DEL), 'regel: konto: kan inte lägga till sig, ändra gästmärkningen eller annat i jaktloggen');
+  check(D('k').write('/groups/g/kills/k1/shooter', DEL) && !D('k').write('/groups/g/kills/k2/shooter', DEL) && !D('k').write('/groups/g/kills/k1/shooter', 'Någon') && !D('k').write('/groups/g/kills/k1', null) && !D('x').write('/groups/g/kills/k1/shooter', DEL),
+    'regel: konto: en medlem byter bara skytt med sitt eget namn mot Raderad användare');
+  // Egen data
+  check(D('k').write('/groups/g/gear/k', null) && !D('k').write('/groups/g/gear/v', null) && !D('k').write('/groups/g/gear/k', {name:'Kalle'}), 'regel: konto: egen utrustningspost kan tas bort, inte ändras');
+  check(['huntPos', 'huntTrail', 'huntCheck'].every(n => D('k').write(`/groups/g/${n}/h/k`, null)) && !D('k').write('/groups/g/huntPos/h/v', null) && !D('k').write('/groups/g/huntPos/h/k', {lat:1, lng:1, t:t0}),
+    'regel: konto: egen position, spår och incheckning kan tas bort efter jakten, men inte skrivas');
+  // Jaktplanen
+  check(D('k').update('/groups/g/huntPlan/f/stands/p', {who:null, uid:null}) && D('k').update('/groups/g/huntPlan/f/drives/d/pass/p', {who:null, uid:null}) && D('k').update('/groups/g/huntPlan/f/routes/r', {who:null, uid:null}),
+    'regel: konto: en medlem tar bort sig själv ur pass, såtar och vägar i jaktplanen');
+  check(!D('k').update('/groups/g/huntPlan/f/stands/q', {who:null, uid:null}) && !D('k').update('/groups/g/huntPlan/f/stands/p', {who:null, uid:null, no:1}) && !D('k').write('/groups/g/huntPlan/f/stands/p', null) && !D('k').update('/groups/g/huntPlan/f/routes/r', {who:null, uid:null, pts:'1,1;3,3'}) && !D('k').update('/groups/g/huntPlan/f/stands/p', {who:'Annan', uid:null}),
+    'regel: konto: bara sig själv, och inget annat i planen ändras');
+  // Appen raderar allt i en enda uppdatering: reglerna prövas mot databasen före uppdateringen, så medlemskapet gäller hela vägen
+  { const up = {'groups/g/huntLog/h/people/k/name':DEL, 'groups/g/kills/k1/shooter':DEL, 'groups/g/huntPlan/f/stands/p/who':null, 'groups/g/huntPlan/f/stands/p/uid':null,
+      'groups/g/gear/k':null, 'groups/g/huntPos/h/k':null, 'groups/g/huntTrail/h/k':null, 'groups/g/huntCheck/h/k':null, 'groups/g/msgKeys/k':null, 'groups/g/sos/k':null, 'groups/g/members/k':null, 'profiles/k':null, 'userGroups/k':null, 'trials/k/name':null};
+    const d = targaryen.database(rules, base, t0).as(tok('k')), r = d.update('/', up, t0), bad = Object.assign({}, up, {'groups/g/kills/k2/shooter':DEL});
+    check(r.allowed && !r.newDatabase.snapshot('/groups/g/members/k').exists() && r.newDatabase.snapshot('/groups/g/kills/k1/shooter').val() === DEL && !d.update('/', bad, t0).allowed,
+      'regel: konto: hela raderingen går i en uppdatering, och nekas en del raderas inget'); }
+  { const d = targaryen.database(rules, base, t0).as(tok('k'));
+    check(d.update('/groups/g', {'huntObs/l/o1/name':DEL, 'huntMsg/l/m1':null, 'members/k':null}, t0).allowed && !d.update('/groups/g', {'huntObs/l/o2/name':DEL}, t0).allowed && !d.update('/groups/g', {'huntMsg/l/m2':null}, t0).allowed,
+      'regel: konto: under en pågående jakt byts namnet på egna observationer och egna meddelanden tas bort, inte andras'); }
+}
 // Självregistrering, provperiod och betalning per användare
 {
   const t0 = Date.now(), DAY = 86400000;
