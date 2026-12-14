@@ -2085,9 +2085,34 @@ async function inviteRevokeAll(){
   // mobilvy av Jakt
   const M = await mkPage(browser, 'mia', '', {viewport:{width:390, height:844}, deviceScaleFactor:2, isMobile:true, hasTouch:true});
   await go(M, 'konto'); await W(M, 100); await M.click('[data-j="login-google"]'); await W(M, 300); await go(M, 'jakt');
-  check(await M.locator('[data-j="group-new"]').count() === 0 && (await M.innerText('#paneJakt')).includes('Bara ägaren') && data.owner === 'alice', 'annan inloggad: ingen knapp för att skapa jaktlag, ägaren oförändrad');
+  // Självregistrering: en ny Google-användare får 30 dagars provperiod (serverns tid) och kan skapa lag
+  { const tr = (data.trials || {}).mia || {};
+    check(data.owner === 'alice' && Math.abs(tr.start - clock()) < 60000 && tr.name === 'Mia Test' && !(data.trials || {}).alice && await M.locator('[data-j="group-new"]').count() === 1, 'ny användare: provperioden startar vid första inloggningen, ägaren oförändrad och utan provperiod'); }
+  await go(M, 'konto'); check(/Provperiod, 30 dagar kvar/.test(await M.innerText('#paneKonto')) && await M.locator('[data-acct]').count() === 0, 'ny användare: Mitt konto visar dagarna kvar, ingen lista över användare'); await go(M, 'jakt');
+  // Provperioden är slut: ingen knapp, och databasen nekar
+  data.trials.mia.start = clock() - 31 * 864e5; await pump(); await W(M, 300);
+  check(await M.locator('[data-j="group-new"]').count() === 0 && (await M.innerText('#paneJakt')).includes('Provperioden är slut'), 'efter provperioden: ingen knapp för att skapa jaktlag');
   const mk = await M.evaluate(() => { const up = {}; up['groups/zz/meta'] = {name:'Z', owner:'mia', created:1}; up['groups/zz/members/mia'] = {role:'admin', name:'M'}; up['userGroups/mia/zz'] = 'member'; return firebase.database().ref().update(up).then(() => 'ok', () => 'denied'); });
-  check(mk === 'denied' && !data.groups.zz, 'annan inloggad nekas skapa jaktlag direkt mot databasen');
+  const rsT = await M.evaluate(() => firebase.database().ref('trials/mia/start').set({'.sv':'timestamp'}).then(() => 'ok', () => 'denied'));
+  check(mk === 'denied' && !data.groups.zz && rsT === 'denied', 'efter provperioden nekas man skapa jaktlag direkt mot databasen och kan inte starta om provperioden');
+  // Ägaren aktiverar mia under Användare i Mitt konto
+  await go(A, 'konto'); await W(A, 300);
+  check((await A.innerText('#paneKonto')).includes('alltid full behörighet') && /Mia Test[\s\S]*Provperioden slutade/.test(await A.innerText('#paneKonto')), 'ägaren ser listan över användare med status');
+  await A.click('[data-acct="edit"][data-u="mia"]'); await W(A, 200);
+  await A.selectOption('#acLevel', 'dog'); check(await A.inputValue('#acCollars') === '1', 'hundförare får ett halsband förvalt');
+  await A.fill('#acCollars', '2'); await A.click('#acOk'); await W(A, 400);
+  { const b = (data.billing || {}).mia || {}; check(b.level === 'dog' && b.collars === 2 && b.until > clock() + 360 * 864e5 && b.until < clock() + 368 * 864e5, 'ägaren aktiverar: hundförare, två halsband, ett år framåt'); }
+  await W(M, 300);
+  check(await M.locator('[data-j="group-new"]').count() === 1, 'aktiverad användare kan skapa jaktlag igen');
+  await go(M, 'konto'); check(/Hundförare, 2 halsband\. Betalt till/.test(await M.innerText('#paneKonto')), 'användaren ser sin nivå och till när det är betalt'); await go(M, 'jakt');
+  const mb = await M.evaluate(() => firebase.database().ref('billing/mia').set({level:'dog', until:Date.now() + 1e12}).then(() => 'ok', () => 'denied'));
+  check(mb === 'denied', 'användaren kan inte aktivera sig själv');
+  await go(A, 'konto'); await A.click('[data-acct="edit"][data-u="mia"]'); await W(A, 200); await A.click('#acDel'); await A.click('#acDel'); await W(A, 400);
+  check(!(data.billing || {}).mia && await M.locator('[data-j="group-new"]').count() === 0, 'ägaren tar bort aktiveringen: kan inte skapa lag igen');
+  // Kravet från ägaren: ägarkontot spärras aldrig, även med utgången provperiod och betalning
+  data.trials.alice = {start:clock() - 400 * 864e5}; data.billing = {alice:{level:'normal', until:clock() - 864e5}}; await pump(); await go(A, 'jakt'); await W(A, 300);
+  check(await A.locator('[data-j="group-new"]').count() === 1 && !(await A.innerText('#paneJakt')).includes('Provperioden'), 'ägaren kan alltid skapa jaktlag, oavsett provperiod och betalning');
+  delete data.trials.alice; delete data.billing; await pump();
   await M.evaluate(() => { document.getElementById('handle').click; });
   await M.locator('#handle').tap(); await W(M, 400); await M.screenshot({path:shot('m_jakt.png')});
   check(await M.evaluate(() => document.documentElement.scrollWidth) <= 390, 'mobil: Jakt-fliken utan sidscroll');

@@ -40,10 +40,36 @@ const newRoot = 'newData.parent().parent().parent().parent()';
 const inviteOk = role => `${invite}.child('gid').val() === $gid && ${invite}.child('expires').val() > now && ${role} === ${invite}.child('role').val()` +
   ` && (${invite}.child('once').val() !== true || (!${invite}.child('usedBy').exists() && ${newRoot}.child('invites/'+newData.child('code').val()+'/usedBy').val() === auth.uid))`;
 
+// Självregistrering: provperiod per person från första Google-inloggningen, sedan betalt (billing) som ägaren sätter.
+// Appens ägare behöver varken provperiod eller betalning och kan aldrig spärras.
+const TRIAL_MS = 30 * 86400000;
+const appOwner = `root.child('owner').val() === auth.uid`;
+const google = `auth.token.firebase.sign_in_provider !== 'anonymous'`;
+// Värden som saknas jämförs inte (null > tal är ett fel i reglerna), därför isNumber() först.
+const paidUntil = `root.child('billing/'+auth.uid+'/until')`, trialStart = `root.child('trials/'+auth.uid+'/start')`;
+const mayCreate = `(${appOwner} || root.child('creators/'+auth.uid).val() === true || (${paidUntil}.isNumber() && ${paidUntil}.val() > now) || (${trialStart}.isNumber() && ${trialStart}.val() > now - ${TRIAL_MS}))`;
+
 const rules = { rules: {
   '.read': false, '.write': false,
   owner: { '.read': signed, '.write': `${signed} && !data.exists() && newData.val() === auth.uid && auth.token.firebase.sign_in_provider !== 'anonymous'` },
-  creators: { '$uid': { '.read': `${signed} && (auth.uid === $uid || root.child('owner').val() === auth.uid)`, '.write': `${signed} && root.child('owner').val() === auth.uid`, '.validate': 'newData.isBoolean()' } },
+  creators: { '.read': `${signed} && ${appOwner}`, '$uid': { '.read': `${signed} && (auth.uid === $uid || root.child('owner').val() === auth.uid)`, '.write': `${signed} && root.child('owner').val() === auth.uid`, '.validate': 'newData.isBoolean()' } },
+  // Provperiod: start sätts en gång till serverns tid och kan varken ändras eller tas bort. Namnet visas för ägaren.
+  trials: { '.read': `${signed} && ${appOwner}`, '$uid': {
+    '.read': `${signed} && auth.uid === $uid`,
+    start: {'.write': `${signed} && auth.uid === $uid && ${google} && !data.exists() && newData.exists()`, '.validate': 'newData.val() === now'},
+    name: {'.write': `${signed} && auth.uid === $uid && ${google}`, '.validate': 'newData.isString() && newData.val().length > 0 && newData.val().length <= 80'},
+    '$other': {'.validate': false}
+  } },
+  // Betalning per användare. Bara ägaren skriver (för hand nu, senare Stripes webhook via servern). Man läser sin egen.
+  billing: { '.read': `${signed} && ${appOwner}`, '$uid': {
+    '.read': `${signed} && auth.uid === $uid`, '.write': `${signed} && ${appOwner}`,
+    '.validate': `newData.hasChildren(['level','until'])`,
+    level: {'.validate': `newData.val() === 'normal' || newData.val() === 'dog'`},
+    collars: {'.validate': 'newData.isNumber() && newData.val() >= 0 && newData.val() <= 20 && newData.val() % 1 === 0'},
+    until: {'.validate': 'newData.isNumber()'},
+    t: {'.validate': 'newData.isNumber()'},
+    '$other': {'.validate': false}
+  } },
   // Egen profil (telefonnummer och om det ska delas). Bara man själv läser och skriver.
   profiles: { '$uid': {
     '.read': `${signed} && auth.uid === $uid`, '.write': `${signed} && auth.uid === $uid`,
@@ -77,7 +103,7 @@ const rules = { rules: {
     '.write': `${signed} && data.child('meta/owner').val() === auth.uid && !newData.exists()`,
     meta: {
       '.read': `${isMember} || ${isGuest}`,
-      '.write': `${signed} && ((!data.exists() && newData.child('owner').val() === auth.uid && (root.child('owner').val() === auth.uid || root.child('creators/'+auth.uid).val() === true)) || (${isAdmin} && newData.child('owner').val() === data.child('owner').val()))`,
+      '.write': `${signed} && ((!data.exists() && newData.child('owner').val() === auth.uid && ${mayCreate}) || (${isAdmin} && newData.child('owner').val() === data.child('owner').val()))`,
       '.validate': `newData.hasChildren(['name','owner']) && newData.child('name').isString() && newData.child('name').val().length <= 80`
     },
     members: {

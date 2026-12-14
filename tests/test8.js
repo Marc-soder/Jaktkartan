@@ -218,5 +218,29 @@ const tok = uid => ({uid, token:{firebase:{sign_in_provider:String(uid).startsWi
   { const e0 = targaryen.database(rules, {}, t0); check(e0.as(tok('first')).write('/owner', 'first', undefined, t0).allowed && !e0.as(tok('anon-z')).write('/owner', 'anon-z', undefined, t0).allowed && !e0.as(tok('first')).write('/owner', 'other', undefined, t0).allowed, 'regel: första Google-inloggade blir ägare, inte en gäst och inte åt någon annan'); }
   check(!D('x').write('/groups/new/meta', {name:'N', owner:'o'}).allowed && !D('x').write('/groups/g/meta', {name:'Kapad', owner:'x'}).allowed, 'regel: kan inte skapa lag åt någon annan eller ta över ett lag');
 }
+// Självregistrering, provperiod och betalning per användare
+{
+  const t0 = Date.now(), DAY = 86400000;
+  const baseT = {owner:'o', creators:{c1:true}, trials:{nu:{start:t0 - 29 * DAY, name:'Ny'}, old:{start:t0 - 31 * DAY, name:'Gammal'}, paid:{start:t0 - 100 * DAY}, o:{start:t0 - 400 * DAY}},
+    billing:{paid:{level:'normal', until:t0 + DAY}, late:{level:'dog', collars:1, until:t0 - 1}}};
+  const T = (uid, base) => { const d = targaryen.database(rules, base || baseT, t0).as(uid ? tok(uid) : null);
+    return {read: p => d.read(p, t0).allowed, write: (p, v) => d.write(p, v, undefined, t0).allowed, update: (p, v) => d.update(p, v, t0).allowed}; };
+  const meta = u => ({name:'Nytt lag', owner:u});
+  const TS = {'.sv':'timestamp'};
+  check(T('ny').write('/trials/ny/start', TS) && T('ny').update('/trials/ny', {start:TS, name:'Anna'}) && !T('ny').write('/trials/ny/start', t0 - 10 * DAY) && !T('ny').write('/trials/ny/start', t0 + DAY), 'regel: provperioden startar med serverns tid, inte en egen');
+  check(!T('nu').write('/trials/nu/start', TS) && !T('nu').write('/trials/nu/start', null) && !T('nu').write('/trials/nu', null) && !T('o').write('/trials/nu/start', null), 'regel: provperioden kan inte startas om eller tas bort');
+  check(!T('anon-z').write('/trials/anon-z/start', TS) && !T('x').write('/trials/y/start', TS) && !T('ny').write('/trials/ny/extra', 1) && T('nu').write('/trials/nu/name', 'Nytt namn') && T('nu').write('/trials/nu/name', null), 'regel: bara egen provperiod, inte som gäst, inga extra fält, eget namn kan ändras och tas bort');
+  check(T('nu').read('/trials/nu') && !T('nu').read('/trials/old') && !T('nu').read('/trials') && T('o').read('/trials') && !T('x').read('/billing') && T('o').read('/billing') && T('paid').read('/billing/paid') && !T('paid').read('/billing/late') && T('o').read('/creators') && !T('c1').read('/creators') && T('c1').read('/creators/c1'), 'regel: man läser sin egen provperiod och betalning, ägaren läser alla');
+  const B = {level:'dog', collars:2, until:t0 + 365 * DAY, t:t0};
+  check(T('o').write('/billing/nu', B) && T('o').write('/billing/nu', {level:'normal', until:t0 + DAY}) && T('o').write('/billing/paid', null) && !T('nu').write('/billing/nu', B) && !T('paid').write('/billing/paid', B) && !T('x').write('/billing/x', B), 'regel: bara ägaren aktiverar, förlänger och tar bort betalning');
+  check(!T('o').write('/billing/nu', {level:'guld', until:t0}) && !T('o').write('/billing/nu', {level:'dog'}) && !T('o').write('/billing/nu', Object.assign({}, B, {collars:1.5})) && !T('o').write('/billing/nu', Object.assign({}, B, {collars:-1})) && !T('o').write('/billing/nu', Object.assign({}, B, {x:1})), 'regel: betalning i rätt form (nivå, heltal halsband, until)');
+  check(T('nu').write('/groups/n1/meta', meta('nu')) && T('paid').write('/groups/n1/meta', meta('paid')) && T('c1').write('/groups/n1/meta', meta('c1')), 'regel: med provperiod, betalning eller godkänd som skapare kan man skapa lag');
+  check(!T('old').write('/groups/n1/meta', meta('old')) && !T('late').write('/groups/n1/meta', meta('late')) && !T('x').write('/groups/n1/meta', meta('x')) && !T('anon-z').write('/groups/n1/meta', meta('anon-z')), 'regel: efter provperioden, utan giltig betalning eller som gäst kan man inte skapa lag');
+  check(!T('nu').write('/groups/n1/meta', meta('o')) && !T('old').write('/trials/old/start', TS), 'regel: provperioden skapar inte lag åt andra och kan inte förnyas');
+  // Kravet från ägaren: ägarkontot spärras aldrig. Utan provperiod, med gammal provperiod och med utgången betalning.
+  const own = Object.assign({}, baseT, {billing:{o:{level:'normal', until:t0 - 365 * DAY}}});
+  const own2 = {owner:'o'};
+  check(T('o').write('/groups/n1/meta', meta('o')) && T('o', own).write('/groups/n1/meta', meta('o')) && T('o', own2).write('/groups/n1/meta', meta('o')) && T('o', own2).read('/trials') && T('o', own2).write('/billing/nu', B), 'regel: ägaren kan alltid skapa lag och administrera, oavsett provperiod och betalning');
+}
 console.log(`\n${passes} PASS, ${fails.length} FAIL` + (fails.length ? '\n' + fails.join('\n') : ''));
 process.exitCode = fails.length ? 1 : 0;
