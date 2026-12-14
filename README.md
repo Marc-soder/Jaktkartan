@@ -85,6 +85,7 @@ eller `javascript:`-länkar. `tests/test2.js` kontrollerar det. Skriv därför a
 | `src/src.html` | Sidans HTML, CSS och huvudsakliga JavaScript. |
 | `src/vilt.js` | Jakttider per art och län. |
 | `src/cloud.js` | Jaktlag, inbjudningar, gäster, positioner, spår och synk mot Firebase. En kopia av lagens områden, nålar, typer, jakter och jaktplaner sparas i IndexedDB per inloggad användare och visas vid start, även utan täckning, tills molnet svarar. Kopian rensas vid utloggning. |
+| `src/acct.js` | Provperiod (30 dagar från första Google-inloggningen) och betalning per användare. Ägaren aktiverar användare under Användare i Mitt konto. |
 | `src/border.js` | Gränser för jaktmarken, skogsvägar och egna vägar, stigar och bäckar. |
 | `src/loupe.js` | Förstoringsglas som visas när man placerar eller drar en punkt. |
 | `src/tools.js` | Vindriktning, kryss med avståndsringar och mätning av avstånd. |

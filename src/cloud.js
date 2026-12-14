@@ -75,7 +75,8 @@ const canLeadGroup = g => tcLive(g) && ['admin','leader'].includes(myRole(g));
 const isAdminGroup = g => tcLive(g) && myRole(g) === 'admin';
 function canEditArea(a){ if(!a || !a.gid) return true; const g = cloud.groups[a.gid]; return !!g && canEditGroup(g); }
 function canEditPin(p){ return canEditArea(p.areaId ? areaById(p.areaId) : null); }
-const canCreate = () => !!cloud.user && !cloud.user.isAnonymous && (cloud.owner === cloud.user.uid || cloud.creator);
+// Provperiod, betalning och ägaren: se acct.js
+const canCreate = () => !!cloud.user && !cloud.user.isAnonymous && acctCanCreate();
 const gname = g => g && g.meta ? g.meta.name : 'Jaktlag';
 
 let renderTimer = null;
@@ -112,7 +113,7 @@ function onAuth(user){
   if(cloud.ugRef){ cloud.ugRef.off(); cloud.ugRef = null; }
   if(cloud.ownRef){ cloud.ownRef.off(); cloud.ownRef = null; }
   if(cloud.profRef){ cloud.profRef.off(); cloud.profRef = null; } cloud.profile = null;
-  cloud.owner = undefined; cloud.creator = false;
+  cloud.owner = undefined; cloud.creator = false; acctStop();
   stopSharing(true);
   cloud.user = user; cloud.status = user ? 'in' : 'out';
   if(user){
@@ -126,12 +127,13 @@ function onAuth(user){
     }, () => {});
     cloud.profRef = fb.db.ref('profiles/' + user.uid);
     cloud.profRef.on('value', s => { diagHit('moln: profil'); cloud.profile = s.val() || {}; phoneSync(); scheduleRender(); }, () => { cloud.profile = {}; });
-    // Den första som loggar in med Google blir ägare. Bara ägaren (och de ägaren godkänt) kan skapa jaktlag.
+    // Den första som loggar in med Google blir ägare. Andra får en provperiod (acct.js).
+    acctStart(user);
     cloud.ownRef = fb.db.ref('owner');
     cloud.ownRef.on('value', s => {
       cloud.owner = s.val();
       if(!cloud.owner && !user.isAnonymous) fb.db.ref('owner').set(user.uid).then(() => toast('Du är nu ägare av den här Jaktkartan och kan skapa jaktlag.', 5000)).catch(() => {});
-      scheduleRender();
+      acctEnsure(); scheduleRender();
     }, () => {});
     if(!user.isAnonymous) fb.db.ref('creators/' + user.uid).get().then(s => { cloud.creator = s.val() === true; scheduleRender(); }).catch(() => {});
     if(cloud.pending){ const c = cloud.pending; cloud.pending = null; joinByCode(c); }
@@ -1314,6 +1316,7 @@ function renderKonto(){
       <div class="btnrow" style="margin-top:8px"><button class="btn sm" type="button" data-j="name">Byt namn</button><button class="btn sm ghost" type="button" data-j="logout">Logga ut</button></div>
       ${NAT.on ? (NAT.notif !== 'granted' && NAT.has('LocalNotifications') ? '<div class="btnrow"><button class="btn sm" type="button" data-j="notif">Tillåt aviseringar</button></div><p class="note" style="margin-top:2px">För nödlarm, påminnelse när en jakt du deltar i startar, och aviseringen som visar att positionen delas.</p>' : '')
       : window.Notification && Notification.permission === 'default' ? '<div class="btnrow"><button class="btn sm" type="button" data-j="notif">Tillåt aviseringar</button></div><p class="note" style="margin-top:2px">Då syns nödlarm och meddelanden i jakten även när appen ligger i bakgrunden.</p>' : ''}`;
+    html += acctKontoHtml();
   }
   if(cloud.status === 'in' && cloud.user){ const pf = cloud.profile || {};
     html += `<h3 class="sec">Telefonnummer</h3><label class="field" style="margin-top:0"><span>Ditt nummer</span><input class="input" id="phNum" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" value="${esc(pf.phone || '')}" placeholder="070-123 45 67"></label>
@@ -1400,7 +1403,7 @@ function renderJakt(){
     if(pend.length) html += `<h3 class="sec">Väntar på godkännande</h3>` + pend.map(([pg, p]) => `<div class="frow"><span class="fname">${esc(p.req.team || 'Jaktlag')}<br><span class="small muted">Som ${esc((ROLES[p.req.role] || '').toLowerCase())}. En admin i laget godkänner dig.</span></span><button class="btn sm ghost" type="button" data-j="req-cancel" data-g="${esc(pg)}">Dra tillbaka</button></div>`).join('');
     html += `<h3 class="sec">Jaktlag</h3>${gs.length ? `<div class="team-list">${gs.map((g, i) => teamRowHtml(g, i, gs.length)).join('')}</div>${gs.length > 1 ? '<p class="note" style="margin:6px 0 0">Ordningen gäller också i menyn. Den sparas på den här enheten.</p>' : ''}` : '<p class="note" style="margin-top:0">Du är inte med i något jaktlag ännu.</p>'}
       <div class="btnrow">${canCreate() ? '<button class="btn sm" type="button" data-j="group-new">Skapa jaktlag</button>' : ''}<button class="btn sm" type="button" data-j="join">Gå med med kod</button></div>
-      ${u.isAnonymous ? '<p class="note">Som gäst kan du gå med i jakter. Logga in med Google för att bli medlem i ett jaktlag.</p>' : canCreate() ? '' : '<p class="note">Bara ägaren av den här Jaktkartan kan skapa jaktlag. Du går med i ett lag eller en jakt med en kod.</p>'}`;
+      ${u.isAnonymous ? '<p class="note">Som gäst kan du gå med i jakter. Logga in med Google för att bli medlem i ett jaktlag.</p>' : canCreate() ? '' : acctNoCreateNote()}`;
   }
   const body = $('#pBody'), chatNow = nav.tab === 'jakt' && nav.sub === 'chat' && !!nav.team;
   // Chatten: längst ned när den öppnas, efter att man skickat, och när något nytt kommer om man redan var längst ned
