@@ -109,6 +109,8 @@ betalning per lag; besluten nedan gäller före dokumentet.
 - **Betalning per användare och år, via Stripe på webben.** Ungefärliga priser: vanlig användare 200–300 kr/år,
   hundförare 900 kr/år inklusive ett halsband, extra halsband 600–700 kr/år. En Cloud Function tar emot Stripes
   webhook och skriver `billing/$uid` (nivå, antal halsband, `until`).
+- **Halsband: licens per halsband.** Avgiften låser upp ett halsband i appen; hårdvaran säljs separat
+  (egen försäljning med garanti och CE-märkning, inte en del av abonnemanget).
 - **Provperiod: 30 dagar per person.** Den startar vid första inloggningen med Google och kan inte startas om.
 - **Vem som helst kan skapa lag, utan gräns för antal.** Laget i sig kostar inget.
 - Android-appen säljer inget och länkar inte till köp, så Google Play Billing behövs inte. Kontrollera Googles regler
@@ -127,7 +129,6 @@ betalning per lag; besluten nedan gäller före dokumentet.
 6. Senare: Google Play utan köp i appen.
 
 ### Öppna frågor (fråga ägaren en i taget)
-- Halsbandet: säljs eller hyrs hårdvaran ut i priset, eller är det en licens för ett halsband som köps separat?
 - Vad en obetald användare inte får göra (t.ex. dela position, se lagets karta, delta i jakter).
 - Är gäster (anonyma, per jakt) gratis?
 - Exakta priser, inklusive moms.
