@@ -199,8 +199,10 @@ async function inviteRevokeAll(){
   check(await A.isVisible('[data-j="go-konto"]') && (await A.innerText('#pTitle')) === 'Jakt', 'utloggad: Jakt hänvisar till inloggning under Mitt konto');
   await A.click('[data-j="go-konto"]'); await W(A, 200);
   check(await A.isVisible('[data-j="login-google"]') && (await A.innerText('#pTitle')) === 'Mitt konto', 'utloggad: inloggningsknapp visas under Mitt konto');
+  data.profiles = {alice:{phone:'070-999 88 77', share:false}};   // nummer sparat i molnet av en äldre version
   await A.click('[data-j="login-google"]'); await W(A);
   check(data.owner === 'alice', 'första inloggade (Alice) blev ägare');
+  check(!(data.profiles || {}).alice && JSON.parse(await A.evaluate(() => localStorage.getItem('jk.phone.alice')) || '{}').phone === '070-999 88 77', 'ett gammalt nummer i molnet flyttas till enheten och raderas i molnet');
   check((await A.innerText('#paneKonto')).includes('Byt namn') && (await A.innerText('#paneKonto')).includes('Logga ut') && (await A.innerText('#paneKonto')).toLowerCase().includes('mina dokument') && await A.isVisible('#docsOpenBtn'), 'Mitt konto har Byt namn, Logga ut och Mina dokument');
   await go(A, 'jakt'); await A.click('[data-j="group-new"]'); await A.fill('#atVal', 'Älglaget'); await A.click('#atForm button[type=submit]'); await W(A, 500);
   const gid = gids()[0];
@@ -910,12 +912,13 @@ async function inviteRevokeAll(){
   check(rw === 'denied' && rw2 === 'denied', 'man kan bara svara för sig själv');
   // ---- Telefonnummer: delas med deltagarna i jakter man deltar i ----
   await go(A, 'konto');
-  check(await A.isVisible('#phNum') && !(await A.isChecked('#phShare')), 'Mitt konto har fält för telefonnummer och val för att dela det');
+  check(await A.isVisible('#phNum') && (await A.inputValue('#phNum')) === '070-999 88 77' && !(await A.isChecked('#phShare')), 'Mitt konto har fält för telefonnummer (med det flyttade numret) och val för att dela det');
   await A.fill('#phNum', 'ring mig'); await A.check('#phShare', {force:true}); await A.click('[data-j="phone-save"]'); await W(A, 300);
-  check(!(data.profiles || {}).alice && (await A.innerText('#toast')).includes('siffror'), 'ett ogiltigt nummer sparas inte');
+  const aPh = async () => JSON.parse(await A.evaluate(() => localStorage.getItem('jk.phone.alice')) || '{}');
+  check((await aPh()).phone === '070-999 88 77' && (await A.innerText('#toast')).includes('siffror'), 'ett ogiltigt nummer sparas inte');
   await A.fill('#phNum', '070-111 22 33'); await A.click('[data-j="phone-save"]'); await W(A, 700);
   const php = () => ((data.groups[gid].huntPhone || {})[hid] || {});
-  check(data.profiles.alice.phone === '070-111 22 33' && data.profiles.alice.share === true && php().alice && php().alice.phone === '070-111 22 33' && php().alice.name === 'Alice Test', 'Alice sparar och delar sitt nummer: det läggs i jakten hon deltar i');
+  check((await aPh()).phone === '070-111 22 33' && (await aPh()).share === true && !(data.profiles || {}).alice && php().alice && php().alice.phone === '070-111 22 33' && php().alice.name === 'Alice Test', 'Alice sparar och delar sitt nummer: det sparas bara på enheten och läggs i jakten hon deltar i');
   await go(C, 'konto'); await C.fill('#phNum', '+46 70 444 55 66'); await C.check('#phShare', {force:true}); await C.click('[data-j="phone-save"]'); await W(C, 700);
   check(php()['anon-carl'] && php()['anon-carl'].phone === '+46 70 444 55 66', 'gästen Carl delar sitt nummer i jakten');
   await team(A, 'jakt'); await W(A, 300);
@@ -927,7 +930,7 @@ async function inviteRevokeAll(){
   check((await C.getAttribute('.leaflet-popup a[data-tel]', 'href')) === 'tel:0701112233', 'Carl kan ringa Alice från hennes position på kartan');
   await C.evaluate(() => __fk.map.closePopup());
   await go(A, 'konto'); await A.uncheck('#phShare', {force:true}); await A.click('[data-j="phone-save"]'); await W(A, 700);
-  check(data.profiles.alice.share === false && !php().alice && php()['anon-carl'], 'slutar Alice dela tas numret bort ur jakten');
+  check((await aPh()).share === false && !php().alice && php()['anon-carl'], 'slutar Alice dela tas numret bort ur jakten');
   await A.check('#phShare', {force:true}); await A.click('[data-j="phone-save"]'); await W(A, 700);
   check(php().alice && php().alice.phone === '070-111 22 33', 'delar hon igen läggs det tillbaka');
   await team(A, 'jakt'); await team(C, 'jakt');   // tillbaka till jakten, som testerna nedan utgår från
@@ -2089,9 +2092,34 @@ async function inviteRevokeAll(){
   // mobilvy av Jakt
   const M = await mkPage(browser, 'mia', '', {viewport:{width:390, height:844}, deviceScaleFactor:2, isMobile:true, hasTouch:true});
   await go(M, 'konto'); await W(M, 100); await M.click('[data-j="login-google"]'); await W(M, 300); await go(M, 'jakt');
-  check(await M.locator('[data-j="group-new"]').count() === 0 && (await M.innerText('#paneJakt')).includes('Bara ägaren') && data.owner === 'alice', 'annan inloggad: ingen knapp för att skapa jaktlag, ägaren oförändrad');
+  // Självregistrering: en ny Google-användare får 30 dagars provperiod (serverns tid) och kan skapa lag
+  { const tr = (data.trials || {}).mia || {};
+    check(data.owner === 'alice' && Math.abs(tr.start - clock()) < 60000 && tr.name === 'Mia Test' && !(data.trials || {}).alice && await M.locator('[data-j="group-new"]').count() === 1, 'ny användare: provperioden startar vid första inloggningen, ägaren oförändrad och utan provperiod'); }
+  await go(M, 'konto'); check(/Provperiod, 30 dagar kvar/.test(await M.innerText('#paneKonto')) && await M.locator('[data-acct]').count() === 0, 'ny användare: Mitt konto visar dagarna kvar, ingen lista över användare'); await go(M, 'jakt');
+  // Provperioden är slut: ingen knapp, och databasen nekar
+  data.trials.mia.start = clock() - 31 * 864e5; await pump(); await W(M, 300);
+  check(await M.locator('[data-j="group-new"]').count() === 0 && (await M.innerText('#paneJakt')).includes('Provperioden är slut'), 'efter provperioden: ingen knapp för att skapa jaktlag');
   const mk = await M.evaluate(() => { const up = {}; up['groups/zz/meta'] = {name:'Z', owner:'mia', created:1}; up['groups/zz/members/mia'] = {role:'admin', name:'M'}; up['userGroups/mia/zz'] = 'member'; return firebase.database().ref().update(up).then(() => 'ok', () => 'denied'); });
-  check(mk === 'denied' && !data.groups.zz, 'annan inloggad nekas skapa jaktlag direkt mot databasen');
+  const rsT = await M.evaluate(() => firebase.database().ref('trials/mia/start').set({'.sv':'timestamp'}).then(() => 'ok', () => 'denied'));
+  check(mk === 'denied' && !data.groups.zz && rsT === 'denied', 'efter provperioden nekas man skapa jaktlag direkt mot databasen och kan inte starta om provperioden');
+  // Ägaren aktiverar mia under Användare i Mitt konto
+  await go(A, 'konto'); await W(A, 300);
+  check((await A.innerText('#paneKonto')).includes('alltid full behörighet') && /Mia Test[\s\S]*Provperioden slutade/.test(await A.innerText('#paneKonto')), 'ägaren ser listan över användare med status');
+  await A.click('[data-acct="edit"][data-u="mia"]'); await W(A, 200);
+  await A.selectOption('#acLevel', 'dog'); check(await A.inputValue('#acCollars') === '1', 'hundförare får ett halsband förvalt');
+  await A.fill('#acCollars', '2'); await A.click('#acOk'); await W(A, 400);
+  { const b = (data.billing || {}).mia || {}; check(b.level === 'dog' && b.collars === 2 && b.until > clock() + 360 * 864e5 && b.until < clock() + 368 * 864e5, 'ägaren aktiverar: hundförare, två halsband, ett år framåt'); }
+  await W(M, 300);
+  check(await M.locator('[data-j="group-new"]').count() === 1, 'aktiverad användare kan skapa jaktlag igen');
+  await go(M, 'konto'); check(/Hundförare, 2 halsband\. Betalt till/.test(await M.innerText('#paneKonto')), 'användaren ser sin nivå och till när det är betalt'); await go(M, 'jakt');
+  const mb = await M.evaluate(() => firebase.database().ref('billing/mia').set({level:'dog', until:Date.now() + 1e12}).then(() => 'ok', () => 'denied'));
+  check(mb === 'denied', 'användaren kan inte aktivera sig själv');
+  await go(A, 'konto'); await A.click('[data-acct="edit"][data-u="mia"]'); await W(A, 200); await A.click('#acDel'); await A.click('#acDel'); await W(A, 400);
+  check(!(data.billing || {}).mia && await M.locator('[data-j="group-new"]').count() === 0, 'ägaren tar bort aktiveringen: kan inte skapa lag igen');
+  // Kravet från ägaren: ägarkontot spärras aldrig, även med utgången provperiod och betalning
+  data.trials.alice = {start:clock() - 400 * 864e5}; data.billing = {alice:{level:'normal', until:clock() - 864e5}}; await pump(); await go(A, 'jakt'); await W(A, 300);
+  check(await A.locator('[data-j="group-new"]').count() === 1 && !(await A.innerText('#paneJakt')).includes('Provperioden'), 'ägaren kan alltid skapa jaktlag, oavsett provperiod och betalning');
+  delete data.trials.alice; delete data.billing; await pump();
   await M.evaluate(() => { document.getElementById('handle').click; });
   await M.locator('#handle').tap(); await W(M, 400); await M.screenshot({path:shot('m_jakt.png')});
   check(await M.evaluate(() => document.documentElement.scrollWidth) <= 390, 'mobil: Jakt-fliken utan sidscroll');
@@ -2143,11 +2171,28 @@ async function inviteRevokeAll(){
     check((await O.evaluate(() => __fk.cloud.status)) === 'error' && (await st(O)).areas.some(a => a.id === aid) && (await myPins()).length === pins0.length - 1, 'går Firebase inte att ladda visas lagets område och nålar från kopian');
     await O.unroute('**/*firebase-app-compat*'); drop(); await O.reload(); await W(O, 900);
     // Utloggning rensar kopian
-    await go(O, 'konto'); await O.click('[data-j="logout"]'); await W(O, 600);
+    await go(O, 'konto'); await O.click('[data-j="logout"]'); await W(O, 200);
+    check(await O.isVisible('#loKeep') && await O.isVisible('#loWipe') && (await O.evaluate(() => __fk.cloud.user && __fk.cloud.user.uid)) === 'alice', 'Logga ut frågar om enheten också ska rensas, och loggar inte ut förrän man valt');
+    await O.click('#loKeep'); await W(O, 600);
     check(await until(async () => !(await rec())) && (await O.evaluate(() => localStorage.getItem('jk.teamUid'))) === null && !(await st(O)).areas.some(a => a.gid), 'utloggning rensar kopian och lagets områden');
     await O.evaluate(() => localStorage.setItem('__fbOffline', '1')); drop(); await O.reload(); await W(O, 900);
     check(!(await st(O)).areas.some(a => a.gid) && !(await O.evaluate(() => Object.keys(__fk.cloud.groups).length)), 'efter utloggning visas inget från laget vid start');
-    check(!O.errs.length, `offlinekopian: inga JS-fel ${O.errs.slice(0, 2)}`); }
+    check(!O.errs.length, `offlinekopian: inga JS-fel ${O.errs.slice(0, 2)}`);
+    // ---- Logga ut och rensa enheten ----
+    await O.evaluate(() => localStorage.removeItem('__fbOffline')); drop(); await O.reload(); await W(O, 500);
+    await O.evaluate(() => localStorage.setItem('__fbKeep', '1'));
+    await go(O, 'konto'); await O.click('[data-j="login-google"]'); await W(O, 700);
+    await until(async () => !!(await rec()));
+    await O.evaluate(() => { localStorage.setItem('jk.lm', JSON.stringify({u:'x', p:'y'})); localStorage.setItem('faltkartan.name', 'Alice Test');
+      localStorage.setItem('jk.phone.alice', JSON.stringify({phone:'070-111 22 33', share:true})); });
+    const before = await O.evaluate(() => localStorage.getItem('faltkartan.fb'));
+    await go(O, 'konto'); await O.click('[data-j="logout"]'); await W(O, 200);
+    drop(); await Promise.all([O.waitForEvent('load'), O.click('#loWipe')]); await W(O, 900);
+    const left = await O.evaluate(() => ({lm:localStorage.getItem('jk.lm'), name:localStorage.getItem('faltkartan.name'), phone:localStorage.getItem('jk.phone.alice'),
+      keep:localStorage.getItem('__fbKeep'), wipe:localStorage.getItem('jk.wipe'), cfg:localStorage.getItem('faltkartan.fb'), user:!!__fk.cloud.user}));
+    check(!left.lm && !left.name && !left.phone && !left.keep && !left.wipe && !left.user && left.cfg === before && !(await rec()),
+      `rensa enheten tar bort Lantmäteriets inloggning, namn, telefonnummer, lagkopian och inloggningen, men behåller Firebase-konfigurationen (${JSON.stringify(left)})`);
+    check(!O.errs.length, `rensa enheten: inga JS-fel ${O.errs.slice(0, 2)}`); }
   // ---- Radera mitt konto ----
   { const t0 = Date.now(), DEL = 'Raderad användare', X = 'gdel';
     data.groups[X] = {meta:{name:'Raderlaget', owner:'olle', created:1}, members:{olle:{role:'admin', name:'Olle'}, ada:{role:'admin', name:'Ada'}, kalle:{role:'editor', name:'Kalle'}},
@@ -2170,11 +2215,11 @@ async function inviteRevokeAll(){
     await K.fill('#eraseWord', 'radder'); await K.click('#eraseGo'); await W(K, 300);
     check(await K.evaluate(() => window.__reauth || 0) === 0 && data.groups[X].members.kalle, 'konto: fel ord raderar inget och frågar inte Google');
     await K.evaluate(() => { window.__reauthFail = 'auth/popup-closed-by-user'; }); await K.fill('#eraseWord', 'RADERA'); await K.click('#eraseGo'); await W(K, 500);
-    check(await K.evaluate(() => window.__reauth) === 1 && data.groups[X].members.kalle && data.profiles.kalle && !(await K.evaluate(() => window.__deleted || 0)), 'konto: avbryts den nya inloggningen raderas inget');
+    check(await K.evaluate(() => window.__reauth) === 1 && data.groups[X].members.kalle && data.userGroups.kalle && (data.groups[X].msgKeys || {}).kalle && !(await K.evaluate(() => window.__deleted || 0)), 'konto: avbryts den nya inloggningen raderas inget');
     await K.evaluate(() => { window.__reauthFail = null; }); await K.click('#eraseGo');
     check(await waitFor(() => K.evaluate(() => (window.__deleted || 0) === 1), 30000), 'konto: kontot raderas i Firebase efter ny inloggning');
     const G = data.groups[X];
-    check(!G.members.kalle && !(data.userGroups || {}).kalle && !(data.profiles || {}).kalle && !(G.msgKeys || {}).kalle && !((G.huntRsvp || {}).f || {}).kalle && !(G.gear || {}).kalle,
+    check(!G.members.kalle && !(data.userGroups || {}).kalle && !(data.profiles || {}).kalle && !((data.trials || {}).kalle || {}).name && !(G.msgKeys || {}).kalle && !((G.huntRsvp || {}).f || {}).kalle && !(G.gear || {}).kalle,
       'konto: medlemskap, lagen, profil, meddelandenycklar, svar och utrustning är borttagna');
     check(G.huntLog.h0.people.kalle.name === DEL && G.huntLog.h0.people.ada.name === 'Ada' && G.kills.k1.shooter === DEL && G.kills.k2.shooter === 'Ada', 'konto: namnet i jaktloggen och som skytt är Raderad användare, de andras namn är kvar');
     check(!G.huntPlan.f.stands.p1.uid && !G.huntPlan.f.stands.p1.who && G.huntPlan.f.stands.p1.no === 3 && G.huntPlan.f.stands.p2.uid === 'ada' && !G.huntPlan.f.routes.r1.who && G.huntPlan.f.routes.r1.pts,

@@ -98,6 +98,8 @@ async function eraseDelete(){
     for(const g of Object.values(cloud.groups)) Object.assign(up, eraseSteps(g, me));
     for(const gid of Object.keys(cloud.pend || {})) up[`groups/${gid}/requests/${me}`] = null;
     up[`profiles/${me}`] = null; up[`userGroups/${me}`] = null;
+    // Provperiodens namn tas bort. Starttiden kan inte tas bort (reglerna), och betalningar (billing) behålls för bokföringen.
+    if(!u.isAnonymous) up[`trials/${me}/name`] = null;
     try { await fb.db.ref().update(up); }
     catch(e){ toast('Det gick inte att radera. Inget har ändrats. Kontrollera nätverket och försök igen.', 7000); return; }
     eraseLocalClear(me);
@@ -111,7 +113,7 @@ async function eraseDelete(){
 /* Det som appen sparat på enheten om kontot. Egna nålar och områden, kartrutor och Mina dokument ligger kvar. */
 function eraseLocalClear(me){
   tcClear();
-  for(const k of [NAMEKEY, TRAIL_KEY, LMKEY, 'jk.phonePub.' + me, 'jk.msgRead.' + me, 'jk.huntInv.' + me, 'jk.phone.' + me]) try { localStorage.removeItem(k); } catch(e){}
+  for(const k of [NAMEKEY, TRAIL_KEY, LMKEY, 'jk.phonePub.' + me, 'jk.msgRead.' + me, 'jk.huntInv.' + me, phoneKey(me)]) try { localStorage.removeItem(k); } catch(e){}
   if(NAT.on) natRemindersClear();
   msgKeyP = null; if(msgCryptoOk()) idbReq('readwrite', s => s.delete('me')).catch(() => {});
 }

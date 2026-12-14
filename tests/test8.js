@@ -18,7 +18,7 @@ const tok = uid => ({uid, token:{firebase:{sign_in_provider:String(uid).startsWi
     return {read: p => d.read(p, now || t0), write: (p, v) => d.write(p, v, undefined, now || t0), update: (p, v) => d.update(p, v, now || t0)}; };
   const m = (role, extra) => Object.assign({role, name:'N'}, extra || {});
   // Telefonnummer per jakt och profil
-  const baseP = {owner:'o', groups:{g:{meta:{name:'L', owner:'o'}, members:{o:{role:'admin', name:'O'}, a2:{role:'admin', name:'A2'}, l:{role:'leader', name:'L'}, e:{role:'editor', name:'E'}, v:{role:'viewer', name:'V'}, n:{role:'editor', name:'N'}},
+  const baseP = {owner:'o', profiles:{e:{phone:'070-123 45 67', share:true}}, groups:{g:{meta:{name:'L', owner:'o'}, members:{o:{role:'admin', name:'O'}, a2:{role:'admin', name:'A2'}, l:{role:'leader', name:'L'}, e:{role:'editor', name:'E'}, v:{role:'viewer', name:'V'}, n:{role:'editor', name:'N'}},
     hunts:{h:{name:'J', expires:t0 + 1000, code:'HUNTCODE'}, h2:{name:'J2', starts:t0 + 500, expires:t0 + 1000, code:'HUNTCOD2'}},
     guests:{gu:{hid:'h', code:'HUNTCODE', name:'G', expires:t0 + 1000}},
     huntRsvp:{h:{e:{name:'E', t:1}, v:{name:'V', t:1, no:true}}, h2:{e:{name:'E', t:1}}},
@@ -57,7 +57,7 @@ const tok = uid => ({uid, token:{firebase:{sign_in_provider:String(uid).startsWi
   check(DP('e').write('/groups/g/huntMsg/h/m1', MSN('e')) && DP('gu').write('/groups/g/huntMsg/h/m1', MSN('gu')) && !DP('n').write('/groups/g/huntMsg/h/m1', MSN('n')) && !DP('v').write('/groups/g/huntMsg/h/m1', MSN('v')), 'regel: deltagare: bara deltagare skickar meddelanden');
   check(DP('e').write('/groups/g/huntCheck/h/e', {pid:'q', in:true, t:t0, name:'E'}) && !DP('n').write('/groups/g/huntCheck/h/n', {pid:'p', in:true, t:t0, name:'N'}), 'regel: deltagare: den som inte svarat kan inte checka in, inte ens på sitt pass');
   check(DP('o').write('/groups/g/huntPhone/h', null) && !DP('e').write('/groups/g/huntPhone/h', null), 'regel: telefon: jaktledare och admin kan radera jaktens nummer');
-  check(DP('e').write('/profiles/e', {phone:'070-123 45 67', share:true}) && DP('e').read('/profiles/e') && !DP('o').read('/profiles/e') && !DP('o').write('/profiles/e', {share:false}) && !DP('e').write('/profiles/e', {phone:'x'}), 'regel: profil: bara man själv läser och skriver, och bara giltigt nummer');
+  check(DP('e').read('/profiles/e') && DP('e').write('/profiles/e', null) && !DP('o').read('/profiles/e') && !DP('o').write('/profiles/e', null) && !DP('e').write('/profiles/e', {phone:'070-123 45 67', share:true}) && !DP('e').write('/profiles/e/share', false) && !DP('n').write('/profiles/n', {phone:'070-123 45 67'}), 'regel: profil: bara man själv läser och raderar sitt gamla nummer, och inget nytt kan sparas i molnet');
   check(!D(null).read('/groups/g/pins').allowed && !D('x').read('/groups/g/pins').allowed && !D('x').read('/groups/g/meta').allowed, 'regel: utloggad och utomstående kan inte läsa laget');
   check(!D('x').read('/invites').allowed && !D('x').read('/groups').allowed && !D('x').read('/huntCodes').allowed, 'regel: ingen kan lista inbjudningar, jaktkoder eller alla lag');
   check(D('x').write('/groups/g/members/x', m('editor', {code:'INVITECODE1'})).allowed, 'regel: gå med via giltig inbjudan tillåts');
@@ -255,13 +255,37 @@ const tok = uid => ({uid, token:{firebase:{sign_in_provider:String(uid).startsWi
     'regel: konto: bara sig själv, och inget annat i planen ändras');
   // Appen raderar allt i en enda uppdatering: reglerna prövas mot databasen före uppdateringen, så medlemskapet gäller hela vägen
   { const up = {'groups/g/huntLog/h/people/k/name':DEL, 'groups/g/kills/k1/shooter':DEL, 'groups/g/huntPlan/f/stands/p/who':null, 'groups/g/huntPlan/f/stands/p/uid':null,
-      'groups/g/gear/k':null, 'groups/g/huntPos/h/k':null, 'groups/g/huntTrail/h/k':null, 'groups/g/huntCheck/h/k':null, 'groups/g/msgKeys/k':null, 'groups/g/sos/k':null, 'groups/g/members/k':null, 'profiles/k':null, 'userGroups/k':null};
+      'groups/g/gear/k':null, 'groups/g/huntPos/h/k':null, 'groups/g/huntTrail/h/k':null, 'groups/g/huntCheck/h/k':null, 'groups/g/msgKeys/k':null, 'groups/g/sos/k':null, 'groups/g/members/k':null, 'profiles/k':null, 'userGroups/k':null, 'trials/k/name':null};
     const d = targaryen.database(rules, base, t0).as(tok('k')), r = d.update('/', up, t0), bad = Object.assign({}, up, {'groups/g/kills/k2/shooter':DEL});
     check(r.allowed && !r.newDatabase.snapshot('/groups/g/members/k').exists() && r.newDatabase.snapshot('/groups/g/kills/k1/shooter').val() === DEL && !d.update('/', bad, t0).allowed,
       'regel: konto: hela raderingen går i en uppdatering, och nekas en del raderas inget'); }
   { const d = targaryen.database(rules, base, t0).as(tok('k'));
     check(d.update('/groups/g', {'huntObs/l/o1/name':DEL, 'huntMsg/l/m1':null, 'members/k':null}, t0).allowed && !d.update('/groups/g', {'huntObs/l/o2/name':DEL}, t0).allowed && !d.update('/groups/g', {'huntMsg/l/m2':null}, t0).allowed,
       'regel: konto: under en pågående jakt byts namnet på egna observationer och egna meddelanden tas bort, inte andras'); }
+}
+// Självregistrering, provperiod och betalning per användare
+{
+  const t0 = Date.now(), DAY = 86400000;
+  const baseT = {owner:'o', creators:{c1:true}, trials:{nu:{start:t0 - 29 * DAY, name:'Ny'}, old:{start:t0 - 31 * DAY, name:'Gammal'}, paid:{start:t0 - 100 * DAY}, o:{start:t0 - 400 * DAY}},
+    billing:{paid:{level:'normal', until:t0 + DAY}, late:{level:'dog', collars:1, until:t0 - 1}}};
+  const T = (uid, base) => { const d = targaryen.database(rules, base || baseT, t0).as(uid ? tok(uid) : null);
+    return {read: p => d.read(p, t0).allowed, write: (p, v) => d.write(p, v, undefined, t0).allowed, update: (p, v) => d.update(p, v, t0).allowed}; };
+  const meta = u => ({name:'Nytt lag', owner:u});
+  const TS = {'.sv':'timestamp'};
+  check(T('ny').write('/trials/ny/start', TS) && T('ny').update('/trials/ny', {start:TS, name:'Anna'}) && !T('ny').write('/trials/ny/start', t0 - 10 * DAY) && !T('ny').write('/trials/ny/start', t0 + DAY), 'regel: provperioden startar med serverns tid, inte en egen');
+  check(!T('nu').write('/trials/nu/start', TS) && !T('nu').write('/trials/nu/start', null) && !T('nu').write('/trials/nu', null) && !T('o').write('/trials/nu/start', null), 'regel: provperioden kan inte startas om eller tas bort');
+  check(!T('anon-z').write('/trials/anon-z/start', TS) && !T('x').write('/trials/y/start', TS) && !T('ny').write('/trials/ny/extra', 1) && T('nu').write('/trials/nu/name', 'Nytt namn') && T('nu').write('/trials/nu/name', null), 'regel: bara egen provperiod, inte som gäst, inga extra fält, eget namn kan ändras och tas bort');
+  check(T('nu').read('/trials/nu') && !T('nu').read('/trials/old') && !T('nu').read('/trials') && T('o').read('/trials') && !T('x').read('/billing') && T('o').read('/billing') && T('paid').read('/billing/paid') && !T('paid').read('/billing/late') && T('o').read('/creators') && !T('c1').read('/creators') && T('c1').read('/creators/c1'), 'regel: man läser sin egen provperiod och betalning, ägaren läser alla');
+  const B = {level:'dog', collars:2, until:t0 + 365 * DAY, t:t0};
+  check(T('o').write('/billing/nu', B) && T('o').write('/billing/nu', {level:'normal', until:t0 + DAY}) && T('o').write('/billing/paid', null) && !T('nu').write('/billing/nu', B) && !T('paid').write('/billing/paid', B) && !T('x').write('/billing/x', B), 'regel: bara ägaren aktiverar, förlänger och tar bort betalning');
+  check(!T('o').write('/billing/nu', {level:'guld', until:t0}) && !T('o').write('/billing/nu', {level:'dog'}) && !T('o').write('/billing/nu', Object.assign({}, B, {collars:1.5})) && !T('o').write('/billing/nu', Object.assign({}, B, {collars:-1})) && !T('o').write('/billing/nu', Object.assign({}, B, {x:1})), 'regel: betalning i rätt form (nivå, heltal halsband, until)');
+  check(T('nu').write('/groups/n1/meta', meta('nu')) && T('paid').write('/groups/n1/meta', meta('paid')) && T('c1').write('/groups/n1/meta', meta('c1')), 'regel: med provperiod, betalning eller godkänd som skapare kan man skapa lag');
+  check(!T('old').write('/groups/n1/meta', meta('old')) && !T('late').write('/groups/n1/meta', meta('late')) && !T('x').write('/groups/n1/meta', meta('x')) && !T('anon-z').write('/groups/n1/meta', meta('anon-z')), 'regel: efter provperioden, utan giltig betalning eller som gäst kan man inte skapa lag');
+  check(!T('nu').write('/groups/n1/meta', meta('o')) && !T('old').write('/trials/old/start', TS), 'regel: provperioden skapar inte lag åt andra och kan inte förnyas');
+  // Kravet från ägaren: ägarkontot spärras aldrig. Utan provperiod, med gammal provperiod och med utgången betalning.
+  const own = Object.assign({}, baseT, {billing:{o:{level:'normal', until:t0 - 365 * DAY}}});
+  const own2 = {owner:'o'};
+  check(T('o').write('/groups/n1/meta', meta('o')) && T('o', own).write('/groups/n1/meta', meta('o')) && T('o', own2).write('/groups/n1/meta', meta('o')) && T('o', own2).read('/trials') && T('o', own2).write('/billing/nu', B), 'regel: ägaren kan alltid skapa lag och administrera, oavsett provperiod och betalning');
 }
 console.log(`\n${passes} PASS, ${fails.length} FAIL` + (fails.length ? '\n' + fails.join('\n') : ''));
 process.exitCode = fails.length ? 1 : 0;

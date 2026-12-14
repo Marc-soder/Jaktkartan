@@ -18,7 +18,7 @@ def read(path):
 
 
 # Filerna som läggs in i sidans skript (vid /*INJECT*/), i den här ordningen. De delar samma globala namnrymd.
-INJECT = ['vilt.js', 'native.js', 'cloud.js', 'loupe.js', 'border.js', 'overlay.js', 'tools.js', 'plan.js', 'wx.js', 'msg.js',
+INJECT = ['vilt.js', 'native.js', 'cloud.js', 'acct.js', 'loupe.js', 'border.js', 'overlay.js', 'tools.js', 'plan.js', 'wx.js', 'msg.js',
           'mesh.js', 'meshradio.js', 'offmap.js', 'sos.js', 'cal.js', 'hlog.js', 'docs.js', 'erase.js', 'intro.js']
 
 

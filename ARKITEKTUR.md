@@ -8,7 +8,7 @@ delarna hänger ihop. Uppdatera filen i samma PR när moduler, INJECT-ordningen,
 
 - `src/src.html` är sidan: HTML, CSS och huvudskriptet. Huvudskriptet är **en** IIFE (`(function(){ 'use strict'; … })();`).
 - Vid raden `/*INJECT*/` i den IIFE:n klistras filerna i listan `INJECT` in, i den här ordningen:
-  `vilt.js`, `native.js`, `cloud.js`, `loupe.js`, `border.js`, `overlay.js`, `tools.js`, `plan.js`, `wx.js`, `msg.js`,
+  `vilt.js`, `native.js`, `cloud.js`, `acct.js`, `loupe.js`, `border.js`, `overlay.js`, `tools.js`, `plan.js`, `wx.js`, `msg.js`,
   `mesh.js`, `meshradio.js`, `offmap.js`, `sos.js`, `cal.js`, `hlog.js`, `docs.js`, `erase.js`, `intro.js`.
 - Allt blir ett skript med gemensam namnrymd (IIFE:ns scope, inte `window`). En funktion i en modul kan anropa vilken
   funktion som helst i en annan. Toppnivåkod körs i ordningen ovan, så en `const` från en senare fil finns inte än när en
@@ -59,6 +59,10 @@ Format: egna viktiga funktioner → vad den använder från andra filer.
   `openHuntForm`, `startHunt`, `endHunt` (arkiverar och raderar jaktdata), `rsvpSet`, `renderKonto`, `renderJakt`
   → src.html, native (`NAT`, `natPutPos`), vilt, plan (`planOnData`, `openPlan`), msg (`msgOnData`, `msgPublish`),
   sos (`sosOnData`), hlog (`hlogRec`, `hlogBackfill`), cal (`huntInvitesCheck`, `calAgendaHtml`), mesh (`meshSendPos`).
+- `acct.js` provperiod och betalning per användare: `acct`, `acctStart`/`acctStop` (från `onAuth`), `acctEnsure`
+  (skriver `trials/$uid` en gång, från provperiodens och ägarens lyssnare), `acctCanCreate` (används av `canCreate`),
+  `acctKontoHtml`, `acctNoCreateNote`, ägarens lista `acctAdminHtml` och `acctEdit` → cloud (`cloud`, `fb`, `myName`,
+  `scheduleRender`, `fail`), cal (`isoOf`), vilt (`MON`). Appens ägare har alltid full behörighet här och i reglerna.
 - `loupe.js` förstoringsglas: `loupeShow`, `loupeHide`, `loupeDrag`, `dragHandle` → border (`drawing`, `areaRings`),
   overlay (`shots`, `shotLayersFor`), src.html (`BASES`).
 - `border.js` gränser, linjer, kartext, ritning, gränsfiler, skogsvägar: `parseBorder`, `areaRings`, `areaHa`,
@@ -92,7 +96,8 @@ Format: egna viktiga funktioner → vad den använder från andra filer.
   → msg (`te`), vilt (`todayISO`), cloud (`fmtDay`). pdf.js laddas från `pdfjs/`.
 - `erase.js` Radera mitt konto: `eraseKontoHtml` (i Mitt konto), `eraseOpen`, `eraseSteps` (skrivningarna per lag), `eraseDelete`,
   `eraseLocalClear`, `eraseBusy` → cloud (`cloud`, `fb`, `teamGroups`, `stopSharing`, `tcClear`, `NAMEKEY`, `TRAIL_KEY`,
-  `guestAccountDone` läser `eraseBusy`), native (`NAT`, `natLogout`, `natRemindersClear`), offmap (`LMKEY`),
+  `phoneKey`; `guestAccountDone` och `phoneSync` läser `eraseBusy`), acct (`acctEnsure` läser `eraseBusy`; `trials/$uid/name`
+  tas bort), native (`NAT`, `natLogout`, `natRemindersClear`), offmap (`LMKEY`),
   msg (`msgKeyP`, `idbReq`). Spärrat för appens ägare och för den som äger ett lag (lämna över med Gör till ägare i cloud).
 - `intro.js` introduktionen: `introFirst`, `renderIntro` → native (`natNotifPerm`), offmap (`openOffline`), plan (`CHECK_IN`).
 
@@ -106,12 +111,14 @@ med `expires` och `hid`. "Pågår" = jaktens `starts` ≤ nu < `expires`.
 
 | Sökväg | Läsa / skriva i stora drag | Modul |
 |---|---|---|
-| `owner`, `creators/$uid` | appens ägare och vem som får skapa lag | cloud |
-| `profiles/$uid` | bara egen (telefon) | cloud |
+| `owner`, `creators/$uid` | appens ägare; skapare utan slutdatum (ägaren skriver och läser alla) | cloud, acct |
+| `trials/$uid` | `start` (serverns tid, en gång, kan inte tas bort), `name`; egen läser, ägaren läser alla | acct |
+| `billing/$uid` | `level` (normal/dog), `collars`, `until`, `t`; bara ägaren skriver, egen läser | acct |
+| `profiles/$uid` | bara egen; bara läsa och radera (gammalt telefonnummer, flyttas till enheten) | cloud |
 | `userGroups/$uid` | bara egen | cloud |
 | `invites/$code` | inloggade läser; lagets admin skapar | cloud |
 | `huntCodes/$code` | inloggade läser (koden har eget `expires`); jaktledare skriver | cloud |
-| `groups/$gid/meta` | medlem/gäst läser; ägaren skapar; ägaren lämnar över `owner` till en admin | cloud |
+| `groups/$gid/meta` | medlem/gäst läser; skapas av ägaren, skapare, betalande och de med provperiod (30 dagar); ägaren lämnar över `owner` till en admin | cloud |
 | `…/members`, `requests`, `inviteList` | medlemmar läser; admin skriver (egen anslutning undantagen) | cloud |
 | `…/areas`, `pins`, `types` | medlemmar (gäst: jaktens områden) läser; editor skriver | cloud (`cloudSync` av `state`, som src.html och border ändrar); plan läser |
 | `…/photos/$aid/$pid` | som pins | tools, cloud |
@@ -136,10 +143,13 @@ Byter man ett namn tappar användarna sina sparade data. Lägg till nya namn i s
 - IndexedDB: `'faltkartan-keys'` (msg, meddelandenycklar), `'jaktkartan'` (overlay, skärmdumpar), `'jk-lm'` (offmap,
   kartrutor), `'jk-docs'` (docs, `DOCS_DB`), `'jk-team'` (cloud, `TC_DB`, kopia av lagen per användare).
 - localStorage: `faltkartan.v1` (src.html, `STORE`), `faltkartan.fb`, `faltkartan.name`, `faltkartan.trail`,
-  `jk.teamUid`, `jk.hc`, `jk.phonePub.<uid>` (cloud), `faltkartan.shots` (overlay), `jk.intro` (intro), `jk.lm`
+  `jk.teamUid`, `jk.hc`, `jk.phonePub.<uid>`, `jk.phone.<uid>` (cloud), `faltkartan.shots` (overlay), `jk.intro` (intro), `jk.lm`
   (offmap, Lantmäteriet-inloggning), `jk.natUpd`, `jk.natUpdSeen`, `jk.natRem` (native), `jk.diag` (tools),
   `jk.meshMsgs`, `jk.meshRead` (meshradio), `jk.docsRemind` (docs), `jk.msgRead.<uid>` (msg), `jk.huntInv.<uid>` (cal).
 - Service workerns cachar (`src/sw.js`): `jk-libs-v1`, `jk-tiles-v1`.
+- "Logga ut och rensa enheten" (`clearDevice` i cloud) sätter `jk.wipe` och laddar om. Startblocket överst i `src/src.html`
+  raderar då all localStorage utom `faltkartan.fb`, alla IndexedDB-databaser ovan och `jk-tiles-v1`.
+  **Ny databas eller cache: lägg till den i den listan.**
 
 ## Ändrar du X – titta i Y – kör Z
 
