@@ -80,6 +80,9 @@ Format: egna viktiga funktioner → vad den använder från andra filer.
   `planPasses`), tools (`windRender`), vilt (`sunTimes`), cloud (`huntDay`). Nät: api.open-meteo.com.
 - `msg.js` krypterade meddelanden: `myMsgKey`, `msgEncrypt`/`msgDecrypt`, `msgPublish`, `msgSend`, `chatSend`,
   `msgOnData`, `msgBell` → cloud (`myLiveHunts`, `scheduleRender`), cal (`calInvites`), mesh, meshradio (`mrOn`).
+  Jaktens nyckel och krypterade positioner: `hkSync` (skapar, hämtar och lämnar över nyckeln), `posSeal` (krypterar),
+  `posRefresh` (avkrypterar `g.huntPosEnc`/`g.huntTrailEnc` till `g.huntPos`/`g.huntTrail`) → cloud (`inHunt`, `sendPos`,
+  `renderPositions`, `renderTrails`, `canLeadGroup`).
 - `mesh.js` Meshtastic via länk eller radio: `meshCfg`, `meshOn`, `meshSendPos`, `meshSendText` → meshradio (`mrSend`),
   cloud (`renderJakt`), sos (`renderSos`), msg (`msgBell`).
 - `meshradio.js` Bluetooth till radion: `pbEnc`/`pbDec`, `mrConnect`, `mrSend`, `mrPacket`, `mrMapRender` → mesh,
@@ -124,7 +127,9 @@ med `expires` och `hid`. "Pågår" = jaktens `starts` ≤ nu < `expires`.
 | `…/photos/$aid/$pid` | som pins | tools, cloud |
 | `…/hunts/$hid`, `guests` | medlemmar läser; jaktledare skriver | cloud (cal, hlog, plan, wx läser `g.hunts`) |
 | `…/huntPlan/$hid` | medlemmar och jaktens gäster läser; jaktledare skriver | **plan** skriver (`planRef`), cloud lyssnar och raderar i `endHunt` |
-| `…/huntPos`, `huntTrail`, `huntPhone`, `huntObs` | deltagare, bara medan jakten pågår; egen post | cloud |
+| `…/huntPos`, `huntTrail` | deltagare, bara medan jakten pågår; egen post; krypterade med jaktens nyckel (`{e, k, t}`) | cloud, msg |
+| `…/huntKey/$hid` | deltagare medan jakten pågår; `kid` skrivs en gång (jaktledare får byta, med det gamla id:t i `prev`); `w/<uid>/<enhet>` = nyckeln krypterad till enhetens `msgKeys`, egen `w/<uid>` tas bort vid Radera mitt konto | msg, cloud, erase |
+| `…/huntPhone`, `huntObs` | deltagare, bara medan jakten pågår; egen post | cloud |
 | `…/huntMsg/$hid`, `msgKeys` | deltagare medan jakten pågår; egna nycklar | msg, cloud |
 | `…/huntCheck/$hid/$uid` | deltagare medan jakten pågår; bara på eget pass | plan, cloud |
 | `…/huntRsvp/$hid/$uid` | medlemmar läser; egen svarspost | cloud |
@@ -143,7 +148,7 @@ Byter man ett namn tappar användarna sina sparade data. Lägg till nya namn i s
 - IndexedDB: `'faltkartan-keys'` (msg, meddelandenycklar), `'jaktkartan'` (overlay, skärmdumpar), `'jk-lm'` (offmap,
   kartrutor), `'jk-docs'` (docs, `DOCS_DB`), `'jk-team'` (cloud, `TC_DB`, kopia av lagen per användare).
 - localStorage: `faltkartan.v1` (src.html, `STORE`), `faltkartan.fb`, `faltkartan.name`, `faltkartan.trail`,
-  `jk.teamUid`, `jk.hc`, `jk.phonePub.<uid>`, `jk.phone.<uid>` (cloud), `faltkartan.shots` (overlay), `jk.intro` (intro), `jk.lm`
+  `jk.teamUid`, `jk.hc`, `jk.phonePub.<uid>`, `jk.phone.<uid>`, `jk.share4g` (cloud, svaret på frågan om positionen får delas via mobilnätet), `faltkartan.shots` (overlay), `jk.intro` (intro), `jk.lm`
   (offmap, Lantmäteriet-inloggning), `jk.natUpd`, `jk.natUpdSeen`, `jk.natRem` (native), `jk.diag` (tools),
   `jk.meshMsgs`, `jk.meshRead` (meshradio), `jk.docsRemind` (docs), `jk.msgRead.<uid>` (msg), `jk.huntInv.<uid>` (cal).
 - Service workerns cachar (`src/sw.js`): `jk-libs-v1`, `jk-tiles-v1`.

@@ -81,6 +81,7 @@ function eraseSteps(g, me){
     }
     if(live) for(const [mid, x] of Object.entries((g.huntMsg || {})[hid] || {})) if(x && x.from === me) del(`huntMsg/${hid}/${mid}`);
     for(const k of ['huntPos', 'huntTrail', 'huntCheck', 'huntPhone']) del(`${k}/${hid}/${me}`);
+    del(`huntKey/${hid}/w/${me}`);   // jaktens nyckel, krypterad till mina enheter
   }
   del(`sos/${me}`); del(`msgKeys/${me}`);
   del(g.kind === 'member' ? `members/${me}` : `guests/${me}`);

@@ -23,6 +23,25 @@ const tok = uid => ({uid, token:{firebase:{sign_in_provider:String(uid).startsWi
 const dbAs = uid => targaryen.database(rules, data, clock()).as(uid ? tok(uid) : null);
 const valAt = p => { let v = data; for(const k of p.split('/').filter(Boolean)){ if(v == null) return null; v = v[k]; } return v === undefined ? null : v; };
 const canRead = (uid, p) => dbAs(uid).read('/' + p, clock()).allowed;
+// Positioner och spår är krypterade med jaktens nyckel. Appen anmäler varje jaktnyckel den får (window.__hkNote, bara i
+// testerna), så att testet kan läsa och skriva dem som appen gör: AES-128-GCM med nyckel härledd ur jaktnyckeln (HKDF).
+const nodeCrypto = require('crypto'), KEYS = {};
+const posKey = raw => Buffer.from(nodeCrypto.hkdfSync('sha256', raw, Buffer.from('jaktkartan-pos-v1'), Buffer.from('pos'), 16));
+const posAad = (gid, hid, u, t, kind, kid) => Buffer.from(`${kind}|${gid}|${hid}|${u}|${t}|${kid}`);
+function posDec(gid, hid, u, v, kind){
+  const k = KEYS[gid + '/' + hid]; if(!v || typeof v.e !== 'string' || !k || k.kid !== v.k) return null;
+  try { const b = Buffer.from(v.e, 'base64'), d = nodeCrypto.createDecipheriv('aes-128-gcm', k.key, b.subarray(0, 12));
+    d.setAAD(posAad(gid, hid, u, v.t, kind || 'pos', v.k)); d.setAuthTag(b.subarray(b.length - 16));
+    return Object.assign(JSON.parse(Buffer.concat([d.update(b.subarray(12, b.length - 16)), d.final()]).toString()), {t:v.t}); } catch(e){ return null; }
+}
+function posEnc(gid, hid, u, t, obj, kind){
+  const k = KEYS[gid + '/' + hid], iv = nodeCrypto.randomBytes(12), c = nodeCrypto.createCipheriv('aes-128-gcm', k.key, iv);
+  c.setAAD(posAad(gid, hid, u, t, kind || 'pos', k.kid));
+  return {e:Buffer.concat([iv, c.update(Buffer.from(JSON.stringify(obj))), c.final(), c.getAuthTag()]).toString('base64'), k:k.kid, t};
+}
+// {uid: krypterad post} -> {uid: {lat, lng, acc, name, t}}, och spår {uid: {punkt: krypterad}} -> {uid: {punkt: {lat, lng, t}}}
+const decPos = (gid, hid, m) => Object.fromEntries(Object.entries(m || {}).map(([u, v]) => [u, posDec(gid, hid, u, v, 'pos')]).filter(x => x[1]));
+const decTrail = (gid, hid, u, m) => Object.fromEntries(Object.entries(m || {}).filter(([k]) => k !== 'last').map(([k, v]) => [k, posDec(gid, hid, u, v, 'trail')]).filter(x => x[1]));
 async function pump(failPage){
   for(const s of subs.slice()){
     if(!subs.includes(s)) continue;
@@ -118,7 +137,7 @@ window.Capacitor = {
 window.__natEmit = (lat, lng, acc) => Object.values(window.__nat.cbs).forEach(cb => cb({latitude:lat, longitude:lng, accuracy:acc, time:Date.now()}));
 window.__natErr = code => { const cbs = window.__nat.cbs; window.__nat.cbs = {}; Object.values(cbs).forEach(cb => cb(null, {code, message:'Permission denied.'})); };`;
 async function mkPage(browser, who, hash, opts){
-  opts = Object.assign({}, opts || {}); const native = opts.native, appCheck = opts.appCheck, folds = opts.folds; delete opts.native; delete opts.appCheck; delete opts.folds;
+  opts = Object.assign({}, opts || {}); const native = opts.native, appCheck = opts.appCheck, folds = opts.folds, ask4g = opts.ask4g; delete opts.native; delete opts.appCheck; delete opts.folds; delete opts.ask4g;
   const ctx = await browser.newContext(Object.assign({viewport:{width:1280, height:900}, geolocation:{latitude:58.72, longitude:14.61, accuracy:12}, permissions:['geolocation', 'accelerometer', 'gyroscope', 'magnetometer']}, opts || {}));
   await ctx.route('**/*', r => { const u = r.request().url();
     if(u.includes('firebase-app-compat')) return r.fulfill({status:200, contentType:'text/javascript', body:FAKE});
@@ -132,6 +151,8 @@ async function mkPage(browser, who, hash, opts){
     return r.fulfill({status:200, contentType:'image/png', body:tile}); });
   if(native) await ctx.addInitScript(NATIVE);
   await ctx.addInitScript(() => { window.__jkIntroSeen = true; });   // introduktionen är redan visad (se tests/offline.py)
+  // Frågan om positionen får delas via mobilnätet är redan besvarad med ja, utom när testet vill se frågan (ask4g)
+  if(!ask4g) await ctx.addInitScript(() => { try { if(localStorage.getItem('jk.share4g') === null) localStorage.setItem('jk.share4g', 'yes'); } catch(e){} });
   // App Check: av i testerna (tom nyckel), utom 'baked' = appens inbyggda nyckel, eller en egen testnyckel
   if(appCheck !== 'baked') await ctx.addInitScript(k => { window.JK_APPCHECK = k; }, appCheck || '');
   // Allt som sidans Content-Security-Policy stoppar samlas här (ska vara tomt)
@@ -139,6 +160,7 @@ async function mkPage(browser, who, hash, opts){
   await ctx.addInitScript(() => { try { if(!localStorage.getItem('faltkartan.fb')) localStorage.setItem('faltkartan.fb', JSON.stringify({apiKey:'k', databaseURL:'https://x.firebasedatabase.app', projectId:'x'})); } catch(e){} });
   const page = await ctx.newPage(); page.errs = [];
   page.on('pageerror', e => page.errs.push(String(e)));
+  await page.exposeFunction('__hkNote', (id, hex, kid) => { KEYS[id] = {kid, key:posKey(Buffer.from(hex, 'hex'))}; });
   await page.exposeFunction('__fbSub', async (uid, id, p) => { if(!canRead(uid, p)){ await page.evaluate(i => window.__fbDeny(i), id).catch(() => {}); return; } const j = JSON.stringify(valAt(p)); subs.push({page, id, path:p, uid, last:j}); await page.evaluate(([i, v]) => window.__fbEmit(i, v), [id, JSON.parse(j)]).catch(() => {}); });
   await page.exposeFunction('__fbUnsub', id => { const i = subs.findIndex(s => s.page === page && s.id === id); if(i >= 0) subs.splice(i, 1); });
   // Appens HTTP: Firebase REST (PUT och POST med ?auth=<ID-token>) och förnyelse av ID-token (securetoken.googleapis.com)
@@ -355,7 +377,7 @@ async function inviteRevokeAll(){
   // ---- Ingen jakt: inga positioner ----
   await team(A, 'jakt');
   check(await A.locator('#shareToggle').isDisabled() && (await A.innerText('#posCount')).includes('bara delas och ses medan en jakt pågår'), 'utan pågående jakt går det inte att dela position');
-  const noHunt = await A.evaluate(g => firebase.database().ref('groups/' + g + '/huntPos/xx/alice').set({lat:1, lng:1, t:1}).then(() => 'ok', () => 'denied'), gid);
+  const noHunt = await A.evaluate(g => firebase.database().ref('groups/' + g + '/huntPos/xx/alice').set({e:'A'.repeat(60), k:'0123456789abcdef', t:1}).then(() => 'ok', () => 'denied'), gid);
   check(noHunt === 'denied', 'utan pågående jakt nekas skrivning av position direkt mot databasen');
   // ---- Jakt med gäståtkomst ----
   await go(A, 'filter'); await A.locator('#paneFilter [data-act="area-edit"]').first().click(); await W(A, 200);
@@ -380,7 +402,7 @@ async function inviteRevokeAll(){
   { const at = await A.innerText('#paneJakt'); check(at.includes('Du har en inbjudan att svara på') && at.includes('Startas av jaktledaren'), 'Alice ser den planerade jakten som en inbjudan under Jakt'); }
   await team(A, 'plan');
   check((await A.innerText('#paneJakt')).toUpperCase().includes('PLANERAD'), 'jaktlagets flik Planera visar den planerade jakten');
-  check(await A.evaluate(([g, h]) => firebase.database().ref('groups/' + g + '/huntPos/' + h + '/alice').set({lat:1, lng:1, t:Date.now(), name:'A'}).then(() => 'ok', () => 'denied'), [gid, hid]) === 'denied', 'positioner kan inte delas innan jakten har startat');
+  check(await A.evaluate(([g, h]) => firebase.database().ref('groups/' + g + '/huntPos/' + h + '/alice').set({e:'A'.repeat(60), k:'0123456789abcdef', t:Date.now()}).then(() => 'ok', () => 'denied'), [gid, hid]) === 'denied', 'positioner kan inte delas innan jakten har startat');
   check(await B.locator(`[data-j="hunt-start"][data-h="${hid}"]`).count() === 1 && await A.locator(`[data-j="hunt-start"]`).count() === 1, 'jaktledare och admin har knappen Starta jakten');
   await B.click(`[data-j="hunt-start"][data-h="${hid}"]`); await W(B, 600);
   await team(B, 'jakt');
@@ -459,6 +481,7 @@ async function inviteRevokeAll(){
     await pick(pA, '[data-pm="u:alice"]');
     check(st(pA).uid === 'alice' && !st(pB).who && !st(pB).uid && await isFree(pB) && (await B.innerText('#planMapBar')).includes('1 av 2 pass'), 'placeras samma person på ett annat pass flyttas hen, och det gamla passet blir ledigt');
     await pick(pA, '[data-pm=""]');
+    await waitFor(async () => !st(pA).uid && await isFree(pA), 3000);
     check(!st(pA).who && !st(pA).uid && await isFree(pA) && await isFree(pB) && (await B.innerText('#planMapBar')).includes('0 av 2 pass'), 'Ingen gör passet ledigt, och ett ledigt pass ser ut som en vanlig nål');
     await pick(pA, '[data-pm="u:anon-carl"]');
     await B.click(icon(pB)); await W(B, 200); await B.fill('#pmName', 'Kalle utan app'); await B.click('#pmForm button'); await W(B, 500);
@@ -894,7 +917,7 @@ async function inviteRevokeAll(){
   await C.context().setGeolocation({latitude:58.72, longitude:14.61, accuracy:12});
   await C.evaluate(() => __fk.showMe(58.72, 14.61, 12)); await W(C, 600);
   // ---- Jag deltar: positionen delas automatiskt ----
-  const hp = () => ((data.groups[gid].huntPos || {})[hid] || {});
+  const hp = () => decPos(gid, hid, (data.groups[gid].huntPos || {})[hid]);   // avkrypterade
   await W(C, 900);
   check(hp()['anon-carl'] && await C.isChecked('#shareToggle') && (await C.innerText('#paneJakt')).includes('delas automatiskt'), 'gästen som gått med via jaktkoden delar sin position automatiskt under jakten');
   await team(A, 'jakt');
@@ -1126,6 +1149,27 @@ async function inviteRevokeAll(){
     check(st.sh && st.auto && st.vis, `Alice delar redan automatiskt (hon deltar), och då finns Fickläge-knappen på kartan (${JSON.stringify(st)})`); }
   await team(A, 'jakt'); await A.locator('#shareToggle').check({force:true}); await W(A, 900);
   check(hp().alice && Math.abs(hp().alice.lat - 58.72) < 1e-6 && !data.groups[gid].positions, 'Alice delar sin position i den pågående jakten');
+  // Krypterat: databasen har bara e (chiffertext), k (nyckelns id) och t. Nyckeln finns bara krypterad till enheterna.
+  { const raw = data.groups[gid].huntPos[hid].alice, hk = (data.groups[gid].huntKey || {})[hid] || {}, j = JSON.stringify(data.groups[gid].huntPos[hid]) + JSON.stringify(data.groups[gid].huntTrail || {});
+    check(Object.keys(raw).sort().join() === 'e,k,t' && raw.k === hk.kid && !/58\.72|14\.61|Alice|Carl/.test(j), 'positioner och spår ligger krypterade i databasen, utan koordinater eller namn i klartext');
+    const devs = Object.values(hk.w || {}).reduce((n, d) => n + Object.keys(d || {}).length, 0);
+    check(/^[0-9a-f]{16}$/.test(hk.kid || '') && devs >= 3 && Object.values(hk.w || {}).every(d => Object.values(d).every(x => x.k === hk.kid && x.w.length > 40)), `jaktens nyckel har lämnats över, krypterad, till deltagarnas enheter (${devs})`); }
+  // ---- Frågan om positionen får delas via mobilnätet ----
+  { const Q = await mkPage(browser, 'alice', undefined, {ask4g:true});
+    await go(Q, 'konto'); await Q.click('[data-j="login-google"]');
+    await waitFor(async () => await Q.evaluate(() => !!document.getElementById('share4gYes')), 8000);
+    const ask = await Q.evaluate(() => { const m = document.querySelector('.modal'); return m ? m.innerText : ''; });
+    check(ask.includes('Dela din position via mobilnätet?') && ask.includes('bara de som är med i jakten kan läsa den') && ask.includes('Ja, dela') && !(await Q.evaluate(() => __fk.cloud.sharing)), 'jägaren får frågan om att dela via mobilnätet när jakten startar, och inget delas innan hen svarat');
+    await Q.click('#share4gNo'); await W(Q, 600);
+    const n1 = await Q.evaluate(() => ({sh:__fk.cloud.sharing, v:localStorage.getItem('jk.share4g'), c:document.getElementById('popShare4g').checked, note:document.getElementById('share4gNote').textContent, modal:!!document.querySelector('.modal')}));
+    check(!n1.sh && n1.v === 'no' && !n1.c && n1.note.includes('Delas inte') && !n1.modal, `svarar hen nej delas positionen inte, svaret sparas och syns under Inställningar (${JSON.stringify(n1)})`);
+    await Q.evaluate(() => { const c = document.getElementById('popShare4g'); c.checked = true; c.dispatchEvent(new Event('change', {bubbles:true})); }); await W(Q, 900);
+    const n2 = await Q.evaluate(() => ({sh:__fk.cloud.sharing, v:localStorage.getItem('jk.share4g'), note:document.getElementById('share4gNote').textContent}));
+    check(n2.sh && n2.v === 'yes' && n2.note.includes('Delas när en jakt'), `slår hen på valet under Inställningar börjar positionen delas (${JSON.stringify(n2)})`);
+    await Q.evaluate(() => __fk.stopSharing(true));
+    for(let i = subs.length - 1; i >= 0; i--) if(subs[i].page === Q) subs.splice(i, 1);
+    check(!Q.errs.length, 'frågan om mobilnätet: inga JS-fel ' + Q.errs.join(' | '));
+    await Q.context().close(); }
   check(await B.locator('.pos-icon').count() === 2 && await C.locator('.pos-icon').count() === 1 && await A.locator('.pos-icon').count() === 1, 'Bob ser Alice och Carl, Carl ser Alice, Alice ser Carl men inte sig själv');
   await C.locator('#shareToggle').check({force:true}); await W(C, 900);
   check(await A.locator('.pos-icon').count() === 1 && (await A.innerText('#posCount')).startsWith('1 person'), 'gästens position syns för laget');
@@ -1205,7 +1249,7 @@ async function inviteRevokeAll(){
   const tr = () => (((data.groups[gid].huntTrail || {})[hid] || {}).alice || {});
   check(Object.keys(tr()).length >= 1, 'Alices spårpunkt sparas i jakten');
   // Äldre punkter läggs direkt i databasen (reglerna tar bara emot en ny punkt i taget, se regeltesterna)
-  { const now = Date.now(); Object.assign(data.groups[gid].huntTrail[hid].alice, {o1:{lat:58.7150, lng:14.5950, t:now - 20 * 60000}, o2:{lat:58.7155, lng:14.5955, t:now - 19 * 60000}, o3:{lat:58.7180, lng:14.5980, t:now - 10 * 60000}, o4:{lat:58.7185, lng:14.5985, t:now - 9 * 60000}}); await pump(); } await W(B, 600);
+  { const now = Date.now(), P = (lat, lng, t) => posEnc(gid, hid, 'alice', t, {lat, lng}, 'trail'); Object.assign(data.groups[gid].huntTrail[hid].alice, {o1:P(58.7150, 14.5950, now - 20 * 60000), o2:P(58.7155, 14.5955, now - 19 * 60000), o3:P(58.7180, 14.5980, now - 10 * 60000), o4:P(58.7185, 14.5985, now - 9 * 60000)}); await pump(); } await W(B, 600);
   const aliceColor = await B.evaluate(() => __fk.personColor('alice'));
   const lines = (P, c) => P.evaluate(c => { let n = 0; __fk.map.eachLayer(l => { if(l instanceof L.Polyline && !(l instanceof L.Polygon) && l.options.color === c) n++; }); return n; }, c);
   const minLat = (P, c) => P.evaluate(c => { let m = 99; __fk.map.eachLayer(l => { if(l instanceof L.Polyline && !(l instanceof L.Polygon) && l.options.color === c) l.getLatLngs().forEach(p => { m = Math.min(m, p.lat); }); }); return m; }, c);
@@ -1218,7 +1262,7 @@ async function inviteRevokeAll(){
   check(await minLat(B, aliceColor) > 58.719, 'med 5 minuter syns inte punkter som är 10 och 20 minuter gamla');
   await setMin(B, 15); await W(B, 300);
   check(await lines(B, aliceColor) === 2 && Math.abs(await minLat(B, aliceColor) - 58.718) < 1e-6 && (await B.innerText('#trailMinTxt')) === '15 min' && (await st(B)).settings.trailMin === 15, 'med 15 minuter syns spåret från 10 minuter sedan, och valet sparas');
-  const forged = await B.evaluate(([g, h]) => firebase.database().ref('groups/' + g + '/huntTrail/' + h + '/alice').push({lat:1, lng:1, t:Date.now()}).then(() => 'ok', () => 'denied'), [gid, hid]);
+  const forged = await B.evaluate(([g, h]) => firebase.database().ref('groups/' + g + '/huntTrail/' + h + '/alice').push({e:'A'.repeat(60), k:'0123456789abcdef', t:Date.now()}).then(() => 'ok', () => 'denied'), [gid, hid]);
   check(forged === 'denied', 'man kan inte skriva i någon annans spår');
   // ---- Viltobservationer ----
   check(await B.isVisible('#btnObs') && await C.isVisible('#btnObs'), 'kikaren syns under pågående jakt, även för gästen');
@@ -1288,7 +1332,7 @@ async function inviteRevokeAll(){
   const watch = (await nat('JaktGps', 'start'))[0];
   check(watch && watch.opts.title === 'Jaktkartan delar din position' && watch.opts.interval === 10000 && !(await nat('BackgroundGeolocation', 'addWatcher')).length && (await BN.evaluate(() => window.__nat.wake)) === 0 && (await BN.innerText('#paneJakt')).includes('även med släckt skärm'), 'delningen använder appens egen GPS i bakgrunden, var 10:e sekund, med en fast avisering och utan att hålla skärmen tänd');
   await BN.evaluate(() => window.__natEmit(58.7215, 14.6115, 6)); await W(BN, 700);
-  const bp = () => hp().bob || {}, btr = () => Object.values(((data.groups[gid].huntTrail || {})[hid] || {}).bob || {}).filter(p => typeof p.lat === 'number');
+  const bp = () => hp().bob || {}, btr = () => Object.values(decTrail(gid, hid, 'bob', ((data.groups[gid].huntTrail || {})[hid] || {}).bob));
   const puts = await BN.evaluate(() => window.__nat.http.filter(h => h.method === 'PUT').map(h => h.url)), dbUrl = await BN.evaluate(() => __fk.cloud.cfg.databaseURL.replace(/\/+$/, ''));
   check(bp().lat === 58.7215 && bp().acc === 6 && bp().name === 'Bob Test' && btr().length === 1 && puts.length && puts[0].startsWith(`${dbUrl}/groups/${gid}/huntPos/${hid}/bob.json?auth=`), 'positionen och spåret skickas till Firebase REST med telefonens egen HTTP');
   { const ac = await BN.evaluate(() => window.__appCheck), rest = await BN.evaluate(() => window.__nat.http.filter(h => h.url.includes('.firebasedatabase.app/')).map(h => (h.headers || {})['X-Firebase-AppCheck']));
@@ -1673,10 +1717,13 @@ async function inviteRevokeAll(){
   await team(A, 'plan');
   check((await A.innerText('#paneJakt')).includes('Kvällsjakt') && (await A.innerText('#paneJakt')).includes('KOMMANDE'), 'och med kort och svarsknappar under Planera');
   await A.click(`[data-j="rsvp"][data-h="${h2}"]`); await W(A, 600); await team(A, 'jakt');
-  const hp2 = () => ((data.groups[gid].huntPos || {})[h2] || {});
+  const hp2 = () => decPos(gid, h2, (data.groups[gid].huntPos || {})[h2]);
   check(((data.groups[gid].huntRsvp || {})[h2] || {}).alice && !(await A.isChecked('#shareToggle')) && !hp2().alice, 'Alice deltar i kvällsjakten, men inget delas innan den startar');
   await A.waitForTimeout(Math.max(0, t2 + 9000 - Date.now()) + 1800);
-  check(await A.isChecked('#shareToggle') && hp2().alice && !hp().alice, 'när kvällsjakten startar delas Alices position automatiskt, bara i den jakten');
+  // Den första i jakten skapar jaktens nyckel, och positionen skickas när den finns (några sekunder)
+  await waitFor(async () => !!hp2().alice, 7000);
+  { const dbg = {tog:await A.isChecked('#shareToggle'), kid:(((data.groups[gid].huntKey || {})[h2]) || {}).kid || null, raw:!!((data.groups[gid].huntPos || {})[h2] || {}).alice, key:!!KEYS[gid + '/' + h2], old:!!hp().alice, hk:await A.evaluate(() => __fk.hkState()), sh:await A.evaluate(g => __fk.shareHuntsOf(g), gid), why:await A.evaluate(([g, h]) => __fk.hkWhy(g, h), [gid, h2]), pos:await A.evaluate(() => !!__fk.myPosNow()), sharing:await A.evaluate(() => __fk.cloud.sharing), w:Object.keys(((((data.groups[gid].huntKey || {})[h2]) || {}).w) || {}), mk:Object.keys(data.groups[gid].msgKeys || {})};
+    check(dbg.tog && hp2().alice && !dbg.old, `när kvällsjakten startar delas Alices position automatiskt, bara i den jakten ${JSON.stringify(dbg)}`); }
   await A.waitForTimeout(Math.max(0, t2 + 20000 - Date.now()) + 1800);
   check(!(await A.isChecked('#shareToggle')) && (await A.evaluate(() => __fk.cloud.sharing)) === false, 'när kvällsjakten är slut slutar delningen av sig själv');
   await team(B, 'jakt');
@@ -1689,9 +1736,9 @@ async function inviteRevokeAll(){
     data.groups[gid].members.alice.role = 'editor'; await pump(); await W(A, 300);
     const h9 = 'h9gammal', t9 = Date.now() - 3600000 - 70000;
     data.groups[gid].hunts[h9] = {name:'Gammal jakt', day:'2026-11-01', expires:t9, code:'GAMMAL99', by:'bob', created:t9 - 3600000};
-    for(const k of ['huntPos', 'huntTrail', 'huntMsg', 'huntCheck', 'huntPhone', 'huntObs']) (data.groups[gid][k] = data.groups[gid][k] || {})[h9] = {bob:{x:1}};
+    for(const k of ['huntPos', 'huntTrail', 'huntKey', 'huntMsg', 'huntCheck', 'huntPhone', 'huntObs']) (data.groups[gid][k] = data.groups[gid][k] || {})[h9] = {bob:{x:1}};
     await pump(); await W(A, 900);
-    const left = ['huntPos', 'huntTrail', 'huntMsg', 'huntCheck', 'huntPhone'].filter(k => (data.groups[gid][k] || {})[h9]);
+    const left = ['huntPos', 'huntTrail', 'huntKey', 'huntMsg', 'huntCheck', 'huntPhone'].filter(k => (data.groups[gid][k] || {})[h9]);
     check(!left.length && !!data.groups[gid].hunts[h9] && !!data.groups[gid].huntObs[h9], `en vanlig medlem tar bort en avslutad jakts positioner, spår, meddelanden, incheckningar och telefonnummer; jakten och observationerna lämnas åt jaktledaren ${left}`);
     delete data.groups[gid].hunts[h9]; delete data.groups[gid].huntObs[h9]; data.groups[gid].members.alice.role = 'admin'; await pump();
     await B.evaluate(() => { __fk.cloud.cleanAfter = 3600000; }); await W(A, 300); }
@@ -1710,7 +1757,7 @@ async function inviteRevokeAll(){
   check(!(await B.innerText('#toast')).includes('Du är inbjuden'), 'den som planerar jakten får ingen inbjudan till den');
   const h3 = Object.keys(data.groups[gid].hunts).find(k => data.groups[gid].hunts[k].day === futISO), H3 = () => data.groups[gid].hunts[h3];
   check(h3 && H3().manual && H3().expires === new Date(futD.getFullYear(), futD.getMonth(), futD.getDate(), 23, 58, 59).getTime() && H3().starts === H3().expires - 1000 && data.huntCodes[H3().code].hid === h3, 'jakten planeras för ett datum långt fram, med jaktkod');
-  check(await A.evaluate(([g, h]) => firebase.database().ref('groups/' + g + '/huntPos/' + h + '/alice').set({lat:1, lng:1, t:Date.now(), name:'A'}).then(() => 'ok', () => 'denied'), [gid, h3]) === 'denied', 'den planerade jakten tar inte emot positioner');
+  check(await A.evaluate(([g, h]) => firebase.database().ref('groups/' + g + '/huntPos/' + h + '/alice').set({e:'A'.repeat(60), k:'0123456789abcdef', t:Date.now()}).then(() => 'ok', () => 'denied'), [gid, h3]) === 'denied', 'den planerade jakten tar inte emot positioner');
   await go(A, 'jakt');
   check((await A.innerText('#paneJakt')).includes('Du har en inbjudan att svara på') && await A.locator(`#paneJakt .cal-row.me-invite [data-j="hunt-info"][data-h="${h3}"]`).count() >= 1, 'Alice ser inbjudan till den planerade jakten i Jakt-fliken');
   await A.click('[data-j="cal"]'); await W(A, 300);
@@ -1886,7 +1933,7 @@ async function inviteRevokeAll(){
   // ---- Avsluta jakten ----
   await B.click('[data-j="hunt-end"]'); await B.click('[data-j="hunt-end"]'); await W(B, 900);
   check(!data.groups[gid].hunts && !data.huntCodes && !(data.groups[gid].guests || {})['anon-carl'], 'jakten, koden och gästposten är borta');
-  check(!data.groups[gid].huntPos && !data.groups[gid].huntTrail && !data.groups[gid].huntObs && !data.groups[gid].huntPlan && !data.groups[gid].huntRsvp && !data.groups[gid].huntMsg && !data.groups[gid].huntCheck && !data.groups[gid].huntPhone && !(data.groups[gid].msgKeys || {})['anon-carl'], 'jaktens positioner, spår, observationer, plan, svar, meddelanden, telefonnummer och gästens nyckel raderades när jakten avslutades');
+  check(!data.groups[gid].huntPos && !data.groups[gid].huntTrail && !data.groups[gid].huntKey && !data.groups[gid].huntObs && !data.groups[gid].huntPlan && !data.groups[gid].huntRsvp && !data.groups[gid].huntMsg && !data.groups[gid].huntCheck && !data.groups[gid].huntPhone && !(data.groups[gid].msgKeys || {})['anon-carl'], 'jaktens positioner, spår, observationer, plan, svar, meddelanden, telefonnummer och gästens nyckel raderades när jakten avslutades');
   const arch = Object.entries(data.groups[gid].obsArchive || {}).filter(([k]) => k !== 'kx1').map(([, o]) => o);
   check(arch.length === 2 && arch.every(o => !o.by && !o.name && !o.note && o.hid === hid && o.kind === 'obs') && arch.map(o => o.sp + o.n).sort().join() === 'Rådjur2,Vildsvin1', 'observationerna arkiverades utan namn när jakten avslutades');
   // ---- Statistik över fällt vilt ----
@@ -1942,9 +1989,11 @@ async function inviteRevokeAll(){
     { const oldT = Date.now() - 2 * 86400000;
       data.groups[gid].obsArchive.kold1 = {sp:'Rådjur', n:1, lat:59.5, lng:15.6, t:oldT, hid:'hgammal', kind:'kill'}; await pump(); await W(A, 300);
       await A.evaluate(g => { const G = __fk.cloud.groups[g]; G.backfilled = false; __fk.hlogBackfill(G); }, gid); await W(A, 700);
+      // beskedet visas när skrivningen är bekräftad, vilket kan dröja på en långsam dator
+      await waitFor(async () => (await A.innerText('#toast')).includes('lades till i statistiken'), 4000);
       const k = (data.groups[gid].kills || {}).kold1, l = (data.groups[gid].huntLog || {}).hgammal, d = new Date(oldT), iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       check(k && k.sp === 'Rådjur' && k.hid === 'hgammal' && k.t === oldT && !k.shooter && l && l.name === 'Jakt' && l.day === iso && (await A.innerText('#toast')).includes('lades till i statistiken'),
-        `fällt vilt från en jakt som avslutades innan statistiken fanns förs över, och jakten läggs till (${JSON.stringify(k)} ${JSON.stringify(l)})`);
+        `fällt vilt från en jakt som avslutades innan statistiken fanns förs över, och jakten läggs till (${JSON.stringify(k)} ${JSON.stringify(l)} ${JSON.stringify(await A.innerText('#toast'))})`);
       await A.evaluate(g => __fk.openHuntLog(g, 'hgammal'), gid); await W(A, 300);
       await A.click('[data-hl="del"]'); check((await A.innerText('[data-hl="del"]')).includes('1 registrering'), 'Ta bort jakten säger hur mycket som tas bort');
       await A.click('[data-hl="del"]'); await W(A, 600);
@@ -2142,7 +2191,7 @@ async function inviteRevokeAll(){
       const same = {keys:Object.keys(d).sort().join() === 'areas,huntPlan,hunts,members,meta,pins,types', meta:cj(d.meta) === cj(G.meta), members:cj(d.members) === cj(G.members), areas:cj(d.areas) === cj(G.areas),
         pins:cj(d.pins) === cj(G.pins), types:cj(d.types) === cj(G.types), hunts:cj(d.hunts) === cj(G.hunts), plan:cj(d.huntPlan) === cj(G.huntPlan)};
       check(Object.values(same).every(Boolean) && Object.keys(d.pins[aid] || {}).length >= 2, `kopian har lagets namn, medlemmar, områden, nålar, typer, jakter och jaktplan (${JSON.stringify(same)})`);
-      check(!/huntPos|huntTrail|huntMsg|huntObs|huntCheck|huntPhone|msgKeys|sos/.test(JSON.stringify(Object.keys(d))) && (await O.evaluate(() => localStorage.getItem('jk.teamUid'))) === 'alice', 'positioner, spår, meddelanden och annan delad jaktdata sparas inte'); }
+      check(!/huntPos|huntTrail|huntKey|huntMsg|huntObs|huntCheck|huntPhone|msgKeys|sos/.test(JSON.stringify(Object.keys(d))) && (await O.evaluate(() => localStorage.getItem('jk.teamUid'))) === 'alice', 'positioner, spår, meddelanden och annan delad jaktdata sparas inte'); }
     // Tas man bort ur ett lag försvinner det ur kopian direkt
     delete data.userGroups.alice[gNew]; await pump(); await W(O, 300);
     check(await until(async () => { const r = await rec(); return r && r.groups[gid] && !r.groups[gNew]; }, 1000), 'ett lag man inte längre är med i tas bort ur kopian direkt');
