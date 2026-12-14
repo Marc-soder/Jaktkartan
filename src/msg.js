@@ -81,8 +81,8 @@ async function msgDecrypt(g, m){
 
 /* Publicera min nyckel i laget (och uppdatera namnet). Gäster märker nyckeln med sin jakt. */
 async function msgPublish(g){
-  // g.leaving: gästen håller på att lämna jakten, och nyckeln ska inte läggas tillbaka
-  if(!fb || !cloud.user || !g || g.leaving || !msgCryptoOk()) return;
+  // g.leaving: gästen håller på att lämna jakten, och nyckeln ska inte läggas tillbaka (eraseBusy: kontot raderas)
+  if(!fb || !cloud.user || !g || g.leaving || eraseBusy || !msgCryptoOk()) return;
   if(g.kind === 'member' ? !(g.members || {})[myUid()] : !(g.guest && g.guest.hid)) return;
   let me; try { me = await myMsgKey(); } catch(e){ return; }
   const cur = ((g.msgKeys || {})[myUid()] || {})[me.did], hid = g.kind === 'guest' ? g.guest.hid : null;
@@ -158,12 +158,16 @@ function hkSync(g, hid){
   // Utan uppkoppling blir en skrivning aldrig klar: släpp efter 20 s så att nästa försök inte fastnar bakom den
   Promise.race([hkStep(g, hid), new Promise(r => setTimeout(r, 20000))]).catch(() => {}).then(() => { const again = hkRun[id] === 2; delete hkRun[id]; if(again) hkSync(g, hid); });
 }
+const hkWhyLog = {};   // felsökning: varför hkStep avbröts senast
 async function hkStep(g, hid){
   const id = g.id + '/' + hid;
-  if(!fb || !cloud.user || !msgCryptoOk() || !inHunt(g, hid) || !huntLive((g.hunts || {})[hid])) return;
-  const d = (g.huntKey || {})[hid]; if(d === undefined) return;   // nyckelposten är inte läst än
+  hkWhyLog[id] = 'start';
+  if(!fb || !cloud.user || !msgCryptoOk() || !inHunt(g, hid) || !huntLive((g.hunts || {})[hid])){ hkWhyLog[id] = 'notlive'; return; }
+  const d = (g.huntKey || {})[hid]; if(d === undefined){ hkWhyLog[id] = 'undef'; return; }   // nyckelposten är inte läst än
+  hkWhyLog[id] = 'mykey';
   const me = await myMsgKey(), w = (d && d.w) || {}, kid = d && d.kid;
-  if(!((g.msgKeys || {})[myUid()] || {})[me.did]) return;   // min enhets nyckel är inte publicerad än (msgPublish)
+  if(!((g.msgKeys || {})[myUid()] || {})[me.did]){ hkWhyLog[id] = 'nopub'; return; }   // min enhets nyckel är inte publicerad än (msgPublish)
+  hkWhyLog[id] = kid ? 'have-kid' : 'create';
   let cur = hk[id];
   if(cur && cur.kid && cur.kid !== kid) cur = hk[id] = null;   // nyckeln har bytts
   const base = `groups/${g.id}/huntKey/${hid}`;
@@ -173,6 +177,7 @@ async function hkStep(g, hid){
     if(prev) upd.prev = prev;   // byte av nyckel (bara jaktledare): det gamla id:t måste anges
     await fb.db.ref(base).update(upd);
     hk[id] = {kid:nk, key:await hkPosKey(raw), raw};
+    hkWhyLog[id] = 'created';
     hkReady(g, hid);
   };
   if(!kid){ await create(); return; }
@@ -188,6 +193,7 @@ async function hkStep(g, hid){
     if(!cur || !cur.key){
       if(!cur) cur = hk[id] = {wait:Date.now()};
       // Ingen har lämnat över nyckeln: en jaktledare skapar en ny
+      hkWhyLog[id] = 'nowrap:' + (mine ? (mine.k === kid) + '/' + Object.values((g.msgKeys || {})[mine.by] || {}).some(x => x && x.k === mine.spk) : 'none');
       if(g.kind === 'member' && canLeadGroup(g) && Date.now() - cur.wait > HK_RESCUE_MS){ hk[id] = null; await create(kid); }
       return;
     }

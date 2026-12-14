@@ -68,7 +68,11 @@ window.firebase = (function(){
   const uid = () => user ? user.uid : null;
   window.__popup = 0; window.__od = 0; window.__tokLife = 3600;
   const jwt = u => 'h.' + btoa(JSON.stringify({uid:u, exp:Math.floor(Date.now() / 1000) + window.__tokLife})).replace(/=+$/, '').replace(/[+]/g, '-').replace(/[/]/g, '_') + '.s';
-  const mkUser = o => Object.assign({refreshToken:'rt-' + o.uid, getIdToken(){ return Promise.resolve(jwt(o.uid)); }}, o);
+  // Radera mitt konto: ny inloggning (window.__reauthFail = felkod låtsas att den avbryts) och radering av kontot
+  const reauth = () => { window.__reauth = (window.__reauth || 0) + 1; const f = window.__reauthFail; return f ? Promise.reject(Object.assign(new Error(f), {code:f})) : Promise.resolve(); };
+  const mkUser = o => Object.assign({refreshToken:'rt-' + o.uid, getIdToken(){ return Promise.resolve(jwt(o.uid)); },
+    reauthenticateWithPopup: reauth, reauthenticateWithCredential: c => c && c.idToken === 'google-' + who ? reauth() : Promise.reject(new Error('auth/invalid-credential')),
+    delete(){ window.__deleted = (window.__deleted || 0) + 1; user = null; fire(); return Promise.resolve(); }}, o);
   const google = () => { user = mkUser({uid:who, displayName:who[0].toUpperCase() + who.slice(1) + ' Test', email:who + '@example.se', isAnonymous:false}); fire(); return Promise.resolve(); };
   const auth = { get currentUser(){ return user; }, onAuthStateChanged(cb){ cbs.push(cb); setTimeout(() => cb(user), 0); },
     signInWithPopup(){ window.__popup++; return google(); },
@@ -1718,7 +1722,7 @@ async function inviteRevokeAll(){
   await A.waitForTimeout(Math.max(0, t2 + 9000 - Date.now()) + 1800);
   // Den första i jakten skapar jaktens nyckel, och positionen skickas när den finns (några sekunder)
   await waitFor(async () => !!hp2().alice, 7000);
-  { const dbg = {tog:await A.isChecked('#shareToggle'), kid:(((data.groups[gid].huntKey || {})[h2]) || {}).kid || null, raw:!!((data.groups[gid].huntPos || {})[h2] || {}).alice, key:!!KEYS[gid + '/' + h2], old:!!hp().alice, hk:await A.evaluate(() => __fk.hkState()), sh:await A.evaluate(g => __fk.shareHuntsOf(g), gid), pos:await A.evaluate(() => !!__fk.myPosNow()), sharing:await A.evaluate(() => __fk.cloud.sharing), w:Object.keys(((((data.groups[gid].huntKey || {})[h2]) || {}).w) || {}), mk:Object.keys(data.groups[gid].msgKeys || {})};
+  { const dbg = {tog:await A.isChecked('#shareToggle'), kid:(((data.groups[gid].huntKey || {})[h2]) || {}).kid || null, raw:!!((data.groups[gid].huntPos || {})[h2] || {}).alice, key:!!KEYS[gid + '/' + h2], old:!!hp().alice, hk:await A.evaluate(() => __fk.hkState()), sh:await A.evaluate(g => __fk.shareHuntsOf(g), gid), why:await A.evaluate(([g, h]) => __fk.hkWhy(g, h), [gid, h2]), pos:await A.evaluate(() => !!__fk.myPosNow()), sharing:await A.evaluate(() => __fk.cloud.sharing), w:Object.keys(((((data.groups[gid].huntKey || {})[h2]) || {}).w) || {}), mk:Object.keys(data.groups[gid].msgKeys || {})};
     check(dbg.tog && hp2().alice && !dbg.old, `när kvällsjakten startar delas Alices position automatiskt, bara i den jakten ${JSON.stringify(dbg)}`); }
   await A.waitForTimeout(Math.max(0, t2 + 20000 - Date.now()) + 1800);
   check(!(await A.isChecked('#shareToggle')) && (await A.evaluate(() => __fk.cloud.sharing)) === false, 'när kvällsjakten är slut slutar delningen av sig själv');
@@ -2238,6 +2242,56 @@ async function inviteRevokeAll(){
     check(!left.lm && !left.name && !left.phone && !left.keep && !left.wipe && !left.user && left.cfg === before && !(await rec()),
       `rensa enheten tar bort Lantmäteriets inloggning, namn, telefonnummer, lagkopian och inloggningen, men behåller Firebase-konfigurationen (${JSON.stringify(left)})`);
     check(!O.errs.length, `rensa enheten: inga JS-fel ${O.errs.slice(0, 2)}`); }
+  // ---- Radera mitt konto ----
+  { const t0 = Date.now(), DEL = 'Raderad användare', X = 'gdel';
+    data.groups[X] = {meta:{name:'Raderlaget', owner:'olle', created:1}, members:{olle:{role:'admin', name:'Olle'}, ada:{role:'admin', name:'Ada'}, kalle:{role:'editor', name:'Kalle'}},
+      hunts:{f:{name:'Framtida', day:'2030-01-05', starts:t0 + 86400000, expires:t0 + 2 * 86400000, code:'DELHUNT1', by:'olle', created:1, areas:{}, species:{}}},
+      huntRsvp:{f:{kalle:{name:'Kalle', t:1}, ada:{name:'Ada', t:1}}},
+      huntLog:{h0:{name:'Gammal', day:'2026-11-02', people:{kalle:{name:'Kalle'}, ada:{name:'Ada'}}}},
+      kills:{k1:{sp:'alg', n:1, t:t0 - 86400000, shooter:'Kalle', hid:'h0'}, k2:{sp:'alg', n:1, t:t0 - 86400000, shooter:'Ada', hid:'h0'}},
+      gear:{kalle:{name:'Kalle', gun:'kula'}},
+      huntPlan:{f:{stands:{p1:{uid:'kalle', who:'Kalle', no:3}, p2:{uid:'ada', who:'Ada'}}, routes:{r1:{kind:'hund', pts:'58.70,14.60;58.71,14.61', uid:'kalle', who:'Kalle'}}}},
+      msgKeys:{kalle:{dk:{k:'x'.repeat(60), name:'Kalle', t:1}}}, sos:{}};
+    for(const u of ['olle', 'ada', 'kalle']){ data.userGroups[u] = Object.assign({}, data.userGroups[u] || {}, {[X]:'member'}); }
+    data.profiles = Object.assign({}, data.profiles, {kalle:{phone:'070-123 45 67', share:true}});
+    await pump();
+    const K = await mkPage(browser, 'kalle'); await go(K, 'konto'); await K.click('[data-j="login-google"]'); await W(K, 700);
+    await K.evaluate(() => { localStorage.setItem('jk.lm', JSON.stringify({u:'a', p:'b'})); localStorage.setItem('faltkartan.name', 'Kalle'); });
+    check(await K.isVisible('[data-erase="open"]'), 'konto: Radera mitt konto finns i Mitt konto för den som loggat in med Google');
+    await K.click('[data-erase="open"]'); await W(K, 200);
+    const txt = await K.innerText('.modal');
+    check(txt.includes('Raderlaget') && txt.includes(DEL) && txt.includes('RADERA'), 'konto: rutan visar lagen, vad som händer med namnet och att man skriver RADERA');
+    await K.fill('#eraseWord', 'radder'); await K.click('#eraseGo'); await W(K, 300);
+    check(await K.evaluate(() => window.__reauth || 0) === 0 && data.groups[X].members.kalle, 'konto: fel ord raderar inget och frågar inte Google');
+    await K.evaluate(() => { window.__reauthFail = 'auth/popup-closed-by-user'; }); await K.fill('#eraseWord', 'RADERA'); await K.click('#eraseGo'); await W(K, 500);
+    check(await K.evaluate(() => window.__reauth) === 1 && data.groups[X].members.kalle && data.userGroups.kalle && (data.groups[X].msgKeys || {}).kalle && !(await K.evaluate(() => window.__deleted || 0)), 'konto: avbryts den nya inloggningen raderas inget');
+    await K.evaluate(() => { window.__reauthFail = null; }); await K.click('#eraseGo');
+    check(await waitFor(() => K.evaluate(() => (window.__deleted || 0) === 1), 30000), 'konto: kontot raderas i Firebase efter ny inloggning');
+    const G = data.groups[X];
+    check(!G.members.kalle && !(data.userGroups || {}).kalle && !(data.profiles || {}).kalle && !((data.trials || {}).kalle || {}).name && !(G.msgKeys || {}).kalle && !((G.huntRsvp || {}).f || {}).kalle && !(G.gear || {}).kalle,
+      'konto: medlemskap, lagen, profil, meddelandenycklar, svar och utrustning är borttagna');
+    check(G.huntLog.h0.people.kalle.name === DEL && G.huntLog.h0.people.ada.name === 'Ada' && G.kills.k1.shooter === DEL && G.kills.k2.shooter === 'Ada', 'konto: namnet i jaktloggen och som skytt är Raderad användare, de andras namn är kvar');
+    check(!G.huntPlan.f.stands.p1.uid && !G.huntPlan.f.stands.p1.who && G.huntPlan.f.stands.p1.no === 3 && G.huntPlan.f.stands.p2.uid === 'ada' && !G.huntPlan.f.routes.r1.who && G.huntPlan.f.routes.r1.pts,
+      'konto: namnet är borttaget ur jaktplanen, passen och vägarna finns kvar');
+    const loc = await K.evaluate(() => ({lm:localStorage.getItem('jk.lm'), name:localStorage.getItem('faltkartan.name'), tc:localStorage.getItem('jk.teamUid'), st:__fk.cloud.status}));
+    check(!loc.lm && !loc.name && !loc.tc && loc.st === 'out' && !(await st(K)).areas.some(a => a.gid === X), `konto: Lantmäteriet-inloggning, namn och lagkopia är borta från enheten (${JSON.stringify(loc)})`);
+    check(!K.errs.length, `konto: inga JS-fel ${K.errs.slice(0, 2)}`);
+    // Ägaren av ett lag måste lämna över det först
+    const O = await mkPage(browser, 'olle'); await go(O, 'konto'); await O.click('[data-j="login-google"]'); await W(O, 700);
+    await O.click('[data-erase="open"]'); await W(O, 200);
+    check((await O.innerText('.modal')).includes('Gör till ägare') && !(await O.locator('#eraseWord').count()), 'konto: den som äger ett lag får lämna över det först');
+    await closeModals(O); await team(O, 'med', X);
+    const btn = O.locator('[data-j="owner-set"]'); check(await btn.count() === 1 && (await btn.innerText()).includes('Ada'), 'konto: ägaren ser Gör till ägare vid den andra admin');
+    await btn.click(); await W(O, 100); await O.locator('[data-j="owner-set"]').click(); await W(O, 500);
+    check(data.groups[X].meta.owner === 'ada' && data.groups[X].members.olle.role === 'admin', 'konto: laget är överlämnat, den förra ägaren är admin');
+    await go(O, 'konto'); await O.click('[data-erase="open"]'); await W(O, 200); await O.fill('#eraseWord', 'RADERA'); await O.click('#eraseGo');
+    check(await waitFor(() => O.evaluate(() => (window.__deleted || 0) === 1), 30000) && !data.groups[X].members.olle && data.groups[X].meta.owner === 'ada', 'konto: efter överlämningen kan den förra ägaren radera sitt konto');
+    check(!O.errs.length, `konto: ägaren, inga JS-fel ${O.errs.slice(0, 2)}`);
+    // Appens ägare kan inte radera sitt konto i appen
+    const AO = await mkPage(browser, 'alice'); await go(AO, 'konto'); await AO.click('[data-j="login-google"]'); await W(AO, 700);
+    await AO.click('[data-erase="open"]'); await W(AO, 200);
+    check((await AO.innerText('.modal')).includes('ägare av den här Jaktkartan') && !(await AO.locator('#eraseWord').count()), 'konto: appens ägare kan inte radera sitt konto i appen');
+    for(const P of [K, O, AO]) await P.context().close(); }
   await browser.close(); server.close();
   console.log(`\n${passes} PASS, ${fails.length} FAIL` + (fails.length ? '\n' + fails.join('\n') : ''));
   process.exitCode = fails.length ? 1 : 0;
