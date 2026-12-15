@@ -810,9 +810,6 @@ input[type=color].color-opt::-webkit-color-swatch{border:0;border-radius:50%}
   <button class="ctrl" id="btnLayers" type="button" title="Bakgrund och svampkarta" aria-label="Bakgrund och svampkarta" aria-expanded="false">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2.5 8 12 13l9.5-5Z"/><path d="m2.5 12.5 9.5 5 9.5-5"/><path d="m2.5 17 9.5 5 9.5-5"/></svg>
   </button>
-  <button class="ctrl" id="btnFit" type="button" title="Visa alla synliga nålar" aria-label="Visa alla synliga nålar">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5v-5h5M15.5 3.5h5v5M20.5 15.5v5h-5M8.5 20.5h-5v-5"/><circle cx="12" cy="12" r="2.5"/></svg>
-  </button>
   <button class="ctrl" id="btnLocate" type="button" title="Min position" aria-label="Min position">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
   </button>
@@ -2414,7 +2411,6 @@ function fitAll(){
   const pad = bottomPad();
   map.fitBounds(L.latLngBounds(pts), {paddingTopLeft:[40,70], paddingBottomRight:[70, pad + 50], maxZoom:16});
 }
-$('#btnFit').addEventListener('click', fitAll);
 $('#btnZoomIn').addEventListener('click', () => map.zoomIn());
 $('#btnZoomOut').addEventListener('click', () => map.zoomOut());
 
