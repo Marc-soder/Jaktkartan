@@ -203,9 +203,10 @@ with sync_playwright() as p:
     check('NÅLAR UTAN OMRÅDE' in pg.inner_text('#findBox').upper() and pg.locator('#findBox .pin-row').count() == 1 and 'Saltsten vid vägen' in pg.inner_text('#findBox .pin-row'), f'nålar utan område listas under sökrutan ({pg.locator("#findBox .pin-row").count()} {pg.evaluate("__fk.state().pins.filter(p => !p.areaId).map(p => p.name)")})')
     pg.evaluate("(() => { const s = __fk.state(); s.pins = s.pins.filter(p => p.id !== 'na1'); __fk.renderAll(); })()")
 
-    # Visa alla
+    # Visa alla (används efter import och vid start; knappen är borttagen)
     pg.evaluate('__fk.map.setView([62,15],5)'); pg.wait_for_timeout(200)
-    pg.click('#btnFit'); pg.wait_for_timeout(600)
+    check(pg.locator('#btnFit').count() == 0, 'knappen Visa alla nålar är borttagen')
+    pg.evaluate('__fk.fitAll()'); pg.wait_for_timeout(600)
     z = pg.evaluate('__fk.map.getZoom()')
     inb = pg.evaluate('(() => { const b = __fk.map.getBounds(); return __fk.state().pins.every(p => b.contains([p.lat,p.lng])); })()')
     check(z >= 12 and inb, f'Visa alla zoomar till nålarna (zoom {z}, alla inom vy: {inb})')
@@ -701,7 +702,7 @@ with sync_playwright() as p:
         check(not errs, f'mobil {scheme}: inga JS-fel {errs[:2]}')
         ctx.close()
     # Kartknapparna på en liten telefon med statusrad och knapprad: alla i en kolumn när panelen är nedfälld, − alltid under +
-    ctx = context(br, viewport={'width': 362, 'height': 784}, device_scale_factor=1, is_mobile=True, has_touch=True)
+    ctx = context(br, viewport={'width': 362, 'height': 732}, device_scale_factor=1, is_mobile=True, has_touch=True)
     ctx.route('**/*', route)
     pg = ctx.new_page(); errs = []
     pg.on('pageerror', lambda e: errs.append(str(e)))
@@ -717,7 +718,7 @@ with sync_playwright() as p:
       document.querySelectorAll('.ctrls .ctrl').forEach(b => b.hidden = false); dispatchEvent(new Event('resize')); __fk.setSheet('peek', true)""")
     pg.wait_for_timeout(500)
     c1 = pg.evaluate(ctrls)
-    check(c1['n'] == 11 and c1['cols'] == 1 and c1['over'] == 0 and 36 <= c1['cs'] < 44 and c1['w'] == c1['cs'] and c1['zoom'] and c1['right'], f'alla elva knappar ryms i en kolumn ovanför plusknappen när panelen är nedfälld, lite mindre, och − ligger under + {c1}')
+    check(c1['n'] == 10 and c1['cols'] == 1 and c1['over'] == 0 and 36 <= c1['cs'] < 44 and c1['w'] == c1['cs'] and c1['zoom'] and c1['right'], f'alla tio knappar ryms i en kolumn ovanför plusknappen när panelen är nedfälld, lite mindre, och − ligger under + {c1}')
     pg.screenshot(path=f'{SHOTS}/m_ctrls_peek.png')
     pg.evaluate("__fk.setSheet('half', true)"); pg.wait_for_timeout(500)
     c2 = pg.evaluate(ctrls)
