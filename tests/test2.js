@@ -1232,18 +1232,25 @@ async function inviteRevokeAll(){
   await B.click('#followChip'); await W(B, 200);
   check(!(await B.isVisible('#followChip')) && (await B.evaluate(() => __fk.follow.uid)) === null, 'Sluta i etiketten slutar följa');
   await B.evaluate(v => { __fk.map.closePopup(); __fk.map.setView([v[0], v[1]], v[2], {animate:false}); }, viewB); await W(B, 200);
-  // Inte hörd av på 5 minuter: markeras på kartan, i listan och i rutan. Allt i ett synkront steg, så att en ny position
+  // Inte hörd av på 5 minuter: "senast sedd" på kartan, i listan och i rutan. Efter 95 minuter ligger markören kvar
+  // (den tas bort först när delningen stoppas eller jakten slutar). Allt i ett synkront steg, så att en ny position
   // från servern (som ritar om kartan) inte hinner emellan.
   { const r = await B.evaluate(([g, h]) => {
       const G = __fk.cloud.groups[g], old = G.huntPos[h]['anon-carl'];
-      G.huntPos[h]['anon-carl'] = Object.assign({}, old, {t:Date.now() - 7 * 60000}); __fk.renderPositions();
       const q = s => { const e = document.querySelector(s); return e ? e.innerText : ''; };
-      const out = {lost:document.querySelectorAll('.pos-icon.lost').length, ok:document.querySelectorAll('.pos-icon:not(.lost)').length, name:q('.pos-icon.lost .pos-name'), chip:q('#posChips .pos-chip.lost'), cnt:q('#posCount')};
-      const m = __fk.posMarkers()['anon-carl']; m.openPopup(); out.pop = q('.leaflet-popup'); m.closePopup();
+      const look = min => {
+        G.huntPos[h]['anon-carl'] = Object.assign({}, old, {t:Date.now() - min * 60000}); __fk.renderPositions();
+        const out = {lost:document.querySelectorAll('.pos-icon.lost').length, ok:document.querySelectorAll('.pos-icon:not(.lost)').length, name:q('.pos-icon.lost .pos-name'), chip:q('#posChips .pos-chip.lost'), cnt:q('#posCount')};
+        const m = __fk.posMarkers()['anon-carl']; if(m){ m.openPopup(); out.pop = q('.leaflet-popup'); m.closePopup(); }
+        return out; };
+      const r = {a:look(7), b:look(95)};
       G.huntPos[h]['anon-carl'] = old; __fk.renderPositions();
-      return out; }, [gid, hid]);
-    check(r.lost === 1 && r.ok === 1 && r.name.includes('7 min') && r.chip.includes('inte hörd på 7 min') && r.cnt.includes('En har inte hörts av') && r.pop.includes('Inte hörd av på 7 min'),
-      `den som inte hörts av på 5 minuter markeras på kartan, i listan och i rutan (${r.name} | ${r.chip.replace('\n', ' ')} | ${r.cnt})`); }
+      return r; }, [gid, hid]);
+    const {a, b} = r;
+    check(a.lost === 1 && a.ok === 1 && a.name.includes('sedd för 7 min sedan') && a.chip.includes('senast sedd för 7 min sedan') && a.cnt.includes('En har inte hörts av') && a.pop.includes('Senast sedd för 7 min sedan (kl. '),
+      `den som inte hörts av på 5 minuter visas som senast sedd på kartan, i listan och i rutan (${a.name} | ${a.chip.replace('\n', ' ')} | ${a.cnt})`);
+    check(b.lost === 1 && b.name.includes('sedd för 1 h 35 min sedan') && b.chip.includes('senast sedd för 1 h 35 min sedan') && (b.pop || '').includes('Senast sedd för 1 h 35 min sedan'),
+      `efter 95 minuter ligger markören kvar som senast sedd (${b.name} | ${b.chip.replace('\n', ' ')})`); }
   await B.evaluate(v => { __fk.map.closePopup(); __fk.map.setView([v[0], v[1]], v[2], {animate:false}); }, viewB); await W(B, 200);
   // ---- Spår ----
   const tr = () => (((data.groups[gid].huntTrail || {})[hid] || {}).alice || {});
