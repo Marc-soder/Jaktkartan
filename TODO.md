@@ -102,8 +102,8 @@ Prioritet: **H** = bör fixas snart, **M** = värt att göra, **L** = när tid f
 ## Konton och betalning per användare (steg 1 klart)
 
 Målet är att vem som helst ska kunna skapa ett jaktlag, och att varje användare betalar för sig, så att appen kan säljas.
-Bakgrund och kostnader: Claude Doc "Jaktkartan: konton och betalning per jaktlag" (december 2026). Den skrevs för
-betalning per lag; besluten nedan gäller före dokumentet.
+Bakgrund och kostnader: ägarens Claude Doc om konton och betalning (december 2026), uppdaterat 2026-12-16 till
+betalning per användare. Besluten nedan gäller.
 
 ### Beslut (ägaren, 2026-12-14)
 - **Betalning per användare och år, via Stripe på webben.** Ungefärliga priser: vanlig användare 200–300 kr/år,
@@ -129,7 +129,8 @@ betalning per lag; besluten nedan gäller före dokumentet.
    adminbehörigheten.** Gäller alla senare steg; testas i `tests/test8.js` och `tests/test2.js`.
 2. Spärr per användare efter respit (14 dagar): obetald blir som gäst (se Beslut). SOS, läsa och exportera egna data, gå ur lag och ta bort konto fungerar
    alltid, och en pågående jakt får gå klart. Alla befintliga användare får `billing` först. Regler efter merge.
-3. Blaze, mappen `functions/`, tester mot Firebase-emulatorn utan nät, GitHub Action som deployar funktioner och regler.
+3. Blaze, mappen `functions/`, tester utan nät och utan Firebase-emulatorn, GitHub Action som deployar funktioner och regler.
+   Ägaren beslutade 2026-12-14 att vänta med Blaze.
 4. SOS-push: `pushTokens/$uid/$token`, funktion på `groups/$gid/sos/$uid`, FCM med hög prioritet,
    `@capacitor/push-notifications` och en notiskanal med larmljud (ny Android-version).
 5. Stripe: Checkout med nivåerna vanlig och hundförare, antal extra halsband, kundportal, webhook. Låtsassvar i testerna.
@@ -145,24 +146,38 @@ betalning per lag; besluten nedan gäller före dokumentet.
 
 Halsband och puck med egen firmware (byggs av ägaren och en kompis, inte i det här repot). Appen tar emot paketen från
 pucken via Bluetooth och delar dem via molnet. Specen och besluten ligger i ett delat dokument hos ägaren, inte i repot.
-Beslutat december 2026:
-- 24-byte-paket med AES-128-CTR och 4 byte HMAC, hop_limit utanför taggen, glidande fönster mot återspelning,
-  separata nycklar för kryptering och tagg. Chatt i ett längre paket på 44 byte (30 tecken, ISO 8859-1).
-- Hundens intervall: 10 s upp till 4 hundar, sedan antal hundar × 2,5 s. Jägarnas LoRa-intervall: antal jägare × 6 s,
-  minst 180 s, HopLimit 1. Allt tätare för jägare går via 4G.
-- Både hundarnas och jägarnas positioner är krypterade även i molnet. Bara jaktens deltagare har nyckeln.
+Där gäller senare beslut före tidigare. Beslutat december 2026 (senast 2026-12-16):
+- Paket med AES-128-CTR och 4 byte HMAC, separata nycklar för kryptering och tagg, glidande fönster mot återspelning.
+  Byte 3: bit 0–2 hop_limit, bit 3–6 reserverade (0), bit 7 reläflagga. Taggen räknas med bit 0–2 och 7 nollade.
+  Chatt i ett längre paket på 44 byte (30 tecken, ISO 8859-1). Kommandopaket 0x7 till halsbandet (kommando, hundens
+  node_id, intervall, slumpat kommandonummer).
+- Upp till 15 hundar i version 1. Halsbandet samlar hundarnas positioner i ett samlingspaket som går ett hopp; hundar
+  längre bort syns via 4G. Radioprofil SF9/125 kHz som standard, SF10 valbart per jakt; standarden avgörs igen efter
+  fälttest. Hundens intervall i SF9 (förslag 15 december): 10 s för 1–4 hundar, 15 s för 6–10, 20 s från 11.
+  **Öppet:** med halsbandets tak 6 % (D10) blir 4 hundar var 10:e s 6,2 %, och 5 hundar saknas. Fälttestet avgör.
+- Jägare över LoRa: var 30:e s vid rörelse, var 180:e s annars, men aldrig tätare än antal jägare × 6 s. Tätare via 4G.
+- Både hundarnas och jägarnas positioner är krypterade även i molnet (Firebase, per jakt). Bara jaktens deltagare har nyckeln.
 - Varje jägare svarar ja eller nej till att positionen delas via mobilnätet.
+- Bluetooth: vanlig parkoppling med 6-siffrig PIN (LE Secure Connections) för både puck och halsband. Jaktens nyckel
+  skickas bara över den krypterade länken. App och puck pratar med typade ramar ([längd][typ][innehåll]); klarar
+  pucken inte större MTU delas ramarna i bitar om 20 byte.
+- Kopplad hund: LoRa-flödet ersätter kvittensen med BLE-signaler. Hundföraren får alltid markera sin egen hund som
+  kopplad, med varning om kontakten är dålig.
 
 Steg:
 1. Klart: jägarnas positioner och spår krypteras med jaktens nyckel (`huntKey`, se `ARKITEKTUR.md`), och frågan ja/nej
    om mobilnätet (`jk.share4g`, Inställningar). Jaktens nyckel är 16 byte, samma slags HuntKey som halsbandet ska använda.
-2. Pucken via Bluetooth: ta emot paketen, verifiera och avkryptera med HuntKey, dubblettfilter, hundarna på kartan
-   med "senast sedd". Prövas mot en låtsaspuck i testerna tills hårdvaran finns.
-3. Hundpaketen laddas upp krypterade (som de kom från LoRa) och ner till telefoner utan puck.
-4. Jaktlänk och QR-kod med HuntKey (efter #), och konfiguration av halsbandet (`SET_HUNT`). Bluetooth-säkerheten i
-   halsbandet (PIN och nyckel i klartext i v1) ska lösas med Bluetooths egen parkoppling med PIN innan halsband säljs.
-   Fråga ägaren innan det byggs.
-5. Chatt via pucken, kvittens och övertid.
+2. Pucken via Bluetooth: ta emot ramarna, verifiera och avkryptera med HuntKey, fönster mot återspelning, hundarna på
+   kartan med "senast sedd". Prövas mot en låtsaspuck i testerna tills hårdvaran finns. Börjar när kompisens
+   testvektorer finns (header, nycklar, krypterad nyttolast, tagg, chatt, samlingspaket).
+3. Hundpaketen sparas krypterade per jakt, nod och seq_num i Firebase (en post skrivs bara en gång), bara för jaktens
+   deltagare och bara medan jakten pågår inklusive övertid. Raderas när jakten avslutas.
+4. Jaktlänk och QR-kod med HuntKey (efter #), och konfiguration av halsbandet. Jaktens nyckel skapas när jakten
+   planeras och byts inte när halsbanden har fått den; varje jakt får ett hunt_id på 2 byte; övertid förlänger jakten
+   i Firebase tills hundarna är kopplade.
+5. Chatt via pucken, kommandon och kopplad hund.
+
+Före försäljning av halsband och pucker: egen EU-försäkran (RED) och CE-märkning av hela produkten.
 
 ## Garmin-pejlar live under jakten (väntar)
 
