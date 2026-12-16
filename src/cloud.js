@@ -533,14 +533,14 @@ function syncHuntPos(){
   if(next < Infinity) huntPosTimer = setTimeout(syncHuntPos, Math.min(next - Date.now() + 1000, 2147483000));
 }
 /* Har någon inte hörts av på 5 minuter (telefonen låst, appen stängd eller ingen täckning) markeras hen på kartan och i
-   listan. Efter 30 minuter visas positionen inte alls. */
+   listan med "senast sedd för X min sedan". Markören ligger kvar tills personen stoppar delningen eller jakten slutar. */
 const POS_LOST_MS = 5 * 60000;
 const posLost = p => Date.now() - p.t > POS_LOST_MS;
-const lostMin = p => Math.round((Date.now() - p.t) / 60000);
+const lostAgo = p => { const m = Math.max(0, Math.round((Date.now() - p.t) / 60000)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`; };
 function activePositions(){
   const seen = {}, out = [];
   for(const g of Object.values(cloud.groups)) for(const pos of Object.values(g.huntPos || {})) for(const [uid, p] of Object.entries(pos || {})){
-    if(!p || uid === myUid() || seen[uid] || typeof p.lat !== 'number' || Date.now() - p.t > 30 * 60000) continue;
+    if(!p || uid === myUid() || seen[uid] || typeof p.lat !== 'number') continue;
     seen[uid] = true; out.push(Object.assign({uid}, p));
   }
   return out;
@@ -548,7 +548,7 @@ function activePositions(){
 /* Rutan för en person på kartan. Byggs när den öppnas, med personens senaste position. */
 function posPopup(m){
   const p = m._p, lost = posLost(p);
-  const el = h(`<div class="pp"><h4>${esc(p.name || 'Jägare')}</h4>${lost ? `<div class="pnote pos-lost-note">Inte hörd av på ${lostMin(p)} min (senast ${esc(fmtClock(p.t))}). Telefonen kan vara låst, appen stängd eller sakna täckning.</div>` : ''}<div class="pnote">Position ${ago(p.t)}${p.acc ? ` · ±${Math.round(p.acc)} m` : ''}${myPos ? `<br>${fmtDist(distM(myPos, p))} bort` : ''}</div><div class="pbtns"><a class="navbtn" href="${navUrl(p.lat, p.lng)}" target="_blank" rel="noopener">${ICON_NAV}Navigera</a>${phoneOf(p.uid) ? `<a class="btn sm" data-tel href="${esc(telHref(phoneOf(p.uid)))}">Ring</a>` : ''}<button class="btn sm" type="button" data-follow>${follow.uid === p.uid ? 'Sluta följa' : 'Följ'}</button></div></div>`);
+  const el = h(`<div class="pp"><h4>${esc(p.name || 'Jägare')}</h4>${lost ? `<div class="pnote pos-lost-note">Senast sedd för ${lostAgo(p)} sedan (kl. ${esc(fmtClock(p.t))}). Telefonen kan vara låst, appen stängd eller sakna täckning.</div>` : ''}<div class="pnote">Position ${ago(p.t)}${p.acc ? ` · ±${Math.round(p.acc)} m` : ''}${myPos ? `<br>${fmtDist(distM(myPos, p))} bort` : ''}</div><div class="pbtns"><a class="navbtn" href="${navUrl(p.lat, p.lng)}" target="_blank" rel="noopener">${ICON_NAV}Navigera</a>${phoneOf(p.uid) ? `<a class="btn sm" data-tel href="${esc(telHref(phoneOf(p.uid)))}">Ring</a>` : ''}<button class="btn sm" type="button" data-follow>${follow.uid === p.uid ? 'Sluta följa' : 'Följ'}</button></div></div>`);
   el.querySelector('[data-follow]').addEventListener('click', () => { if(follow.uid === p.uid) followStop(); else followStart(p.uid); });
   return el;
 }
@@ -559,7 +559,7 @@ function renderPositions(){
   const act = activePositions(), seen = new Set();
   for(const p of act){
     const lost = posLost(p), cls = 'pos-icon' + (lost ? ' lost' : ''), z = lost ? 400 : 500;
-    const html = `<span class="pos-dot" style="background:${personColor(p.uid)}">${esc(initials(p.name))}</span><span class="pos-name">${esc(p.name || 'Jägare')}${lost ? ` · ${lostMin(p)} min` : ''}</span>`;
+    const html = `<span class="pos-dot" style="background:${personColor(p.uid)}">${esc(initials(p.name))}</span><span class="pos-name">${esc(p.name || 'Jägare')}${lost ? ` · sedd för ${lostAgo(p)} sedan` : ''}</span>`;
     const icon = () => L.divIcon({className:cls, html, iconSize:[32,32], iconAnchor:[16,16], popupAnchor:[0,-14]});
     let m = posMarkers[p.uid];
     if(!m){
@@ -589,7 +589,7 @@ const follow = {uid:null};
 function posChipsHtml(){
   const act = activePositions().slice().sort((a, b) => (a.name || '').localeCompare(b.name || '', 'sv'));
   return act.map(p => { const lost = posLost(p);
-    return `<button class="pos-chip${follow.uid === p.uid ? ' on' : ''}${lost ? ' lost' : ''}" type="button" data-j="pos-go" data-u="${esc(p.uid)}" title="Visa ${esc(p.name || 'Jägare')} på kartan"><span class="pc-dot" style="background:${personColor(p.uid)}">${esc(initials(p.name))}</span>${esc(p.name || 'Jägare')} <span class="muted">${lost ? `inte hörd på ${lostMin(p)} min` : esc(ago(p.t))}</span></button>`; }).join('');
+    return `<button class="pos-chip${follow.uid === p.uid ? ' on' : ''}${lost ? ' lost' : ''}" type="button" data-j="pos-go" data-u="${esc(p.uid)}" title="Visa ${esc(p.name || 'Jägare')} på kartan"><span class="pc-dot" style="background:${personColor(p.uid)}">${esc(initials(p.name))}</span>${esc(p.name || 'Jägare')} <span class="muted">${lost ? `senast sedd för ${lostAgo(p)} sedan` : esc(ago(p.t))}</span></button>`; }).join('');
 }
 function posFocus(uid, open){
   const p = activePositions().find(x => x.uid === uid); if(!p){ toast('Personen delar inte sin position just nu.'); return false; }
@@ -926,8 +926,7 @@ const shareHunts = g => liveHunts(g).filter(hid => invitedTo(g, hid) && (!cloud.
 const shareableLive = () => Object.values(cloud.groups).some(g => liveHunts(g).some(hid => invitedTo(g, hid)));
 /* I appen skickas positionen med telefonens egen HTTP (natPutPos). Varken i appen eller på webben tar Firebase bort den när
    anslutningen bryts (onDisconnect): då skulle den som låser telefonen eller tappar täckningen försvinna från kartan, i stället
-   för att synas som "inte hörd av" (posLost). Den tas bort när man stoppar delningen eller jakten slutar, och visas inte
-   efter 30 minuter.
+   för att synas som "senast sedd" (posLost). Den tas bort när man stoppar delningen eller jakten slutar.
    Positionen och spårpunkterna krypteras med jaktens nyckel (posSeal i msg.js). Saknas nyckeln än skickas inget till
    den jakten: då väntar man på att någon i jakten lämnar över den (hkSync), vilket brukar ta några sekunder. */
 function sendPos(){
