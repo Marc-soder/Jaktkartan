@@ -1,13 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Ikon i aviseringar (positionen delas, nödlarm, jakten börjar): falken ur appikonen (HH med pilgrimsfalk). Android visar den i vitt. -->
+<!-- Ikon i aviseringar (positionen delas, nödlarm, jakten börjar): pilgrimsfalken i störtdyk ur appikonen (utan radiopulsens ringar, som flyter ihop i 24 dp). Android visar den i vitt. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="512"
     android:viewportHeight="512">
-    <group android:translateY="-20">
+    <group android:translateY="7">
         <path
             android:fillColor="#FFFFFFFF"
-            android:pathData="M256,196C266,196 272,204 272,214L274,236L330,228L400,236L478,262L392,264L320,276L276,280L270,316L292,350L256,340L220,350L242,316L236,280L192,276L120,264L34,262L112,236L182,228L238,236L240,214C240,204 246,196 256,196Z" />
+            android:pathData="M256,350 C249,350,245,342,245,331 C244,316,241,302,237,292 C226,272,198,250,184,236 C170,196,162,122,150,78 C170,112,192,156,206,170 C218,186,230,204,240,214 C243,190,245,156,246,118 C248,110,252,106,256,106 C260,106,264,110,266,118 C267,156,269,190,272,214 C282,204,294,186,306,170 C320,156,342,112,362,78 C350,122,342,196,328,236 C314,250,286,272,275,292 C271,302,268,316,267,331 C267,342,263,350,256,350Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M266,356A10,10 0,1 0,246,356A10,10 0,1 0,266,356Z" />
     </group>
 </vector>
