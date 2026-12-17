@@ -174,6 +174,8 @@ tidigare. Nedan det som rör appen, läget 2026-12-17, med kompisens beslutsnumm
 - Kopplad hund: var 60:e s, räknas inte i jakten och reläar inte (D15).
 - Jägare över LoRa: var 30:e s vid rörelse, var 180:e s annars, aldrig tätare än antal jägare × 6 s. Pucken tillämpar
   golvet, och appen skickar MY_POS vid ny position och UPLINK med täckningen (D25, D48). Tätare via 4G.
+- Pucken lyssnar efter trafik (CAD) före varje sändning utanför tidsluckorna i version 1 (ägarens svar på Q27). RUI3 har
+  CAD i P2P (`AT+CAD=1`, CAD-parameter i `api.lorawan.psend`), men det är inte testat på RAK4631.
 
 ### Täckning, moln och samtycke
 - Täckningsbiten sätts efter två misslyckade uppladdningar i rad (eller inget svar inom 10 s) och nollas efter två
@@ -195,7 +197,8 @@ tidigare. Nedan det som rör appen, läget 2026-12-17, med kompisens beslutsnumm
 - Nya ramar: CMD (0x06, kommandopaketets 10 byte), CMD_STOP (0x07), SET_HUNT med en byte för profil R eller T, och
   PLACES (0x08, platstabellen) (D44).
 - MY_POS (0x04) får en byte hastighet och en byte batteri och fix. UPLINK (0x05) får samma betydelse som täckningsbiten,
-  alltså 1 = svag eller ingen täckning, omvänt mot den tidigare betydelsen 1 = laddar upp via 4G (D59).
+  alltså 1 = svag eller ingen täckning, omvänt mot den tidigare betydelsen 1 = laddar upp via 4G (D59). Bit 7 "inte till
+  molnet" (D56) följer med från appen i MY_POS eller UPLINK, eftersom pucken bygger paketet själv (ägarens svar på Q24).
 
 ### Kommandon, kopplad hund och återkallelse
 - Kommandopaketet 0x7: kommando (1 kopplad, 2 tillbaka i jakten, 3 återkallelse), hundens node_id, intervall och ett
@@ -212,16 +215,24 @@ tidigare. Nedan det som rör appen, läget 2026-12-17, med kompisens beslutsnumm
   stängd app kommer med Blaze.
 
 ### Chatt, SOS, prioritet och licens
-- Chattpaketet får ett meddelande-id (D58), tecken i ISO 8859-15 med 1 byte per tecken, och adaptiv längd 30–160 tecken.
-  Längre meddelanden delas i flera paket med samma id (D66). Tidsstämpel på 2 byte, sekunder sedan jaktens start
-  (GNSS-tid). Loggen sorteras på tiden (lika tid: node_id, sedan meddelande-id), dubbletter tas bort på node_id och
-  meddelande-id, ett sent meddelande läggs på rätt plats och märks "kom sent", och loggen byggs om från Firebase när
-  täckningen kommer tillbaka. Inget "svarar på" i version 1 (D67).
+- Chatt (D58, D66, D67, ägarens svar på Q23 2026-12-17): tecken i ISO 8859-15 med 1 byte per tecken och gräns 30–160
+  tecken. Meddelande-id på 3 byte: författarens plats (1 byte) och ett löpnummer per författare (2 byte). Dubbletter tas
+  bort på plats och löpnummer, inte på node_id i headern, eftersom en puck som bryggar från molnet sänder med eget node_id.
+  Alla deltagare får en plats i manifestet, även de utan puck. Meddelanden delas inte i flera paket i version 1 (sex delar
+  med 30 tecken tar 3,45 s i R, ett paket med 160 tecken 1,64 s): gränsen gäller hela meddelandet, appen visar hur många
+  tecken som ryms över LoRa, och ett längre meddelande går bara via molnet, med en varning. Pucken räknar ut gränsen och
+  skickar den till appen.
+- Tidsstämpel på 2 byte, sekunder sedan jaktens start, satt av författarens telefon och jämförd modulo 65 536. Loggen
+  sorteras på tiden (lika tid: plats, sedan löpnummer), ett sent meddelande läggs på rätt plats och märks "kom sent".
+  Chatten sparas en gång i Firebase per plats och löpnummer, och appen bygger om loggen därifrån när täckningen kommer
+  tillbaka. Inget "svarar på" i version 1.
 - Hur appens nuvarande chatt (`huntMsg`, krypterad per enhet, upp till 1 000 tecken) förs över till LoRa-chatten är inte
   bestämt.
-- SOS: pakettyp 0x8 med jägarpositionens nyttolast, hop_limit 4 och hög prioritet. Den reläas alltid, oavsett
-  täckningsbiten, och upprepas tills någon kvitterar (D55). Kompisen vill att den ersätter appens SOS via Meshtastic
-  (`src/mesh.js`), och ägaren svarar i Q25. Öppet: hur kvittens och namn bärs i paketet.
+- SOS (D55, ägarens svar på Q25 2026-12-17): pakettyp 0x8, hop_limit 4 och hög prioritet, reläas alltid oavsett
+  täckningsbiten. Nyttolast: jägarpositionen (10 byte), avsändarens plats (1 byte) och ett SOS-nummer (2 byte), alltså
+  27 byte och 412 ms i R. Namnet slås upp i manifestet. Upprepas var 30:e s tills en person trycker "Sett" i appen, och
+  kvittensen bär SOS-numret. SOS via Meshtastic (`src/mesh.js`) behålls i version 1: appen skickar SOS på alla vägar den
+  har (molnet, pucken, Meshtastic). SOS går till molnet även för den som valt bort molnet, som i dag (`src/sos.js`).
 - Puckens ordning, högst först: kvittens och STOP, SOS, kommando 0x7, samlingspaket, egen position, andras
   jägarpositioner, chatt (ägarens svar på Q21, 2026-12-17, ändrar D60 och ägarens ordning från 14 december).
 - Licensen kontrolleras bara i appen i version 1: appen ger jaktnyckel och manifest till betalande, och halsbandet har
@@ -246,17 +257,14 @@ tidigare. Nedan det som rör appen, läget 2026-12-17, med kompisens beslutsnumm
    följer med.
 5. Chatt via pucken, kommandon, kopplad hund, återkallelse, SOS, täckningsbit och "inte till molnet", enligt ovan.
 
-### Öppet: kompisens frågor till ägaren
-Svaren skrivs i kompisens dokument, del B, med datum och klockslag.
-- Q23: meddelande-id på 1 eller 2 byte, hur appen sätter ihop delarna, gränserna 30 och 160 tecken och vem som räknar
-  ut gränsen (appen eller pucken). Räcker tidsstämpeln på 2 byte, och hur byggs loggen om från Firebase (D58, D66, D67)?
-- Q24: MY_POS, batteriet i byte 9 och UPLINK enligt D59.
-- Q25: hur appens SOS via Meshtastic ersätts, vad SOS-paketet bär och hur det kvitteras, och hur jägare som valt bort
-  molnet hanteras (D55, D56).
-- Q26: kompisens simulator för protokollogik och belastning, inte räckvidd (påbörjad, D68–D71), och om protokollogiken
-  kan skrivas som en kärna i C som körs både i firmware och i simulatorn.
-- Q27: ska pucken lyssna före sändning (LBT/CAD) i version 1? I simuleringen förlorades 28–47 % av mottagningarna utan
-  och 0–1 % med. Om RUI3 klarar CAD är inte testat.
+### Testmiljö
+Kompisens simulator testar protokollogik och belastning, inte räckvidd (D68–D71). Ägaren svarade ja 2026-12-17 (Q26), och
+till en gemensam kärna i C för firmware och simulatorn (via WebAssembly). Appen behåller sin JavaScript och testas mot
+samma testvektorer (D62).
+
+### Öppet
+- Ägarens svar på D53 och Q21–Q27 (2026-12-17) ändrar delar av D53, D55, D59, D60, D66 och D67. Kompisen har inte svarat
+  på dem än. Svaren står i ägarens dokument "Hundpejl: rättningar av specen", inte i repot.
 
 Före försäljning av halsband och pucker: egen EU-försäkran (RED) och CE-märkning av hela produkten.
 
@@ -328,8 +336,8 @@ Halsband ──radio──> Alpha-handenhet ──ANT+──> Garmin-klocka (Con
 
 Krypterade meddelanden i appen finns (`src/msg.js`). Målet är att också kunna välja att skicka via Meshtastic
 till deltagare som har en Meshtastic-radio, så att meddelandet når fram utan mobiltäckning.
-Kompisen vill att SOS i den egna hundpejlen (pakettyp 0x8) ersätter SOS via Meshtastic. Ägaren svarar i Q25, se
-Egen hundpejl med LoRa.
+SOS via Meshtastic behålls i version 1, bredvid SOS i den egna hundpejlen (pakettyp 0x8). Ägaren beslutade det
+2026-12-17 (Q25), se Egen hundpejl med LoRa.
 
 ### Börja utan att bygga något
 
