@@ -12,6 +12,12 @@ och verktyg kommer från andra och används enligt sina licenser. Licenstexterna
 | Firebase JS SDK (compat), © Google LLC | `firebase/<version>/` (från `src/vendor/firebase/`) | Apache-2.0 | `licenses/apache-2.0.txt` |
 | pdf.js, © Mozilla | `pdfjs/` | Apache-2.0 med flera | `pdfjs/LICENSE`, `pdfjs/wasm/LICENSE_*`, `pdfjs/standard_fonts/LICENSE_*` |
 
+## Kod från personer, med tillstånd
+
+| Del | Var | Villkor |
+|---|---|---|
+| Jaktsimulatorns modell (terräng, radio, rörelse och LoRa-protokollet), från Ulfs "Hayabusa jaktsimulator" version 17 december 2026 | `simE` i `src/sim.js` | Används och ändras med Ulfs skriftliga tillstånd (december 2026) |
+
 ## Följer med Android-appen
 
 Hämtas med `npm ci` och byggs in av CI. Licenserna ligger i paketen i `node_modules/`.
@@ -28,6 +34,9 @@ Hämtas med `npm ci` och byggs in av CI. Licenserna ligger i paketen i `node_mod
 ESLint, terser, Playwright och targaryen används för bygge och tester.
 
 ## Protokoll och formler
+
+- Jaktsimulatorn hämtar marktyp från OpenStreetMap via Overpass (© OpenStreetMap-bidragsgivare, ODbL). Data visas bara i
+  ägarens simulator och sparas inte.
 
 - Meshtastic: `src/meshradio.js` talar Meshtastics Bluetooth-protokoll (fältnummer och UUID:er från
   github.com/meshtastic/protobufs). Ingen kod från Meshtastic är inkopierad; protobuf-kodningen är egen.
