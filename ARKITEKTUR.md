@@ -125,10 +125,10 @@ med `expires` och `hid`. "Pågår" = jaktens `starts` ≤ nu < `expires`.
 | `…/members`, `requests`, `inviteList` | medlemmar läser; admin skriver (egen anslutning undantagen) | cloud |
 | `…/areas`, `pins`, `types` | medlemmar (gäst: jaktens områden) läser; editor skriver | cloud (`cloudSync` av `state`, som src.html och border ändrar); plan läser |
 | `…/photos/$aid/$pid` | som pins | tools, cloud |
-| `…/hunts/$hid`, `guests` | medlemmar läser; jaktledare skriver | cloud (cal, hlog, plan, wx läser `g.hunts`) |
+| `…/hunts/$hid`, `guests` | medlemmar läser; jaktledare skriver; `n` = jaktens nummer i halsbandens paket (hunt_id, 1–65535, ändras aldrig) | cloud (cal, hlog, plan, wx läser `g.hunts`) |
 | `…/huntPlan/$hid` | medlemmar och jaktens gäster läser; jaktledare skriver | **plan** skriver (`planRef`), cloud lyssnar och raderar i `endHunt` |
 | `…/huntPos`, `huntTrail` | deltagare, bara medan jakten pågår; egen post; krypterade med jaktens nyckel (`{e, k, t}`) | cloud, msg |
-| `…/huntKey/$hid` | deltagare medan jakten pågår; `kid` skrivs en gång (jaktledare får byta, med det gamla id:t i `prev`); `w/<uid>/<enhet>` = nyckeln krypterad till enhetens `msgKeys`, egen `w/<uid>` tas bort vid Radera mitt konto | msg, cloud, erase |
+| `…/huntKey/$hid` | deltagare från planering till sluttid (`huntOpen`); `kid` skrivs en gång (jaktledare får byta, med det gamla id:t i `prev`, tills `lock` är satt när halsbanden har nyckeln); `w/<uid>/<enhet>` = nyckeln krypterad till enhetens `msgKeys`, egen `w/<uid>` tas bort vid Radera mitt konto | msg, cloud, erase |
 | `…/huntPhone`, `huntObs` | deltagare, bara medan jakten pågår; egen post | cloud |
 | `…/huntMsg/$hid`, `msgKeys` | deltagare medan jakten pågår; egna nycklar | msg, cloud |
 | `…/huntCheck/$hid/$uid` | deltagare medan jakten pågår; bara på eget pass | plan, cloud |

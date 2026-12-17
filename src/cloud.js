@@ -173,7 +173,7 @@ function subGroup(gid, kind){
   const on = (path, fn) => { const r = fb.db.ref('groups/' + gid + '/' + path); r.on('value', s => { diagHit('moln: ' + path); if(cloud.groups[gid] === g){ got(path); fn(s.val()); } }, () => { if(cloud.groups[gid] === g){ got(path); fn(null, true); } }); g.refs.push(r); return r; };
   on('meta', v => { g.meta = v; if(!v){ forgetGroup(gid); toast('Du har inte längre åtkomst till ett jaktlag eller en jakt.'); return; } scheduleRender(); });
   on('types', v => { g.types = v || {}; applyRemote(gid); });
-  on('msgKeys', v => { g.msgKeys = v || {}; msgPublish(g); for(const hid of myLiveHunts(g)) hkSync(g, hid); scheduleRender(); });
+  on('msgKeys', v => { g.msgKeys = v || {}; msgPublish(g); for(const hid of myKeyHunts(g)) hkSync(g, hid); scheduleRender(); });
   if(kind === 'member') on('sos', v => { const prev = g.sosLoaded ? g.sos : undefined; g.sos = v || {}; g.sosLoaded = true; sosOnData(g, prev); natGpsMode(); });
   if(kind === 'member'){
     on('members', v => { g.members = v || {}; msgPublish(g); scheduleRender(); if(canLeadGroup(g) && !g.gearRef) g.gearRef = on('gear', (gv, err) => { if(err){ g.gearRef = null; return; } g.gear = gv || {}; scheduleRender(); });
@@ -409,6 +409,9 @@ const declined = (g, hid) => g.kind === 'member' && !!(rsvpOf(g, hid) || {}).no;
    positioner, spår, incheckningar, meddelanden och telefonnummer (huntPart i src/rules.js). */
 const inHunt = (g, hid) => accepted(g, hid) || (g.kind === 'member' && canLeadGroup(g));
 const myLiveHunts = g => liveHunts(g).filter(hid => inHunt(g, hid));
+/* Jakter där jag behöver jaktens nyckel: planerade och pågående som jag deltar i. Nyckeln skapas redan när jakten
+   planeras, så att halsbanden kan få den före start (beslut D57, huntOpen i src/rules.js). */
+const myKeyHunts = g => Object.entries(g.hunts || {}).filter(([hid, h]) => !!h && h.expires > Date.now() && (g.kind === 'member' || (g.guest && g.guest.hid === hid)) && inHunt(g, hid)).map(([hid]) => hid);
 const acceptedLive = () => Object.values(cloud.groups).flatMap(g => liveHunts(g).filter(hid => accepted(g, hid)).map(hid => g.id + '/' + hid));
 /* Delar positionen automatiskt när en jakt man deltar i startar, och slutar när den är slut.
    Stänger man av delningen själv under jakten startas den inte igen automatiskt för den jakten. */
@@ -465,14 +468,24 @@ function syncHuntPos(){
   if(!fb || !cloud.user) return;
   let next = Infinity;
   for(const g of Object.values(cloud.groups)){
-    const live = new Set(liveHunts(g)), part = new Set(myLiveHunts(g));
+    const live = new Set(liveHunts(g)), part = new Set(myLiveHunts(g)), keyed = new Set(msgCryptoOk() ? myKeyHunts(g) : []);
     for(const hid of Object.keys(g.posRefs)) if(!part.has(hid)){ g.posRefs[hid].off(); delete g.posRefs[hid]; delete g.huntPos[hid]; delete g.huntPosEnc[hid]; delete g.disc[hid]; }
     for(const hid of Object.keys(g.trailRefs)) if(!part.has(hid)){ g.trailRefs[hid].off(); delete g.trailRefs[hid]; delete g.huntTrail[hid]; delete g.huntTrailEnc[hid]; }
-    for(const hid of Object.keys(g.keyRefs)) if(!part.has(hid)){ g.keyRefs[hid].off(); delete g.keyRefs[hid]; delete g.huntKey[hid]; delete hk[g.id + '/' + hid]; }
+    for(const hid of Object.keys(g.keyRefs)) if(!keyed.has(hid)){ g.keyRefs[hid].off(); delete g.keyRefs[hid]; delete g.huntKey[hid]; delete hk[g.id + '/' + hid]; }
     for(const hid of Object.keys(g.obsRefs)) if(!live.has(hid)){ g.obsRefs[hid].off(); delete g.obsRefs[hid]; delete g.huntObs[hid]; }
     for(const hid of Object.keys(g.msgRefs)) if(!part.has(hid)){ g.msgRefs[hid].off(); delete g.msgRefs[hid]; delete g.huntMsg[hid]; }
     for(const hid of Object.keys(g.checkRefs)) if(!part.has(hid)){ g.checkRefs[hid].off(); delete g.checkRefs[hid]; delete g.huntCheck[hid]; }
     for(const hid of Object.keys(g.phoneRefs)) if(!part.has(hid)){ g.phoneRefs[hid].off(); delete g.phoneRefs[hid]; delete g.huntPhone[hid]; }
+    for(const hid of keyed){
+      // Jaktens nyckel (msg.js), från planering till jaktens slut: positioner och spår är krypterade med den och avkrypteras
+      // av posRefresh. Nekas läsningen (svaret Jag deltar eller jakten har inte hunnit fram, eller klockorna skiljer)
+      // försöker vi igen om 3 s: utan nyckeln kan man varken skicka eller se positioner.
+      if(!g.keyRefs[hid]){
+        const kr = fb.db.ref(`groups/${g.id}/huntKey/${hid}`);
+        kr.on('value', s => { diagHit('moln: huntKey'); if(g.keyRefs[hid] === kr){ g.huntKey[hid] = s.val(); hkSync(g, hid); posRefresh(g, hid); } }, () => { if(g.keyRefs[hid] === kr){ delete g.keyRefs[hid]; delete g.huntKey[hid]; setTimeout(syncHuntPos, 3000); } });
+        g.keyRefs[hid] = kr;
+      }
+    }
     for(const hid of live){
       if(!g.obsRefs[hid]){
         const or = fb.db.ref(`groups/${g.id}/huntObs/${hid}`);
@@ -496,14 +509,6 @@ function syncHuntPos(){
         const mr = fb.db.ref(`groups/${g.id}/huntMsg/${hid}`);
         mr.on('value', s => { diagHit('moln: huntMsg'); if(g.msgRefs[hid] === mr){ g.huntMsg[hid] = s.val() || {}; msgOnData(g, hid); scheduleRender(); } }, () => { if(g.msgRefs[hid] === mr){ delete g.msgRefs[hid]; delete g.huntMsg[hid]; } });
         g.msgRefs[hid] = mr;
-      }
-      // Jaktens nyckel (msg.js): positioner och spår är krypterade med den och avkrypteras av posRefresh. Nekas läsningen
-      // (jakten har precis startat enligt min klocka men inte serverns, eller svaret har inte hunnit fram) försöker vi
-      // igen om 3 s: utan nyckeln kan man varken skicka eller se positioner.
-      if(!g.keyRefs[hid] && msgCryptoOk()){
-        const kr = fb.db.ref(`groups/${g.id}/huntKey/${hid}`);
-        kr.on('value', s => { diagHit('moln: huntKey'); if(g.keyRefs[hid] === kr){ g.huntKey[hid] = s.val(); hkSync(g, hid); posRefresh(g, hid); } }, () => { if(g.keyRefs[hid] === kr){ delete g.keyRefs[hid]; delete g.huntKey[hid]; setTimeout(syncHuntPos, 3000); } });
-        g.keyRefs[hid] = kr;
       }
       if(!g.trailRefs[hid]){
         const tr = fb.db.ref(`groups/${g.id}/huntTrail/${hid}`);
@@ -1680,6 +1685,7 @@ function openHuntForm(g, hid, day){
       const hunt = old ? Object.assign({}, old, {name, day:live ? old.day : day, starts, expires, lan, areas:{}, species:{}}) : {name, day, starts, expires, lan, code:newCode(8), by:myUid(), created:Date.now(), areas:{}, species:{}};
       if(manual) hunt.manual = true; else delete hunt.manual;
       if(!hunt.starts) delete hunt.starts;
+      if(!hunt.n) hunt.n = huntNo(g);
       if(invited) hunt.invited = invited; else delete hunt.invited;
       $$('[data-area]', m).forEach(c => { if(c.checked) hunt.areas[c.dataset.area] = true; });
       for(const k of Object.keys(sel)) if(sel[k]) hunt.species[k] = true;
@@ -1715,6 +1721,12 @@ function rsvpSet(g, hid, yes){
   fb.db.ref(`groups/${g.id}/huntRsvp/${hid}/${myUid()}`).set(yes ? {name:myName(), t:Date.now()} : {name:myName(), t:Date.now(), no:true})
     .then(() => toast(!yes ? 'Du har avböjt jakten.' : huntLive(h) ? 'Du deltar. Din position delas med jaktlaget.' : 'Du deltar. Din position delas automatiskt när jakten startar.', 4500)).catch(fail());
 }
+/* Jaktens nummer i halsbandens paket (hunt_id, 2 byte, beslut D57): slumpat 1–65535 och unikt bland lagets jakter.
+   Det ändras aldrig när det väl finns (reglerna), eftersom halsbanden har fått det. */
+function huntNo(g){
+  const used = new Set(Object.values(g.hunts || {}).map(h => h && h.n));
+  for(;;){ const n = 1 + (crypto.getRandomValues(new Uint16Array(1))[0] % 65535); if(!used.has(n)) return n; }
+}
 const plannedText = h => h.manual ? `Den startar när du trycker Starta jakten (${fmtDay(huntDay(h))}).` : `Den startar automatiskt ${fmtTime(h.starts)}.`;
 /* Startar en planerad jakt nu. Är den planerad till en annan dag flyttas den till i dag, med samma sluttid på dagen.
    Ändras sluttiden följer jaktkoden och gästernas åtkomst med. */
@@ -1728,6 +1740,7 @@ function startHunt(g, hid){
   }
   if(expires <= now + 60000){ toast('Sluttiden har redan passerat i dag. Ändra jakten och välj en senare sluttid.', 5000); return; }
   const hunt = Object.assign({}, h, {starts:now, day, expires}); delete hunt.manual;
+  if(!hunt.n) hunt.n = huntNo(g);
   const up = {[`groups/${g.id}/hunts/${hid}`]: hunt};
   if(expires !== h.expires){
     if(h.code) up[`huntCodes/${h.code}`] = {gid:g.id, hid, expires};

@@ -246,15 +246,14 @@ tidigare. Nedan det som rör appen, läget 2026-12-17, med kompisens beslutsnumm
    testvektorer för det som är låst: K_enc och K_mac, IV, tagg och den 24 byte långa hundpositionen (D62). Steget kan
    börja när de finns. Chatt, samlingspaket och övriga paket får vektorer när formaten är låsta.
 3. Hundpaketen i Firebase enligt D47 ovan, och hundens spår som egen post när jakten avslutas (D64).
-4. Jaktlänk och QR-kod med HuntKey (efter #), och konfiguration av halsbandet (SET_HUNT med profil). Jaktens nyckel
-   skapas när jakten planeras och byts inte när halsbanden har fått den. Varje jakt får ett hunt_id på 2 byte, slumpat
-   unikt bland lagets jakter. Övertiden förlänger jakten tills alla hundar är kopplade: appens avslut och städning väntar
-   på det, och jaktledaren kan avsluta manuellt (D57). I dag skapas nyckeln av den första deltagaren som öppnar appen
-   under jakten, en jaktledare som väntat `HK_RESCUE_MS` (90 s) skapar en ny (`src/msg.js`), och jakten städas 1 h efter
-   sluttid (`cloud.cleanAfter`, `src/cloud.js`). Ägaren godtog D57 2026-12-17 (Q22). Det som ändras: nyckeln skapas
-   vid planering och följer med i manifestet, nödnyckeln efter `HK_RESCUE_MS` används inte när halsbanden har nyckeln,
-   och jaktens `expires` flyttas fram under övertiden så att reglerna (`huntLive` i `src/rules.js`) och städningen
-   följer med.
+4. Jaktlänk och QR-kod med HuntKey (efter #), och konfiguration av halsbandet (SET_HUNT med profil).
+   Klart 2026-12-17 (D57, Q22): jaktens nyckel skapas när jakten planeras (`huntOpen` i `src/rules.js`, `myKeyHunts` i
+   `src/cloud.js`) och kan lämnas över före start. Varje jakt har ett hunt_id `n` (1–65535, slumpat unikt i laget,
+   ändras aldrig). `hkLock` (`src/msg.js`) sätter `huntKey/<jakt>/lock` när halsbanden har nyckeln, och då kan ingen byta
+   den (nödnyckeln efter `HK_RESCUE_MS` används inte). Kvar: anropa `hkLock` när pucken svarat ACK på SET_HUNT.
+   Kvar, byggs när appen vet om hundarna (steg 2–3): övertiden förlänger jakten tills alla hundar är kopplade genom att
+   flytta fram `expires` (reglerna och städningen följer med), och jaktledaren kan avsluta manuellt. I dag städas jakten
+   1 h efter sluttid (`cloud.cleanAfter`, `src/cloud.js`).
 5. Chatt via pucken, kommandon, kopplad hund, återkallelse, SOS, täckningsbit och "inte till molnet", enligt ovan.
 
 ### Testmiljö

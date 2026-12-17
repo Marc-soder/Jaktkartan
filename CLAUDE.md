@@ -50,6 +50,7 @@ Svara ägaren på svenska.
   måste klistras in i Firebase-konsolen (Realtime Database → Regler → Publicera), och om det ska ske före eller efter merge.
   Tumregel: före merge om reglerna bara tillåter mer (nya sökvägar), efter merge om de stramar åt något som appen på `main` gör.
 - Delad data under en jakt (positioner, spår, observationer) ligger per jakt och får bara gå att läsa och skriva medan jakten pågår.
+  Undantag: jaktens nyckel (`huntKey`) finns från planering till sluttid, så att halsbanden kan få den före start (D57).
 
 ## Repot är publikt
 - Lägg aldrig in personliga uppgifter: e-postadresser, riktiga koordinater för jaktmarker, pass eller torn,
