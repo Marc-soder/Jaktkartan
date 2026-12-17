@@ -112,13 +112,15 @@ const myDevices = g => Object.entries((g.msgKeys || {})[myUid()] || {}).filter((
 /* ---------- Jaktens nyckel: krypterade positioner och spår ----------
    Positioner och spår under en jakt krypteras i telefonen med jaktens nyckel (16 slumpade byte, samma slags HuntKey
    som hundpejlen använder), så att bara jaktens deltagare kan läsa dem. Databasen ser bara vem som skrev och när.
-   - Den första deltagaren som öppnar appen under jakten skapar nyckeln. I samma skrivning läggs nyckelns id i
+   - Nyckeln skapas när jakten planeras (beslut D57), av den första deltagaren vars app ser jakten, oftast jaktledaren som
+     lägger in den. Den kan alltså lämnas över och ges till halsbanden före start. I samma skrivning läggs nyckelns id i
      groups/<lag>/huntKey/<jakt>/kid (kan bara skrivas en gång) och nyckeln, krypterad till den egna enheten, i w/<uid>/<enhet>.
    - Den som har nyckeln lämnar över den till varje deltagares enheter: nyckeln krypteras till enhetens publika
      meddelandenyckel (ECDH + HKDF, som meddelandena, pairKey) och skrivs i w/<uid>/<enhet>. Det görs av alla som har
      nyckeln och appen öppen. Gäster lämnar inte över nyckeln, eftersom de inte ser vilka som deltar.
    - Har en jaktledare väntat på nyckeln i HK_RESCUE_MS skapas en ny (om den som har nyckeln inte är uppkopplad).
-     Positioner med den gamla nyckeln går då inte att läsa, men de skickas om inom några sekunder.
+     Positioner med den gamla nyckeln går då inte att läsa, men de skickas om inom några sekunder. När halsbanden har
+     nyckeln sätts lock (hkLock), och då byts den aldrig: halsbanden kan inte få en ny under jakten.
    Positionen krypteras med AES-GCM och en nyckel härledd ur jaktens nyckel (HKDF). Det extra datat (aad) binder den
    till lag, jakt, person och tid, så att den inte kan flyttas till någon annan. Nyckeln sparas bara i minnet. */
 const hk = {};        // 'lag/jakt' -> {kid, key} när vi har nyckeln, annars {wait:tid}
@@ -162,7 +164,7 @@ const hkWhyLog = {};   // felsökning: varför hkStep avbröts senast
 async function hkStep(g, hid){
   const id = g.id + '/' + hid;
   hkWhyLog[id] = 'start';
-  if(!fb || !cloud.user || !msgCryptoOk() || !inHunt(g, hid) || !huntLive((g.hunts || {})[hid])){ hkWhyLog[id] = 'notlive'; return; }
+  if(!fb || !cloud.user || !msgCryptoOk() || !myKeyHunts(g).includes(hid)){ hkWhyLog[id] = 'notlive'; return; }
   const d = (g.huntKey || {})[hid]; if(d === undefined){ hkWhyLog[id] = 'undef'; return; }   // nyckelposten är inte läst än
   hkWhyLog[id] = 'mykey';
   const me = await myMsgKey(), w = (d && d.w) || {}, kid = d && d.kid;
@@ -194,7 +196,7 @@ async function hkStep(g, hid){
       if(!cur) cur = hk[id] = {wait:Date.now()};
       // Ingen har lämnat över nyckeln: en jaktledare skapar en ny
       hkWhyLog[id] = 'nowrap:' + (mine ? (mine.k === kid) + '/' + Object.values((g.msgKeys || {})[mine.by] || {}).some(x => x && x.k === mine.spk) : 'none');
-      if(g.kind === 'member' && canLeadGroup(g) && Date.now() - cur.wait > HK_RESCUE_MS){ hk[id] = null; await create(kid); }
+      if(g.kind === 'member' && canLeadGroup(g) && !(d && d.lock) && Date.now() - cur.wait > HK_RESCUE_MS){ hk[id] = null; await create(kid); }
       return;
     }
   }
@@ -214,10 +216,16 @@ function hkReady(g, hid){
   if(cloud.sharing && myPos){ cloud.lastSent = Date.now(); sendPos(); }
   scheduleRender();
 }
-const hkSyncAll = () => { for(const g of Object.values(cloud.groups)) for(const hid of myLiveHunts(g)) hkSync(g, hid); };
+const hkSyncAll = () => { for(const g of Object.values(cloud.groups)) for(const hid of myKeyHunts(g)) hkSync(g, hid); };
 // Var 15:e sekund: nya deltagare och enheter får nyckeln, och en jaktledare som väntat för länge skapar en ny
 setInterval(hkSyncAll, 15000);
 const hkHave = (g, hid) => !!(hk[g.id + '/' + hid] || {}).key;
+/* Halsbanden har fått jaktens nyckel: lås den, så att ingen jaktledare byter den (reglerna nekar byte efter lock).
+   Anropas när pucken har konfigurerats (steg 4 i TODO.md). */
+function hkLock(g, hid){
+  const d = (g.huntKey || {})[hid]; if(!fb || !d || !d.kid || d.lock) return Promise.resolve();
+  return fb.db.ref(`groups/${g.id}/huntKey/${hid}/lock`).set(true);
+}
 /* Krypterar en position eller spårpunkt. Ger {e, k} eller null om jaktens nyckel saknas. */
 const posAad = (gid, hid, u, t, kind, kid) => te.encode(`${kind}|${gid}|${hid}|${u}|${t}|${kid}`);
 async function posSeal(g, hid, t, obj, kind){

@@ -398,11 +398,15 @@ async function inviteRevokeAll(){
   await B.uncheck(`[data-area="${aid2}"]`);
   check(await B.isVisible('#hfOk') && (await B.innerText('#hfPlan')) === 'Skapa och planera', 'formuläret har både Skapa jakt och Skapa och planera');
   await B.click('#hfPlan'); await W(B, 600);
+  await waitFor(async () => await B.isVisible('#planBody'), 4000);   // efter att jakten är sparad (och nyckeln skapad)
   check(await B.isVisible('#planBody') && (await B.innerText('#planBody')).includes('3 – Kalhygget') && (await B.innerText('#planBody')).includes('Rita såt'), 'Skapa och planera öppnar planeringen direkt för den nya jakten');
   await B.click('#plClose'); await W(B, 200);
   const hid = Object.keys(data.groups[gid].hunts || {})[0], hunt = hid && data.groups[gid].hunts[hid];
   check(hunt && hunt.species.radjur && hunt.species.vildsvin && hunt.areas[aid] === true && !hunt.areas[aid2] && data.huntCodes[hunt.code].hid === hid, 'Bob (jaktledare) skapade jakt med vilt, ett område och jaktkod');
   check(hunt.expires > Date.now() && new Date(hunt.expires).getHours() === 23, 'jakten gäller till kl. 23.59 i dag');
+  check(Number.isInteger(hunt.n) && hunt.n >= 1 && hunt.n <= 65535, `jakten får ett nummer för halsbandens paket (hunt_id ${hunt.n})`);
+  { const ns = await B.evaluate(g => { const G = __fk.cloud.groups[g], out = new Set(); for(let i = 0; i < 200; i++) out.add(__fk.huntNo(G)); return [...out]; }, gid);
+    check(ns.every(n => Number.isInteger(n) && n >= 1 && n <= 65535 && n !== hunt.n), 'ett nytt jaktnummer är aldrig ett som laget redan använder'); }
   check(hunt.manual === true && hunt.starts === hunt.expires - 1000, 'jakten är planerad och startas för hand som standard');
   await W(A, 300);
   await go(A, 'jakt');
@@ -1164,7 +1168,11 @@ async function inviteRevokeAll(){
   { const raw = data.groups[gid].huntPos[hid].alice, hk = (data.groups[gid].huntKey || {})[hid] || {}, j = JSON.stringify(data.groups[gid].huntPos[hid]) + JSON.stringify(data.groups[gid].huntTrail || {});
     check(Object.keys(raw).sort().join() === 'e,k,t' && raw.k === hk.kid && !/58\.72|14\.61|Alice|Carl/.test(j), 'positioner och spår ligger krypterade i databasen, utan koordinater eller namn i klartext');
     const devs = Object.values(hk.w || {}).reduce((n, d) => n + Object.keys(d || {}).length, 0);
-    check(/^[0-9a-f]{16}$/.test(hk.kid || '') && devs >= 3 && Object.values(hk.w || {}).every(d => Object.values(d).every(x => x.k === hk.kid && x.w.length > 40)), `jaktens nyckel har lämnats över, krypterad, till deltagarnas enheter (${devs})`); }
+    check(/^[0-9a-f]{16}$/.test(hk.kid || '') && devs >= 3 && Object.values(hk.w || {}).every(d => Object.values(d).every(x => x.k === hk.kid && x.w.length > 40)), `jaktens nyckel har lämnats över, krypterad, till deltagarnas enheter (${devs})`);
+    // När halsbanden har nyckeln låses den: jaktledaren kan inte längre byta den (nödnyckeln används inte)
+    await B.evaluate(([g, h]) => __fk.hkLock(__fk.cloud.groups[g], h), [gid, hid]); await W(B, 300);
+    const rot = await B.evaluate(([g, h, k]) => firebase.database().ref(`groups/${g}/huntKey/${h}`).update({kid:'fedcba9876543210', prev:k}).then(() => 'ok', () => 'denied'), [gid, hid, hk.kid]);
+    check(((data.groups[gid].huntKey || {})[hid] || {}).lock === true && rot === 'denied' && data.groups[gid].huntKey[hid].kid === hk.kid, 'när halsbanden har jaktens nyckel låses den, och jaktledaren kan inte byta den'); }
   // ---- Frågan om positionen får delas via mobilnätet ----
   { const Q = await mkPage(browser, 'alice', undefined, {ask4g:true});
     await go(Q, 'konto'); await Q.click('[data-j="login-google"]');
@@ -1442,10 +1450,13 @@ async function inviteRevokeAll(){
   await C.click('#btnSos'); await W(C, 200);
   check(await C.isVisible('#sosSend') && (await C.innerText('.modal')).includes('Ring 112'), 'SOS frågar först, och visar Ring 112');
   const sos = () => (data.groups[gid].sos || {})['anon-carl'];
+  // Carl har svarat nej till att dela positionen via mobilnätet: nödlarmet går ändå till molnet (Q25)
+  const c4g = await C.evaluate(() => { const v = localStorage.getItem('jk.share4g'); localStorage.setItem('jk.share4g', 'no'); return v; });
   await C.click('#sosSend');
   await waitFor(async () => sos(), 10000);   // appen försöker först få en färsk position (högst 8 s)
   await W(A, 800);
-  check(sos() && sos().name === 'Carl Gäst' && Math.abs(sos().lat - 58.72) < 1e-6 && Math.abs(sos().lng - 14.61) < 1e-6, 'nödlarmet sparas med namn och position');
+  check(sos() && sos().name === 'Carl Gäst' && Math.abs(sos().lat - 58.72) < 1e-6 && Math.abs(sos().lng - 14.61) < 1e-6, 'nödlarmet sparas med namn och position, även när Carl valt bort delning via mobilnätet');
+  await C.evaluate(v => { if(v === null) localStorage.removeItem('jk.share4g'); else localStorage.setItem('jk.share4g', v); }, c4g);
   for(const [n, P] of [['Alice', A], ['Bob', B]]){
     const t = await P.isVisible('#sosAlert') ? await P.innerText('#sosAlert') : '';
     const href = await P.isVisible('#sosNav') ? await P.getAttribute('#sosNav', 'href') : '';
@@ -1732,23 +1743,29 @@ async function inviteRevokeAll(){
   // Kommande jakt: delningen startar själv när jakten startar och slutar när den är slut
   const h2 = 'h2kvall', t2 = Date.now();
   await B.evaluate(() => { __fk.cloud.cleanAfter = 6000; });   // i appen: en timme efter sluttiden
-  await B.evaluate(([g, h, t]) => firebase.database().ref().update({[`groups/${g}/hunts/${h}`]: {name:'Kvällsjakt', day:'2026-11-14', starts:t + 9000, expires:t + 20000, code:'KVALL234', by:'bob', created:t, areas:{}, species:{}}, 'huntCodes/KVALL234': {gid:g, hid:h, expires:t + 20000}}), [gid, h2, t2]); await W(A, 500);
+  await B.evaluate(([g, h, t]) => firebase.database().ref().update({[`groups/${g}/hunts/${h}`]: {name:'Kvällsjakt', day:'2026-11-14', starts:t + 20000, expires:t + 31000, code:'KVALL234', by:'bob', created:t, areas:{}, species:{}}, 'huntCodes/KVALL234': {gid:g, hid:h, expires:t + 31000}}), [gid, h2, t2]); await W(A, 500);
   check((await A.innerText('#paneJakt')).includes('Kvällsjakt') && (await A.innerText('#paneJakt')).includes('startar automatiskt'), 'Alice ser den kommande jakten under fliken Jakt');
+  { const k0 = (data.groups[gid].huntKey || {})[h2] || {}, left = t2 + 20000 - Date.now();
+    check(/^[0-9a-f]{16}$/.test(k0.kid || '') && (k0.w || {}).bob && left > 0, `jaktledaren Bobs app skapar kvällsjaktens nyckel när jakten planeras (${left} ms före start)`); }
   await team(A, 'plan');
   check((await A.innerText('#paneJakt')).includes('Kvällsjakt') && (await A.innerText('#paneJakt')).includes('KOMMANDE'), 'och med kort och svarsknappar under Planera');
   await A.click(`[data-j="rsvp"][data-h="${h2}"]`); await W(A, 600); await team(A, 'jakt');
   const hp2 = () => decPos(gid, h2, (data.groups[gid].huntPos || {})[h2]);
   check(((data.groups[gid].huntRsvp || {})[h2] || {}).alice && !(await A.isChecked('#shareToggle')) && !hp2().alice, 'Alice deltar i kvällsjakten, men inget delas innan den startar');
-  await A.waitForTimeout(Math.max(0, t2 + 9000 - Date.now()) + 1800);
+  // Jaktens nyckel skapas redan när jakten är planerad, och Alice får den före start (D57)
+  await waitFor(async () => !!((((data.groups[gid].huntKey || {})[h2] || {}).w || {}).alice), 5000);
+  { const k2 = (data.groups[gid].huntKey || {})[h2] || {}, left = t2 + 20000 - Date.now();
+    check(k2.kid && (k2.w || {}).bob && (k2.w || {}).alice && left > 0, `kvällsjaktens nyckel skapas när den är planerad och lämnas över till Alice före start (${JSON.stringify(Object.keys(k2.w || {}))}, ${left} ms före start)`); }
+  await A.waitForTimeout(Math.max(0, t2 + 20000 - Date.now()) + 1800);
   // Den första i jakten skapar jaktens nyckel, och positionen skickas när den finns (några sekunder)
   await waitFor(async () => !!hp2().alice, 7000);
   { const dbg = {tog:await A.isChecked('#shareToggle'), kid:(((data.groups[gid].huntKey || {})[h2]) || {}).kid || null, raw:!!((data.groups[gid].huntPos || {})[h2] || {}).alice, key:!!KEYS[gid + '/' + h2], old:!!hp().alice, hk:await A.evaluate(() => __fk.hkState()), sh:await A.evaluate(g => __fk.shareHuntsOf(g), gid), why:await A.evaluate(([g, h]) => __fk.hkWhy(g, h), [gid, h2]), pos:await A.evaluate(() => !!__fk.myPosNow()), sharing:await A.evaluate(() => __fk.cloud.sharing), w:Object.keys(((((data.groups[gid].huntKey || {})[h2]) || {}).w) || {}), mk:Object.keys(data.groups[gid].msgKeys || {})};
     check(dbg.tog && hp2().alice && !dbg.old, `när kvällsjakten startar delas Alices position automatiskt, bara i den jakten ${JSON.stringify(dbg)}`); }
-  await A.waitForTimeout(Math.max(0, t2 + 20000 - Date.now()) + 1800);
+  await A.waitForTimeout(Math.max(0, t2 + 31000 - Date.now()) + 1800);
   check(!(await A.isChecked('#shareToggle')) && (await A.evaluate(() => __fk.cloud.sharing)) === false, 'när kvällsjakten är slut slutar delningen av sig själv');
   await team(B, 'jakt');
   check(!!data.groups[gid].hunts[h2] && (await B.innerText('#paneJakt')).includes('Flyttas till tidigare jakter'), 'en jakt som passerat sluttiden finns kvar en stund, med besked om när den flyttas till tidigare jakter');
-  await B.waitForTimeout(Math.max(0, t2 + 20000 + 6000 - Date.now()) + 2500);
+  await B.waitForTimeout(Math.max(0, t2 + 31000 + 6000 - Date.now()) + 2500);
   check(!data.groups[gid].hunts[h2] && !(data.groups[gid].huntRsvp || {})[h2] && !(data.groups[gid].huntPos || {})[h2] && !(data.huntCodes || {})['KVALL234'], 'kvällsjakten städas bort av sig själv efter sluttiden, med kod, svar och positioner');
   await B.evaluate(() => { __fk.cloud.cleanAfter = 3600000; });
   // Ingen jaktledare öppnar appen: en vanlig medlem tar bort jaktens delade data en timme efter sluttiden
