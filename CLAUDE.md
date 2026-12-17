@@ -43,6 +43,8 @@ Svara ägaren på svenska.
    Se README för hur testerna körs. I en molnsession: sätt `CHROME_PATH` till den förinstallerade Chromium
    (`export CHROME_PATH=/opt/pw-browsers/chromium`).
 4. Testerna ska gå utan nätverk. Nya externa tjänster behöver ett låtsassvar i testerna (se `tests/offline.py`).
+5. I testerna: vänta på resultatet med `waitFor(villkor, ms)`, inte med en fast väntetid efter ett klick eller en skrivning.
+   CI och molnsessioner är långsamma, och fasta väntetider gör att test faller ibland.
 
 ## Säkerhetsregler för Firebase
 - Reglerna skrivs i `src/rules.js`. Lägg till regeltester i `tests/test8.js` (reglerna direkt) när de ändras, och i `tests/test2.js` när appen påverkas.
