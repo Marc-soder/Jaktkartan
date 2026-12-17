@@ -396,6 +396,74 @@ with sync_playwright() as p:
     until("__fk.PK.status && __fk.PK.status.batt === 77")
     check(pk.evaluate("__fk.PK.status.batt") == 77, 'puck: en halv ram som blivit liggande kastas, och nästa ram läses rätt')
 
+    # LoRa-paket: kompisens testvektorer version 1 (D62, 17 december 2026). Nyckeln är bara för test.
+    TV = {'key': '000102030405060708090a0b0c0d0e0f', 'hunt': 0x5a31,
+          'dog': ('315a0100071c4a2f42019eea9f52c98cb87f1ca758874747', '07590c223fefee080cd7'),
+          'hunter': ('315a0201715e3d0c0900a39d0e17d280d678783e51d87795', 'ef5c0c226fe7ee08c537'),
+          'relayed': '315a0280715e3d0c0900a39d0e17d280d678783e51d87795',
+          'cmd': ('315a07044433221107009edb1ce847bdb4c3b10443f1901a', '03071c4a2f0f00b2a100'),
+          'coll': ('315a050044332211150082622040093baa094a7ab02e4f793e1ee6daea09d71804a36c32f8d5e572dd',
+                   '0201420107590c223fefee080cd7024d00fb5a0c22fbf1ee0803bd')}
+    pk.evaluate("""(tv) => { window.__tv = tv;
+      window.__hx = h => Uint8Array.from(h.match(/../g), b => parseInt(b, 16));
+      window.__xh = u => u ? Array.from(u, b => b.toString(16).padStart(2, '0')).join('') : null; }""", TV)
+    r = pk.evaluate("""async () => { const k = __hx(__tv.key), out = {};
+      for(const n of ['dog', 'hunter', 'cmd', 'coll']){ const o = await __fk.lrOpen(k, __hx(__tv[n][0])); out[n] = o ? __xh(o.pt) : null; }
+      const keys = await __fk.lrKeys(k);
+      out.seal = __xh(await __fk.lrSeal(k, 0x5a31, 1, 0, 0x2f4a1c07, 322, __hx(__tv.dog[1])));
+      out.sealColl = __xh(await __fk.lrSeal(k, 0x5a31, 5, 0, 0x11223344, 21, __hx(__tv.coll[1])));
+      out.keys = !!keys.enc && !!keys.mac; return out; }""")
+    check(r['dog'] == TV['dog'][1] and r['hunter'] == TV['hunter'][1] and r['cmd'] == TV['cmd'][1] and r['coll'] == TV['coll'][1],
+          f'lora: hundposition, jägarposition, kommando och samlingspaket verifieras och avkrypteras till testvektorernas klartext ({r})')
+    check(r['seal'] == TV['dog'][0] and r['sealColl'] == TV['coll'][0], 'lora: appen bygger exakt samma byte som testvektorerna (header, IV, kryptering, tagg)')
+    h = pk.evaluate("__fk.lrHead(__hx(__tv.dog[0]))")
+    check(h == {'hunt': 0x5a31, 'type': 1, 'hop': 0, 'relay': 0, 'node': 0x2f4a1c07, 'seq': 322}, f'lora: headern är little endian ({h})')
+    # Taggen: hop_limit och reläflaggan ligger utanför, reserverade bitar och allt annat innanför
+    r = pk.evaluate("""async () => { const k = __hx(__tv.key), t = async (hex, i, f) => { const p = __hx(hex); if(i >= 0) p[i] = f(p[i]); return !!(await __fk.lrOpen(k, p)); };
+      return {relayed:await t(__tv.relayed, -1), hunterHop0:await t(__tv.hunter[0], 3, b => 0), dogHop5:await t(__tv.dog[0], 3, b => 5),
+        dogRelay:await t(__tv.dog[0], 3, b => 0x80), res3:await t(__tv.dog[0], 3, b => b | 8), res6:await t(__tv.dog[0], 3, b => b | 0x40),
+        payload:await t(__tv.dog[0], 12, b => b ^ 1), node:await t(__tv.dog[0], 4, b => b ^ 1), seq:await t(__tv.dog[0], 8, b => b ^ 1),
+        hunt:await t(__tv.dog[0], 0, b => b ^ 1), tag:await t(__tv.dog[0], 23, b => b ^ 1), hunterHop2:await t(__tv.hunter[0], 3, b => 2),
+        short:!!(await __fk.lrOpen(k, __hx(__tv.dog[0]).slice(0, 23))), type9:await t(__tv.dog[0], 2, b => 9),
+        wrongKey:!!(await __fk.lrOpen(new Uint8Array(16), __hx(__tv.dog[0]))) }; }""")
+    check(r['relayed'] and r['hunterHop0'] and r['dogRelay'], f'lora: reläflaggan och ett lägre hop_limit ändrar inte taggen ({r})')
+    check(not any(r[k] for k in ['res3', 'res6', 'payload', 'node', 'seq', 'hunt', 'tag', 'short', 'type9', 'wrongKey']),
+          f'lora: reserverade bitar, nyttolast, node_id, seq_num, hunt_id, taggen, fel längd, okänd typ och fel nyckel ger inget paket ({r})')
+    check(not r['dogHop5'] and not r['hunterHop2'], 'lora: paket med högre hop_limit än typen tillåter kastas (hund 0, jägare 1)')
+    hm = pk.evaluate("__fk.LR_HOP_MAX")
+    check(hm == {'1': 0, '2': 1, '3': 4, '4': 4, '5': 0, '6': 4, '7': 4, '8': 4}, f'lora: högsta hop_limit per typ ({hm})')
+    # Positionens fält
+    p = pk.evaluate("({dog:__fk.lrPos(__hx(__tv.dog[1]), 1), hunter:__fk.lrPos(__hx(__tv.hunter[1]), 2), coll:__fk.lrColl(__hx(__tv.coll[1])).map(e => [e.slot, e.seq, e.pos.lat, e.pos.batt])})")
+    check(p['dog'] == {'lat': 57.1234567, 'lng': 14.9876543, 'speed': 12, 'batt': 87, 'fix': True, 'bark': 0},
+          f'lora: hundens position, hastighet, batteri och GPS-fix ({p["dog"]})')
+    check(p['hunter']['speed'] == 5 and p['hunter']['weak'] and p['hunter']['noCloud'] and p['hunter']['batt'] == 55 and not p['hunter']['fix'],
+          f'lora: jägarens täckningsbit och "inte till molnet" ({p["hunter"]})')
+    check(p['coll'] == [[1, 322, 57.1234567, 87], [2, 77, 57.1235067, 61]], f'lora: samlingspaketets poster med plats och seq_num ({p["coll"]})')
+    # Fönster mot återspelning, samma fall som testvektorerna
+    cases = [([100, 101, 101, 102, 100, 100], [1, 1, 0, 1, 0, 0]), ([200, 205, 203, 203, 201, 204, 199], [1, 1, 1, 0, 1, 1, 1]),
+             ([1000, 1064, 1000, 1001, 1065, 1000], [1, 1, 0, 1, 1, 0]), ([10, 11, 500, 11, 499, 436, 435], [1, 1, 1, 0, 1, 1, 0]),
+             ([65530, 65535, 2, 65534, 65535, 1, 3, 65400], [1, 1, 1, 1, 0, 1, 1, 0])]
+    got = pk.evaluate("cs => cs.map(([s]) => { const w = __fk.lrWin(); return s.map(x => __fk.lrAccept(w, x) ? 1 : 0); })", cases)
+    check(got == [c[1] for c in cases], f'lora: fönstret mot återspelning ger samma svar som testvektorerna, även modulo 65 536 ({got})')
+    # Från pucken: paket för en jakt där vi har nyckeln, med hunt_id 0x5a31
+    pk.evaluate("""() => { __fk.cloud.groups.TV = {id:'TV', kind:'guest', guest:{hid:'h1'}, hunts:{h1:{n:0x5a31, expires:Date.now() + 3600000}}};
+      __fk.hk['TV/h1'] = {kid:'test', raw:__hx(__tv.key)}; }""")
+    lr = lambda hx: P(f'P.send([0x81, 0xb0, 0x06].concat(Array.from(__hx("{hx}"))))')
+    lr(TV['dog'][0]); until("Object.keys(__fk.LRX.dogs).length === 1")
+    d = pk.evaluate("__fk.LRX.dogs['TV/h1|' + 0x2f4a1c07]")
+    check(d and d['lat'] == 57.1234567 and d['rssi'] == -80 and d['snr'] == 6 and d['relay'] == 0 and d['seq'] == 322,
+          f'lora: en hundposition från pucken hamnar under jakten med RSSI och SNR ({d})')
+    n0 = pk.evaluate("__fk.LRX.n")
+    lr(TV['dog'][0]); lr(TV['coll'][0]); until("Object.keys(__fk.LRX.dogs).length === 3")
+    n1 = pk.evaluate("({n:__fk.LRX.n, keys:Object.keys(__fk.LRX.dogs).sort(), via:__fk.LRX.dogs['TV/h1|plats 2'].via})")
+    check(n1['n'] == n0 + 1 and n1['keys'] == ['TV/h1|793385991', 'TV/h1|plats 1', 'TV/h1|plats 2'] and n1['via'] == 0x11223344,
+          f'lora: samma paket en gång till kastas, och samlingspaketet ger en position per plats ({n1})')
+    lr(TV['relayed']); until("Object.keys(__fk.LRX.hunters).length === 1")
+    b0 = pk.evaluate("__fk.LRX.bad")
+    lr('305a' + TV['dog'][0][4:]); until(f"__fk.LRX.bad === {b0 + 1}")
+    check(pk.evaluate("Object.keys(__fk.LRX.dogs).length") == 3, 'lora: ett reläat jägarpaket tas emot, och ett paket för en annan jakt tolkas inte')
+    pk.evaluate("() => { delete __fk.cloud.groups.TV; delete __fk.hk['TV/h1']; }")
+
     # Till pucken: ramar delas i bitar och pucken svarar med ACK
     r = pk.evaluate("__fk.pkSend(__fk.PKT.CLEAR_HUNT).then(v => v, e => 'fel: ' + e.message)")
     got = P('P.got.map(f => f.slice())')

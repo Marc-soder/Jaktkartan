@@ -9,7 +9,7 @@ delarna hänger ihop. Uppdatera filen i samma PR när moduler, INJECT-ordningen,
 - `src/src.html` är sidan: HTML, CSS och huvudskriptet. Huvudskriptet är **en** IIFE (`(function(){ 'use strict'; … })();`).
 - Vid raden `/*INJECT*/` i den IIFE:n klistras filerna i listan `INJECT` in, i den här ordningen:
   `vilt.js`, `native.js`, `cloud.js`, `acct.js`, `loupe.js`, `border.js`, `overlay.js`, `tools.js`, `plan.js`, `wx.js`, `msg.js`,
-  `mesh.js`, `meshradio.js`, `puck.js`, `offmap.js`, `sos.js`, `cal.js`, `hlog.js`, `docs.js`, `erase.js`, `intro.js`, `sim.js`.
+  `mesh.js`, `meshradio.js`, `lora.js`, `puck.js`, `offmap.js`, `sos.js`, `cal.js`, `hlog.js`, `docs.js`, `erase.js`, `intro.js`, `sim.js`.
 - Allt blir ett skript med gemensam namnrymd (IIFE:ns scope, inte `window`). En funktion i en modul kan anropa vilken
   funktion som helst i en annan. Toppnivåkod körs i ordningen ovan, så en `const` från en senare fil finns inte än när en
   tidigare fil kör sin toppnivåkod. Inom funktioner spelar ordningen ingen roll. Därför anropar modulerna varandra
@@ -87,6 +87,9 @@ Format: egna viktiga funktioner → vad den använder från andra filer.
   cloud (`renderJakt`), sos (`renderSos`), msg (`msgBell`).
 - `meshradio.js` Bluetooth till radion: `pbEnc`/`pbDec`, `mrConnect`, `mrSend`, `mrPacket`, `mrMapRender` → mesh,
   native (`NAT`, `natNotify`), cloud (`renderPositions`), tools (`diagHit`).
+- `lora.js` Hundpejlens LoRa-paket: `lrOpen` (tagg, hop_limit, AES-CTR), `lrSeal`, `lrPos`, `lrColl`, `lrAccept`
+  (fönster mot återspelning), `lrRecv` (paket från pucken till `LRX.dogs`/`LRX.hunters`, i minnet) → cloud
+  (`cloud.groups`, `myKeyHunts`, hunt_id `n`), msg (`hk[...].raw`). Testas mot kompisens testvektorer i `tests/test7.py`.
 - `puck.js` Bluetooth till hundpejlens puck: `pkConnect`, `pkFeed` (ramar i bitar), `pkSend` (väntar på ACK),
   `pkKontoHtml` → meshradio (`mrHex`, `mrUnhex`), native (`NAT`), cloud (`scheduleRender`). Inställning
   `state.settings.puck = {on, dev}`. Tester i `tests/test7.py`.
@@ -197,7 +200,7 @@ Under arbetet räcker sviten som berör ändringen. Före push: `npm run build`,
 | `tools.js` (vind, ringar, mätning) | `tests/test4.py` | `npm run test:tools` |
 | `src/sw.js`, start utan nät | `tests/test5.py` | `npm run test:offline` |
 | `docs.js` | `tests/test6.py` | `npm run test:docs` |
-| `mesh.js`, `meshradio.js`, `puck.js` | `tests/test7.py` | `npm run test:mesh` |
+| `mesh.js`, `meshradio.js`, `lora.js`, `puck.js` | `tests/test7.py` | `npm run test:mesh` |
 | `sim.js` | `tests/test2.js` (Jaktsimulatorn) | `npm run test:cloud` |
 | ny extern tjänst | `tests/offline.py` | alla sviter som laddar sidan |
 
