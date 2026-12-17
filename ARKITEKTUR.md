@@ -111,7 +111,7 @@ Format: egna viktiga funktioner → vad den använder från andra filer.
 - `intro.js` introduktionen: `introFirst`, `renderIntro` → native (`natNotifPerm`), offmap (`openOffline`), plan (`CHECK_IN`).
 - `sim.js` Jaktsimulatorn, bara för appens ägare (menyraden `#tab-sim`, sidan `#paneSim`). `simE` är Ulfs modell
   (används med tillstånd, se `TREDJEPART.md`) i en egen closure: terräng, radio, rörelse och LoRa-protokollet i meter i ett
-  område om 3 × 3 km. Resten ritar på appens karta (`sim.layer`) och bygger panelen: `simShow` (från `showPane`, simuleringen
+  område om 3 × 3 km, och lagkravet (`law`), främmande hundar och att flytta pass (`moveNode`, låsta pass i `P.pins`). Resten ritar på appens karta (`sim.layer`) och bygger panelen: `simShow` (från `showPane`, simuleringen
   går bara medan sidan är öppen), `simNavSync` (från `drawerOpen`), `simLoad`, `simOsmGrid` (marktyp per ruta ur Overpass-svaret),
   `simDraw`, `simUi` → acct (`acctIsOwner`), src.html (`map`, `nav`, `setTab`, `pinSvg`, `pinGeom`, `pinLook`, `typeById`,
   `setSheet`, `toast`). Rör inga data i molnet. Platserna i `SIM_PLACES` är allmänna skogs- och fjällområden, ingen jaktmark.

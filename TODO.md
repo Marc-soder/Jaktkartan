@@ -280,10 +280,17 @@ Ulfs simulator körs i appen för appens ägare (menyraden Jaktsimulator, `src/s
 karta med appens markörer, ett område om 3 × 3 km per förval som går att flytta, marktyp från OpenStreetMap och höjden från
 modellen. Ulf har gett skriftligt tillstånd (se `TREDJEPART.md`).
 
+`simE` följer Ulfs version 17 december 2026 kl. 22.22 (beslut D1–D89): lagkrav per sändare, budgetvakt som går att stänga av,
+främmande hundar, andel färska positioner (90 s), relief, detaljstorlek, förvalet Fjäll med djupa dalar och flytta och låsa
+pass. Vatten från OpenStreetMap är en egen marktyp, och pass placeras på land. Ulfs påhittade sjöar och vattendrag används
+bara när OpenStreetMap inte svarar, så reglagen för dem är inte med.
+
 ### Nästa steg (fråga ägaren först)
 - Riktig höjd från Lantmäteriets höjddata (kräver beställning på Geotorget).
-- Ta in Ulfs nyare versioner av modellen: jämför med `simE` i `src/sim.js`, som är version 17 december 2026.
-- Saknas jämfört med Ulfs sida: måla 4G-täckning för hand, dra jägare på kartan, kanalgrafen, export av scenario.
+- Ulfs sida har marken upp till 30 × 30 km. Appen har kvar 3 × 3 km (ägarens beslut), och Overpass klarar inte stora områden
+  i en fråga.
+- Ta in Ulfs nyare versioner av modellen: jämför med `simE` i `src/sim.js`, som är version 17 december 2026 kl. 22.22.
+- Saknas jämfört med Ulfs sida: måla 4G-täckning för hand, kanalgrafen, export av scenario, att behålla master vid byte av förval.
 
 ## Garmin-pejlar live under jakten (väntar)
 
