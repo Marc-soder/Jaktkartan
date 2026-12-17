@@ -138,6 +138,7 @@ betalning per användare. Besluten nedan gäller.
 
 ### Öppna frågor (fråga ägaren en i taget)
 - Exakta priser, inklusive moms.
+- Vad som gäller för en gästhund vars förare inte har betalat (kompisens D61, se Egen hundpejl med LoRa).
 - En ny provperiod efter att man raderat kontot: Firebase ger samma Google-konto ett nytt uid, så `trials/$uid` stoppar
   inte det. Att stoppa det kräver något som sparas efter raderingen (t.ex. en hash av e-postadressen), alltså persondata.
 - För ägaren: företag med F-skatt, integritetspolicy och villkor, Blaze med budgetvarning, Stripe-konto.
@@ -145,37 +146,117 @@ betalning per användare. Besluten nedan gäller.
 ## Egen hundpejl med LoRa (steg 1 klart)
 
 Halsband och puck med egen firmware (byggs av ägaren och en kompis, inte i det här repot). Appen tar emot paketen från
-pucken via Bluetooth och delar dem via molnet. Specen och besluten ligger i ett delat dokument hos ägaren, inte i repot.
-Där gäller senare beslut före tidigare. Beslutat december 2026 (senast 2026-12-16):
-- Paket med AES-128-CTR och 4 byte HMAC, separata nycklar för kryptering och tagg, glidande fönster mot återspelning.
-  Byte 3: bit 0–2 hop_limit, bit 3–6 reserverade (0), bit 7 reläflagga. Taggen räknas med bit 0–2 och 7 nollade.
-  Chatt i ett längre paket på 44 byte (30 tecken, ISO 8859-1). Kommandopaket 0x7 till halsbandet (kommando, hundens
-  node_id, intervall, slumpat kommandonummer).
-- Upp till 15 hundar i version 1. Halsbandet samlar hundarnas positioner i ett samlingspaket som går ett hopp; hundar
-  längre bort syns via 4G. Radioprofil SF9/125 kHz som standard, SF10 valbart per jakt; standarden avgörs igen efter
-  fälttest. Hundens intervall i SF9 (förslag 15 december): 10 s för 1–4 hundar, 15 s för 6–10, 20 s från 11.
-  **Öppet:** med halsbandets tak 6 % (D10) blir 4 hundar var 10:e s 6,2 %, och 5 hundar saknas. Fälttestet avgör.
-- Jägare över LoRa: var 30:e s vid rörelse, var 180:e s annars, men aldrig tätare än antal jägare × 6 s. Tätare via 4G.
-- Både hundarnas och jägarnas positioner är krypterade även i molnet (Firebase, per jakt). Bara jaktens deltagare har nyckeln.
-- Varje jägare svarar ja eller nej till att positionen delas via mobilnätet.
-- Bluetooth: vanlig parkoppling med 6-siffrig PIN (LE Secure Connections) för både puck och halsband. Jaktens nyckel
-  skickas bara över den krypterade länken. App och puck pratar med typade ramar ([längd][typ][innehåll]); klarar
-  pucken inte större MTU delas ramarna i bitar om 20 byte.
-- Kopplad hund: LoRa-flödet ersätter kvittensen med BLE-signaler. Hundföraren får alltid markera sin egen hund som
-  kopplad, med varning om kontakten är dålig.
+pucken via Bluetooth och delar dem via molnet. Specen och besluten (D1–D71, frågor Q1–Q27) ligger i kompisens delade
+dokument "Hayabusa Hunting System: systembeskrivning och beslutsunderlag", inte i repot. Där gäller senare beslut före
+tidigare. Nedan det som rör appen, läget 2026-12-17, med kompisens beslutsnummer inom parentes.
 
-Steg:
+### Paket och kryptering
+- Header 10 byte, little endian: hunt_id (2 byte, klartext), pkt_type, byte 3 (bit 0–2 hop_limit, bit 3–6 reserverade
+  och 0, bit 7 reläflagga), node_id (4 byte), seq_num (2 byte). Sedan krypterad nyttolast och 4 byte tagg. Position,
+  jägarposition, kvittens och kommando är 24 byte (D12, D36).
+- Pakettyper: 0x1 hundposition, 0x2 jägarposition, 0x3 chatt, 0x4 kvittens, 0x5 samlingspaket, 0x6 platstabell,
+  0x7 kommando, 0x8 SOS (D55).
+- K_enc = HMAC-SHA256(HuntKey, "enc") och K_mac = HMAC-SHA256(HuntKey, "mac"), vardera trunkerad till 16 byte.
+  AES-128-CTR med IV = hunt_id, pkt_type, node_id, seq_num och nollor. Taggen är de 4 första byten av HMAC-SHA256 med
+  K_mac över allt före taggen, med bit 0–2 och 7 i byte 3 nollade (D28, D36). Fönster mot återspelning per nod: högsta
+  seq_num och en bitmask över de 64 närmast lägre, samma filter för paket från LoRa och molnet.
+- Jägarpositionens byte 8: bit 0–5 hastighet, bit 6 täckningsbit (1 = svag eller ingen täckning, D52), bit 7 "inte till
+  molnet" (D56). Byte 9: bit 0–6 batteri, det lägsta av telefonens och puckens (D59), bit 7 GPS-fix.
+
+### Radio och intervall
+- Profil R (SF10) är standard och T (SF9) väljs per jakt i manifestet. Ägaren godtog det 2026-12-16 (Q13), och
+  fälttestet avgör (D32).
+- Hund i rörelse: ny position när den flyttat 25 m, aldrig oftare än var 15:e s (D37). I T gäller 15 s upp till 8 hundar
+  och 20 s för 9–14, och från 15 hundar styr budgetvakten (D54). Fler än 8 hundar kräver T. Golven prövas i fält.
+- Stilla hund: en livstecken-position som glesnar stegvis, 30 s, 60 s och sedan var 5:e minut (D53). Det avviker från
+  ägarens svar på Q15 (dubbla golvet, alltså 30 s), och ägaren ska bekräfta. Förslag i D53: sista paketet före pausen
+  har hastighet 0, så att appen kan visa "stilla" i stället för "tyst".
+- Kopplad hund: var 60:e s, räknas inte i jakten och reläar inte (D15).
+- Jägare över LoRa: var 30:e s vid rörelse, var 180:e s annars, aldrig tätare än antal jägare × 6 s. Pucken tillämpar
+  golvet, och appen skickar MY_POS vid ny position och UPLINK med täckningen (D25, D48). Tätare via 4G.
+
+### Täckning, moln och samtycke
+- Täckningsbiten sätts efter två misslyckade uppladdningar i rad (eller inget svar inom 10 s) och nollas efter två
+  lyckade i rad. Signalstyrkan (RSRP) används inte i version 1 (D63). Chatt, kvittens och jägarpositioner reläas i LoRa
+  bara när någon deltagare saknar täckning. Hundpositioner och kommandon går alltid över LoRa (D41).
+- Positioner delas alltid över LoRa. Den som svarat nej till mobilnätet (`jk.share4g`) sätter "inte till molnet" och
+  täckningsbiten hela tiden, och ingen telefon laddar upp sådana paket (D56).
+- Firebase: paketen sparas krypterade (base64) per jakt, nod och seq_num, och en post skrivs bara en gång. Bara jaktens
+  deltagare läser och skriver, bara medan jakten pågår inklusive övertid, och allt raderas när jakten avslutas
+  (D47, D65). Molnet har ingen nyckel.
+- Hundens spår sparas preliminärt i ett år som en egen krypterad post när jakten avslutas, med en nyckel som finns kvar.
+  Bara hundens spår sparas, och hundföraren kan radera det (ägarens svar på Q19, D64). Se Dataskydd nedan.
+
+### Bluetooth mellan app och puck
+- Parkoppling med 6-siffrig PIN (LE Secure Connections) för både puck och halsband. Jaktens nyckel går bara över den
+  krypterade länken, och textkommandot AUTH:<PIN> utgår (D23, D49).
+- Typade ramar ([längd][typ][innehåll]), delade i bitar om 20 byte om MTU inte räcker (D26). Ramar med LoRa-paket bär
+  RSSI och SNR (D45).
+- Nya ramar: CMD (0x06, kommandopaketets 10 byte), CMD_STOP (0x07), SET_HUNT med en byte för profil R eller T, och
+  PLACES (0x08, platstabellen) (D44).
+- MY_POS (0x04) får en byte hastighet och en byte batteri och fix. UPLINK (0x05) får samma betydelse som täckningsbiten,
+  alltså 1 = svag eller ingen täckning, omvänt mot den tidigare betydelsen 1 = laddar upp via 4G (D59).
+
+### Kommandon, kopplad hund och återkallelse
+- Kommandopaketet 0x7: kommando (1 kopplad, 2 tillbaka i jakten, 3 återkallelse), hundens node_id, intervall och ett
+  kommandonummer på 2 byte som appen slumpar (D34).
+- Kopplad: knapparna är låsta tills de 3 senaste positionspaketen tagits emot direkt (reläflagga 0) med RSSI och SNR över
+  en inställbar gräns, och appen visar länkkvaliteten (D45). Hundföraren får alltid markera sin egen hund som kopplad,
+  med varning om kontakten är dålig (D14).
+- Återkallelse: hundförarens app lägger kommandot i jakten i Firebase med kommandonumret, och alla telefoner med puck kan
+  brygga det. Pucken med bäst senast uppmätta signal till hunden sänder först (D39, D40). Den app som först tar emot
+  hundens position med jaktintervall skriver kontakt i en post som bara kan skrivas en gång, och alla appar som ser
+  posten skickar CMD_STOP med kommandonumret till sin puck (D63).
+- "Antas strömlös": har en person 5 % batteri eller lägre och blir tyst görs en sista sökning i ca 10 minuter. Sedan
+  markeras personen med senast kända position och tid, och jaktledaren får en notis i appen (D42, D63). Push till en
+  stängd app kommer med Blaze.
+
+### Chatt, SOS, prioritet och licens
+- Chattpaketet får ett meddelande-id (D58), tecken i ISO 8859-15 med 1 byte per tecken, och adaptiv längd 30–160 tecken.
+  Längre meddelanden delas i flera paket med samma id (D66). Tidsstämpel på 2 byte, sekunder sedan jaktens start
+  (GNSS-tid). Loggen sorteras på tiden (lika tid: node_id, sedan meddelande-id), dubbletter tas bort på node_id och
+  meddelande-id, ett sent meddelande läggs på rätt plats och märks "kom sent", och loggen byggs om från Firebase när
+  täckningen kommer tillbaka. Inget "svarar på" i version 1 (D67).
+- Hur appens nuvarande chatt (`huntMsg`, krypterad per enhet, upp till 1 000 tecken) förs över till LoRa-chatten är inte
+  bestämt.
+- SOS: pakettyp 0x8 med jägarpositionens nyttolast, hop_limit 4 och hög prioritet. Den reläas alltid, oavsett
+  täckningsbiten, och upprepas tills någon kvitterar (D55). Kompisen vill att den ersätter appens SOS via Meshtastic
+  (`src/mesh.js`), och ägaren svarar i Q25. Öppet: hur kvittens och namn bärs i paketet.
+- Puckens ordning, högst först: kvittens och STOP, SOS, kommando 0x7, samlingspaket, egen position, chatt, andras
+  jägarpositioner (D60). Ägarens ordning från 14 december har chatt före egen position (Q21).
+- Licensen kontrolleras bara i appen i version 1: appen ger jaktnyckel och manifest till betalande, och halsbandet har
+  ingen licenslogik (D61). Öppet: vad som gäller för en gästhund vars förare inte har betalat.
+
+### Steg
 1. Klart: jägarnas positioner och spår krypteras med jaktens nyckel (`huntKey`, se `ARKITEKTUR.md`), och frågan ja/nej
    om mobilnätet (`jk.share4g`, Inställningar). Jaktens nyckel är 16 byte, samma slags HuntKey som halsbandet ska använda.
 2. Pucken via Bluetooth: ta emot ramarna, verifiera och avkryptera med HuntKey, fönster mot återspelning, hundarna på
-   kartan med "senast sedd". Prövas mot en låtsaspuck i testerna tills hårdvaran finns. Börjar när kompisens
-   testvektorer finns (header, nycklar, krypterad nyttolast, tagg, chatt, samlingspaket).
-3. Hundpaketen sparas krypterade per jakt, nod och seq_num i Firebase (en post skrivs bara en gång), bara för jaktens
-   deltagare och bara medan jakten pågår inklusive övertid. Raderas när jakten avslutas.
-4. Jaktlänk och QR-kod med HuntKey (efter #), och konfiguration av halsbandet. Jaktens nyckel skapas när jakten
-   planeras och byts inte när halsbanden har fått den; varje jakt får ett hunt_id på 2 byte; övertid förlänger jakten
-   i Firebase tills hundarna är kopplade.
-5. Chatt via pucken, kommandon och kopplad hund.
+   kartan med "senast sedd". Prövas mot en låtsaspuck i testerna tills hårdvaran finns. Kompisen tar nu fram
+   testvektorer för det som är låst: K_enc och K_mac, IV, tagg och den 24 byte långa hundpositionen (D62). Steget kan
+   börja när de finns. Chatt, samlingspaket och övriga paket får vektorer när formaten är låsta.
+3. Hundpaketen i Firebase enligt D47 ovan, och hundens spår som egen post när jakten avslutas (D64).
+4. Jaktlänk och QR-kod med HuntKey (efter #), och konfiguration av halsbandet (SET_HUNT med profil). Jaktens nyckel
+   skapas när jakten planeras och byts inte när halsbanden har fått den. Varje jakt får ett hunt_id på 2 byte, slumpat
+   unikt bland lagets jakter. Övertiden förlänger jakten tills alla hundar är kopplade: appens avslut och städning väntar
+   på det, och jaktledaren kan avsluta manuellt (D57). I dag skapas nyckeln av den första deltagaren som öppnar appen
+   under jakten, en jaktledare som väntat `HK_RESCUE_MS` (90 s) skapar en ny (`src/msg.js`), och jakten städas 1 h efter
+   sluttid (`cloud.cleanAfter`, `src/cloud.js`). Båda måste ändras. Ägaren svarar i Q22.
+5. Chatt via pucken, kommandon, kopplad hund, återkallelse, SOS, täckningsbit och "inte till molnet", enligt ovan.
+
+### Öppet: kompisens frågor till ägaren
+Svaren skrivs i kompisens dokument, del B, med datum och klockslag.
+- Q21: egen position före chatt i puckens ordning (D60).
+- Q22: övertid och nyckel enligt D57, och vad som ändras i steg 4.
+- Q23: meddelande-id på 1 eller 2 byte, hur appen sätter ihop delarna, gränserna 30 och 160 tecken och vem som räknar
+  ut gränsen (appen eller pucken). Räcker tidsstämpeln på 2 byte, och hur byggs loggen om från Firebase (D58, D66, D67)?
+- Q24: MY_POS, batteriet i byte 9 och UPLINK enligt D59.
+- Q25: hur appens SOS via Meshtastic ersätts, vad SOS-paketet bär och hur det kvitteras, och hur jägare som valt bort
+  molnet hanteras (D55, D56).
+- Q26: kompisens simulator för protokollogik och belastning, inte räckvidd (påbörjad, D68–D71), och om protokollogiken
+  kan skrivas som en kärna i C som körs både i firmware och i simulatorn.
+- Q27: ska pucken lyssna före sändning (LBT/CAD) i version 1? I simuleringen förlorades 28–47 % av mottagningarna utan
+  och 0–1 % med. Om RUI3 klarar CAD är inte testat.
+- D53: stilla hund, se Radio och intervall.
 
 Före försäljning av halsband och pucker: egen EU-försäkran (RED) och CE-märkning av hela produkten.
 
@@ -247,6 +328,8 @@ Halsband ──radio──> Alpha-handenhet ──ANT+──> Garmin-klocka (Con
 
 Krypterade meddelanden i appen finns (`src/msg.js`). Målet är att också kunna välja att skicka via Meshtastic
 till deltagare som har en Meshtastic-radio, så att meddelandet når fram utan mobiltäckning.
+Kompisen vill att SOS i den egna hundpejlen (pakettyp 0x8) ersätter SOS via Meshtastic. Ägaren svarar i Q25, se
+Egen hundpejl med LoRa.
 
 ### Börja utan att bygga något
 
@@ -606,6 +689,9 @@ Granskning 2026-12-13 av hur appen hanterar personuppgifter. Den fullständiga r
   "Raderad användare", så att statistiken finns kvar.
 - **Lagringstider:** fällt vilt, jaktlogg och observationer (`kills`, `huntLog`, `obsArchive`) i 5 jaktsäsonger.
   Bilder tills nålen tas bort. Konton som inte använts på 24 månader raderas.
+- **Egen hundpejl (2026-12-16, ägarens svar på Q11 och Q19):** pejlpaketen raderas när jakten avslutas, efter
+  övertiden. Hundens spår sparas preliminärt i ett år som en egen krypterad post, och hundföraren kan radera det.
+  Juristen granskar lagringstiden, registerförteckningen, integritetspolicyn och konsekvensbedömningen (DPIA).
 - **Minimering (2026-12-14):** värmekartan (`obsArchive`) behåller exakta positioner. Telefonnumret sparas bara på enheten
   och delas per jakt om användaren valt det. Betalningen sparar bara `billing/<uid>/until`; kortuppgifter ligger hos Stripe.
 
