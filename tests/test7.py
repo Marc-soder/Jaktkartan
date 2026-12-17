@@ -102,6 +102,56 @@ RADIO = r"""
 })();
 """
 
+
+# Låtsad Capacitor med BluetoothLe och en låtsaspuck (Hayabusa-puck). Ramar: [längd][typ][innehåll], i bitar om 20 byte.
+PUCK = r"""
+(() => {
+  const SVC = '14b30000-612a-4e30-9fb4-f9284d4a877b', RX = '14b30001-612a-4e30-9fb4-f9284d4a877b', TX = '14b30002-612a-4e30-9fb4-f9284d4a877b',
+    INFO = '14b30003-612a-4e30-9fb4-f9284d4a877b', DEV = 'PU:CK:00:00:00:01';
+  const hex = a => a.map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+  const unhex = s => { const o = []; for(let i = 0; i < s.length; i += 2) o.push(parseInt(s.substr(i, 2), 16)); return o; };
+  const P = window.__puck = {conn:false, bonded:false, pinOk:true, mtu:23, lis:{}, n:0, buf:[], got:[], writes:[], reads:0, ackRes:0, mute:false};
+  const emit = bytes => { for(const l of Object.values(P.lis)) if(l.ev === `notification|${DEV}|${SVC}|${TX}`) l.cb({value:hex(bytes)}); };
+  P.raw = bytes => emit(bytes);
+  /* frame = [typ, ...innehåll]; parts = storleken på varje bit (resten i en sista bit) */
+  P.send = (frame, parts) => { const f = [frame.length].concat(frame); let i = 0;
+    for(const n of parts || []){ if(i < f.length){ emit(f.slice(i, i + n)); i += n; } }
+    if(i < f.length) emit(f.slice(i)); };
+  P.sendMany = frames => emit([].concat(...frames.map(f => [f.length].concat(f))));
+  P.drop = () => { P.conn = false; for(const l of Object.values(P.lis)) if(l.ev === 'disconnected|' + DEV) l.cb({}); };
+  function write(bytes){
+    P.writes.push(bytes.length); P.buf.push(...bytes);
+    while(P.buf.length && P.buf.length >= P.buf[0] + 1){
+      const f = P.buf.splice(0, P.buf[0] + 1); P.got.push(f);
+      if(!P.mute) setTimeout(() => P.send([0x83, f[1], P.ackRes]), 20);
+    }
+  }
+  window.__nat = {calls:[]};
+  window.Capacitor = {
+    isNativePlatform: () => true, getPlatform: () => 'android',
+    PluginHeaders: ['BluetoothLe', 'LocalNotifications'].map(name => ({name, methods:[]})),
+    nativeCallback(plugin, method, opts, cb){ const id = 'l' + (++P.n); window.__nat.calls.push({plugin, method, opts}); if(method === 'addListener') P.lis[id] = {ev:opts.eventName, cb}; return id; },
+    nativePromise(plugin, method, opts){
+      window.__nat.calls.push({plugin, method, opts});
+      if(plugin === 'LocalNotifications' && method === 'checkPermissions') return Promise.resolve({display:'granted'});
+      if(plugin !== 'BluetoothLe') return Promise.resolve({});
+      if(method === 'removeListener'){ delete P.lis[opts.callbackId]; return Promise.resolve({}); }
+      if(method === 'requestDevice') return Promise.resolve({deviceId:DEV, name:'Hayabusa-puck'});
+      if(method === 'connect'){ P.conn = true; return Promise.resolve({}); }
+      if(method === 'disconnect'){ P.conn = false; return Promise.resolve({}); }
+      if(method === 'isBonded') return Promise.resolve({value:P.bonded});
+      if(method === 'createBond'){ if(!P.pinOk) return Promise.reject(new Error('Bonding failed')); P.bonded = true; return Promise.resolve({}); }
+      if(method === 'getMtu') return Promise.resolve({value:P.mtu});
+      const ok = opts.deviceId === DEV && opts.service === SVC && P.conn && P.bonded;   // alla fält kräver parkoppling
+      if(method === 'startNotifications') return ok && opts.characteristic === TX ? Promise.resolve({}) : Promise.reject(new Error('Insufficient authentication'));
+      if(method === 'read'){ P.reads++; return ok && opts.characteristic === INFO ? Promise.resolve({value:hex([1, 0, 3, 0x78, 0x56, 0x34, 0x12, 87])}) : Promise.reject(new Error('Insufficient authentication')); }
+      if(method === 'write'){ if(!ok || opts.characteristic !== RX) return Promise.reject(new Error('inte ansluten')); write(unhex(opts.value)); return Promise.resolve({}); }
+      return Promise.resolve({});
+    }
+  };
+})();
+"""
+
 with sync_playwright() as p:
     br = p.chromium.launch(executable_path=CHROME) if CHROME else p.chromium.launch()
     ctx = context(br, viewport={'width': 412, 'height': 860}, color_scheme='light', user_agent='Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130 Mobile Safari/537.36')
@@ -296,7 +346,86 @@ with sync_playwright() as p:
     check(st['st'] == 'off' and st['dev'] is None and st['disc'] >= 1 and st['lis'] == 0 and pg.is_visible('#paneKonto [data-mesh="conn"]'),
           f'Koppla från släpper radion (så att Meshtastic-appen kan ansluta) och glömmer den ({st})')
     check(not errs, f'inga JS-fel {errs[:3]}')
+
+    # ---------- Hundpejlens puck (src/puck.js) mot en låtsaspuck ----------
+    ctx2 = context(br, viewport={'width': 412, 'height': 860}, color_scheme='light', user_agent='Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130 Mobile Safari/537.36')
+    ctx2.route('**/*', route)
+    ctx2.add_init_script(PUCK)
+    pk = ctx2.new_page(); errs2 = []
+    pk.on('pageerror', lambda e: errs2.append(str(e)))
+    pk.goto(APP); pk.wait_for_timeout(1000)
+    P = lambda js: pk.evaluate('(() => { const P = window.__puck; return ' + js + '; })()')
+    def until(js, ms=4000):
+        pk.wait_for_function(js, timeout=ms)
+
+    # Ramar: längd, typ och innehåll, delade i bitar
+    fr = pk.evaluate("Array.from(__fk.pkFrame(0x03, new Uint8Array([65, 66, 67])))")
+    ch = pk.evaluate("__fk.pkChunks(new Uint8Array(45), 20).map(c => c.length)")
+    check(fr == [4, 3, 65, 66, 67] and ch == [20, 20, 5], f'puck: en ram är längd, typ och innehåll, och delas i bitar om högst 20 byte ({fr}, {ch})')
+    info = pk.evaluate("__fk.pkInfoDec(new Uint8Array([1, 0, 3, 0x78, 0x56, 0x34, 0x12, 87]))")
+    check(info == {'ver': '1.0.3', 'node': 0x12345678, 'batt': 87}, f'puck: INFO ger version, node_id (little-endian) och batteri ({info})')
+
+    pk.click('#btnMenu'); pk.wait_for_timeout(100); pk.click('#tab-konto'); pk.wait_for_timeout(200)
+    check(pk.is_visible('#pkOn') and not pk.is_visible('[data-pk="conn"]'), 'puck: Mitt konto har Jag har en Hayabusa-puck, avstängt från början')
+    pk.check('#pkOn'); pk.wait_for_timeout(200)
+    pk.click('#paneKonto [data-pk="conn"]')
+    until("__fk.PK.st === 'on'")
+    calls = pk.evaluate("window.__nat.calls.filter(c => c.plugin === 'BluetoothLe' && c.method !== 'addListener').map(c => c.method)")
+    st = pk.inner_text('#pkKontoSt')
+    check('createBond' in calls and calls.index('createBond') > calls.index('connect') and calls.index('createBond') < calls.index('startNotifications') and P('P.bonded') is True,
+          f'puck: ansluter och parkopplar (PIN) innan något fält används ({calls})')
+    check('Ansluten till Hayabusa-puck' in st and 'version 1.0.3' in st and 'batteri 87 %' in st and pk.evaluate("__fk.state().settings.puck.dev.id") == 'PU:CK:00:00:00:01',
+          f'puck: Mitt konto visar pucken som ansluten, med version och batteri, och pucken sparas på enheten ({st})')
+
+    # Från pucken: STATUS i tre bitar, två ramar i samma avisering, och ett LORA-paket som inte ryms i en bit
+    P('P.send([0x82, 64, 123, 0, 1], [2, 1, 2])')
+    until("__fk.PK.status && __fk.PK.status.batt === 64")
+    s1 = pk.evaluate("__fk.PK.status")
+    check(s1['batt'] == 64 and s1['air'] == 123 and s1['hunt'] is True and 'batteri 64 %' in pk.inner_text('#pkKontoSt') and '12 % av gränsen' in pk.inner_text('#pkKontoSt'),
+          f'puck: STATUS i flera bitar sätts ihop: batteri, sändningstid och jakt ({s1})')
+    P('P.sendMany([[0x82, 50, 10, 0, 0], [0x82, 51, 11, 0, 1]])')
+    until("__fk.PK.status && __fk.PK.status.batt === 51")
+    pkt = list(range(1, 25))
+    P(f'P.send([0x81, 0xa1, 0xfb].concat({pkt}), [20])')
+    until("__fk.PK.lora.length === 1")
+    l = pk.evaluate("(() => { const x = __fk.PK.lora[0]; return {rssi:x.rssi, snr:x.snr, pkt:Array.from(x.pkt)}; })()")
+    check(l == {'rssi': -95, 'snr': -5, 'pkt': pkt}, f'puck: ett LORA-paket över två bitar ger RSSI, SNR (med tecken) och hela paketet ({l})')
+    P('P.raw([5, 0x82, 1])')   # en halv ram som blir liggande
+    pk.wait_for_timeout(2200)
+    P('P.send([0x82, 77, 0, 0, 0])')
+    until("__fk.PK.status && __fk.PK.status.batt === 77")
+    check(pk.evaluate("__fk.PK.status.batt") == 77, 'puck: en halv ram som blivit liggande kastas, och nästa ram läses rätt')
+
+    # Till pucken: ramar delas i bitar och pucken svarar med ACK
+    r = pk.evaluate("__fk.pkSend(__fk.PKT.CLEAR_HUNT).then(v => v, e => 'fel: ' + e.message)")
+    got = P('P.got.map(f => f.slice())')
+    check(r == 0 and got[-1] == [1, 2], f'puck: CLEAR_HUNT skickas som [1, 2] och pucken svarar ACK ok ({r}, {got[-1:]})')
+    long = list(range(65, 65 + 30))
+    P('(P.ackRes = 3, 0)')
+    r = pk.evaluate(f"__fk.pkSend(__fk.PKT.CHAT, new Uint8Array({long})).then(v => v, e => 'fel: ' + e.message)")
+    got = P('P.got[P.got.length - 1]')
+    writes = P('P.writes.slice(-2)')
+    check(r == 3 and got == [31, 3] + long and writes == [20, 12], f'puck: en ram på 32 byte skickas i två bitar, pucken sätter ihop den, och svaret (sändningstiden slut) kommer tillbaka ({r}, {writes})')
+    P('(P.mute = true, 0)')
+    r = pk.evaluate("__fk.pkSend(__fk.PKT.CLEAR_HUNT).then(v => v, e => 'fel: ' + e.message)")
+    P('(P.mute = false, 0)')
+    check(r == 'fel: Pucken svarade inte', f'puck: utan svar från pucken ger skickandet ett fel efter en stund ({r})')
+
+    # Anslutningen bryts, och parkoppling som inte går igenom
+    P('P.drop()'); pk.wait_for_timeout(300)
+    st = pk.evaluate("({st:__fk.PK.st, retry:!!__fk.PK.retry})")
+    check(st == {'st': 'off', 'retry': True}, f'puck: när anslutningen bryts försöker appen igen ({st})')
+    pk.click('#paneKonto [data-pk="off"]'); pk.wait_for_timeout(300)
+    P('(P.bonded = false, P.pinOk = false, 0)')
+    pk.click('#paneKonto [data-pk="conn"]')
+    until("__fk.PK.st === 'off' && /PIN/.test(document.getElementById('pkKontoSt').textContent)")
+    check('parkopplingen med PIN gick inte igenom' in pk.inner_text('#pkKontoSt') and P('P.reads') == 1, f'puck: fel PIN ger ett tydligt besked, och inget fält läses utan parkoppling ({pk.inner_text("#pkKontoSt")})')
+    pk.click('#paneKonto [data-pk="off"]'); pk.wait_for_timeout(300)
+    st = pk.evaluate("({st:__fk.PK.st, dev:__fk.state().settings.puck.dev || null, lis:Object.values(window.__puck.lis).length})")
+    check(st == {'st': 'off', 'dev': None, 'lis': 0} and pk.is_visible('#paneKonto [data-pk="conn"]'), f'puck: Koppla från släpper och glömmer pucken ({st})')
+    check(not errs2, f'puck: inga JS-fel {errs2[:3]}')
     br.close()
 
 print('\nALLA OK' if not fails else f'\n{len(fails)} FEL')
 sys.exit(1 if fails else 0)
+

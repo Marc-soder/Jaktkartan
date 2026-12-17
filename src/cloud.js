@@ -1401,6 +1401,7 @@ function renderKonto(){
   if(NAT.app) html += `<p class="note" style="margin-top:10px">Appen för Android, version ${esc(NAT.app.versionName || '')}.${NAT.upd ? ` Version ${esc(NAT.upd.name)} finns.` : ''}
     <button class="linkbtn" type="button" data-j="${NAT.upd ? 'app-update' : 'app-check'}">${NAT.upd ? 'Uppdatera' : 'Sök efter uppdatering'}</button></p>`;
   html += meshKontoHtml();
+  html += pkKontoHtml();
   html += docsCardHtml();
   html += eraseKontoHtml();
   pane.innerHTML = html;
