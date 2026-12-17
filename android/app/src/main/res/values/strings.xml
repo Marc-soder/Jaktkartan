@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Jaktkartan</string>
-    <string name="title_activity_main">Jaktkartan</string>
+    <string name="app_name">Hayabusa Hunting</string>
+    <string name="title_activity_main">Hayabusa Hunting</string>
     <string name="package_name">io.github.marcsoder.jaktkartan</string>
     <string name="custom_url_scheme">io.github.marcsoder.jaktkartan</string>
     <!-- Aviseringen som visas medan positionen delas (insticksprogrammet för position i bakgrunden) -->

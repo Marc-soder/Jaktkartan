@@ -69,10 +69,10 @@ function acctStatus(trial, billing, creator){
 /* Rutan Ditt konto i Mitt konto */
 function acctKontoHtml(){
   const u = cloud.user; if(cloud.status !== 'in' || !u || u.isAnonymous) return '';
-  if(acctIsOwner()) return `<h3 class="sec">Ditt konto</h3><p class="note" style="margin-top:0">Du är ägare av Jaktkartan och har alltid full behörighet.</p>` + acctAdminHtml();
+  if(acctIsOwner()) return `<h3 class="sec">Ditt konto</h3><p class="note" style="margin-top:0">Du är ägare av appen och har alltid full behörighet.</p>` + acctAdminHtml();
   if(acct.trial === undefined || acct.billing === undefined) return '';
   const st = acctStatus(acct.trial, acct.billing, cloud.creator);
-  return `<h3 class="sec">Ditt konto</h3><p class="note" style="margin-top:0" id="acctStatus">${esc(st.txt)}.${st.ok ? (st.trial ? ' Under provperioden kan du skapa egna jaktlag.' : '') : ' Du kan fortfarande gå med i jaktlag och jakter med en kod, men inte skapa nya jaktlag. Kontakta Jaktkartan för att aktivera kontot.'}</p>`;
+  return `<h3 class="sec">Ditt konto</h3><p class="note" style="margin-top:0" id="acctStatus">${esc(st.txt)}.${st.ok ? (st.trial ? ' Under provperioden kan du skapa egna jaktlag.' : '') : ' Du kan fortfarande gå med i jaktlag och jakter med en kod, men inte skapa nya jaktlag. Kontakta Hayabusa Hunting för att aktivera kontot.'}</p>`;
 }
 /* Texten i Jakt när man inte får skapa jaktlag */
 function acctNoCreateNote(){

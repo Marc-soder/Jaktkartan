@@ -1,4 +1,4 @@
-/* Service worker för Jaktkartan: gör att appen startar och visar kartan utan täckning.
+/* Service worker för Hayabusa Hunting: gör att appen startar och visar kartan utan täckning.
    - Appen (index.html, manifest, ikoner) sparas. Vid start hämtas den senaste versionen om det finns nät, annars används den sparade.
      Den hämtas förbi webbläsarens cache (annars kan en gammal version ligga kvar i upp till tio minuter).
    - Firebase-skripten sparas första gången de hämtas (de har versionsnummer i adressen och ändras inte).

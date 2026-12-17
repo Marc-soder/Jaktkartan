@@ -1,8 +1,8 @@
-"""Meshtastic-radion direkt i Jaktkartan (src/meshradio.js), mot en låtsasradio i en låtsad Android-app.
+"""Meshtastic-radion direkt i Hayabusa Hunting (src/meshradio.js), mot en låtsasradio i en låtsad Android-app.
 
 Låtsasradion talar Meshtastics Bluetooth-protokoll: protobuf-meddelanden till ToRadio, läsningar från FromRadio tills
 den är tom, och en avisering på FromNum när det finns något att läsa. Den har en egen, oberoende protobuf-kod, så att
-testet prövar Jaktkartans kodning mot protokollet och inte mot sig själv. Allt är påhittat: namn och nodnummer."""
+testet prövar Hayabusa Huntings kodning mot protokollet och inte mot sig själv. Allt är påhittat: namn och nodnummer."""
 import os, sys
 from playwright.sync_api import sync_playwright
 from offline import offline, context

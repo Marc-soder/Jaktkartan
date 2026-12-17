@@ -1,6 +1,6 @@
 # Instruktioner för Claude
 
-Jaktkartan är en webbapp för jaktlag. Sidan publiceras med GitHub Pages från `main`, och delad data ligger i Firebase.
+Hayabusa Hunting (tidigare Jaktkartan) är en webbapp för jaktlag. Sidan publiceras med GitHub Pages från `main`, och delad data ligger i Firebase.
 Svara ägaren på svenska.
 
 ## Nya sessioner

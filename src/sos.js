@@ -46,7 +46,7 @@ function sosTrack(){
 }
 
 /* Med Meshtastic påslaget väljer man om larmet går till jaktlaget i appen (internet), via Meshtastic, eller båda.
-   Är radion ansluten till Jaktkartan går larmet direkt via radion till alla på kanalen. Annars öppnas Meshtastic-appen
+   Är radion ansluten till Hayabusa Hunting går larmet direkt via radion till alla på kanalen. Annars öppnas Meshtastic-appen
    direkt i trycket med larmet och min senast kända position ifyllda. */
 /* Larm och ”Jag är OK” via Meshtastic: alltid till alla på kanalen, aldrig bara till valda radioenheter. Svarar true via radion. */
 function meshSosPush(text){
@@ -58,12 +58,12 @@ function openSos(){
   if(mySos() || meshSosLive()){ sosCancelAsk(); return; }
   const team = sosGroups().length > 0 && !!fb, mesh = meshOn();
   const via = mesh ? `<div class="field"><span>Skicka till</span>
-      <label class="checkline"><input type="checkbox" id="sosNet"${team ? ' checked' : ' disabled'}><span><b>Jaktlaget i Jaktkartan</b> (internet)${team ? '' : '<br><span class="small muted">Du är inte med i något jaktlag.</span>'}</span></label>
+      <label class="checkline"><input type="checkbox" id="sosNet"${team ? ' checked' : ' disabled'}><span><b>Jaktlaget i Hayabusa Hunting</b> (internet)${team ? '' : '<br><span class="small muted">Du är inte med i något jaktlag.</span>'}</span></label>
       <label class="checkline"><input type="checkbox" id="sosMesh" checked><span><b>Meshtastic</b>, ${esc(meshChName(meshCfg().ch))}<br><span class="small muted">${mrOn() ? 'Går direkt via radion till alla på kanalen, med din position.' : 'Meshtastic-appen öppnas med larmet och din position. Tryck Skicka där.'}</span></span></label></div>` : '';
   openModal(`<h2 class="sos-h">Nödläge</h2>
     <p>${mesh ? 'Skickar ett nödlarm med din position.' : 'Skickar ett nödlarm med din position till alla i jaktlaget som har appen öppen. De får frågan om de vill navigera till dig.'}</p>
     ${via}
-    <p class="note" style="margin-top:0"><b>Är det fara för liv: ring 112.</b> ${mesh ? 'Larmet når bara dem som har Jaktkartan öppen eller en Meshtastic-radio på kanalen.' : 'Larmet i appen når bara dem som har Jaktkartan öppen.'}</p>
+    <p class="note" style="margin-top:0"><b>Är det fara för liv: ring 112.</b> ${mesh ? 'Larmet når bara dem som har Hayabusa Hunting öppen eller en Meshtastic-radio på kanalen.' : 'Larmet i appen når bara dem som har Hayabusa Hunting öppen.'}</p>
     <div class="actions"><button class="btn sos-btn grow" type="button" id="sosSend">Skicka nödlarm</button><a class="btn" href="tel:112" id="sos112">Ring 112</a><button class="btn ghost" type="button" id="sosNo">Avbryt</button></div>`, m => {
     m.querySelector('#sosNo').addEventListener('click', closeModal);
     m.querySelector('#sosSend').addEventListener('click', () => {
@@ -105,10 +105,10 @@ function sosAlarm(x){
   });
   try { if(navigator.vibrate) navigator.vibrate([600, 200, 600, 200, 600]); } catch(e){}
   sosBeep();
-  if(document.hidden && NAT.on){ natNotify('sos/' + x.uid, `Nödlarm: ${s.name || 'en deltagare'} behöver hjälp`, has ? 'Tryck för att öppna Jaktkartan och navigera dit.' : 'Positionen är okänd. Ring personen eller 112.', 'sos'); return; }
+  if(document.hidden && NAT.on){ natNotify('sos/' + x.uid, `Nödlarm: ${s.name || 'en deltagare'} behöver hjälp`, has ? 'Tryck för att öppna Hayabusa Hunting och navigera dit.' : 'Positionen är okänd. Ring personen eller 112.', 'sos'); return; }
   try {
     if(document.hidden && window.Notification && Notification.permission === 'granted' && navigator.serviceWorker) navigator.serviceWorker.getRegistration().then(r => {
-      const title = `Nödlarm: ${s.name || 'en deltagare'} behöver hjälp`, opt = {body:has ? 'Tryck för att öppna Jaktkartan och navigera dit.' : 'Positionen är okänd. Ring personen eller 112.', tag:'sos-' + x.uid, requireInteraction:true, vibrate:[600, 200, 600]};
+      const title = `Nödlarm: ${s.name || 'en deltagare'} behöver hjälp`, opt = {body:has ? 'Tryck för att öppna Hayabusa Hunting och navigera dit.' : 'Positionen är okänd. Ring personen eller 112.', tag:'sos-' + x.uid, requireInteraction:true, vibrate:[600, 200, 600]};
       if(r) r.showNotification(title, opt); else new Notification(title, opt);
     }).catch(() => {});
   } catch(e){}

@@ -1,4 +1,6 @@
-# Jaktkartan
+# Hayabusa Hunting
+
+Appen hette tidigare Jaktkartan. Repot, Firebase-projektet (`jaktkartan-daa0a`) och flera tekniska namn heter fortfarande så.
 
 En karta för jaktlaget, med nålar, områden, gränser, skogsvägar, jakttider och svampställen. Den fungerar på mobil och dator.
 Jaktlaget delar data med varandra via Firebase.
@@ -108,6 +110,7 @@ eller `javascript:`-länkar. `tests/test2.js` kontrollerar det. Skriv därför a
 | `src/sos.js` | Nödlarm till jaktlaget, med navigering till den som larmar. |
 | `src/native.js` | Kopplingen till Android-appen: position med släckt skärm, inloggning med Google och aviseringar. Gör ingenting i en vanlig webbläsare. |
 | `android/`, `app/www/`, `capacitor.config.json` | Android-appen, ett tunt skal (Capacitor) som öppnar sidan. Se [ANDROID.md](ANDROID.md). |
+| `design/ikon.svg`, `design/ikoner.js` | Appsymbolen och skriptet som ritar alla ikoner och startbilder från den (`node design/ikoner.js`). |
 | `src/rules.js` | Säkerhetsreglerna för Firebase. |
 | `src/build.py` | Bygger `index.html` och `database.rules.json`. |
 | `TODO.md` | Saker som väntar, med beskrivning av hur de kan byggas. |

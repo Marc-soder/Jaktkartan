@@ -1,11 +1,11 @@
-/* Service worker för Jaktkartan: gör att appen startar och visar kartan utan täckning.
+/* Service worker för Hayabusa Hunting: gör att appen startar och visar kartan utan täckning.
    - Appen (index.html, manifest, ikoner) sparas. Vid start hämtas den senaste versionen om det finns nät, annars används den sparade.
      Den hämtas förbi webbläsarens cache (annars kan en gammal version ligga kvar i upp till tio minuter).
    - Firebase-skripten sparas första gången de hämtas (de har versionsnummer i adressen och ändras inte).
    - Kartrutor som man har tittat på sparas, högst TILE_MAX stycken, och visas när det inte finns nät.
      Inget laddas ned i förväg: OpenStreetMaps regler förbjuder det.
    Positioner, meddelanden och annat i jakten går via Firebase och påverkas inte. */
-const VERSION = '602c66a3ca';
+const VERSION = 'ae6dbf5c56';
 const APP = 'jk-app-' + VERSION, LIBS = 'jk-libs-v1', TILES = 'jk-tiles-v1', TILE_MAX = 2500;
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 const TILE_HOSTS = /(^|\.)tile\.openstreetmap\.org$|(^|\.)tile\.opentopomap\.org$|^server\.arcgisonline\.com$/;

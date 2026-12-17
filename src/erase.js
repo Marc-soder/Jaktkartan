@@ -14,7 +14,7 @@ function eraseKontoHtml(){
 function eraseOpen(){
   const u = cloud.user; if(!u) return;
   if(!u.isAnonymous && cloud.owner === u.uid){
-    openModal(`<h2>Radera mitt konto</h2><p>Du är ägare av den här Jaktkartan, och det kontot kan inte raderas i appen. Annars skulle appen bli utan ägare.</p>
+    openModal(`<h2>Radera mitt konto</h2><p>Du är ägare av appen, och det kontot kan inte raderas i appen. Annars skulle appen bli utan ägare.</p>
       <div class="actions"><button class="btn grow" type="button" id="eraseClose">Stäng</button></div>`, m => m.querySelector('#eraseClose').addEventListener('click', closeModal));
     return;
   }

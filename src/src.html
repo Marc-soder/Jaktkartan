@@ -13,14 +13,14 @@
 <meta name="theme-color" content="#1f3a2e">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<title>Jaktkartan</title>
+<title>Hayabusa Hunting</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#16231c">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Jaktkartan">
+<meta name="apple-mobile-web-app-title" content="Hayabusa Hunting">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
@@ -863,7 +863,7 @@ input[type=color].color-opt::-webkit-color-swatch{border:0;border-radius:50%}
 <div class="diagbox" id="diagBox" hidden aria-hidden="true"></div>
 <div class="sosbar" id="sosBar" role="status" hidden><b>Nödlarm skickat.</b> Jaktlaget ser din position. <a href="tel:112">Ring 112</a> <button type="button" data-sos="ok">Jag är OK</button></div>
 <div class="drivebar" id="driveBar" role="status" aria-live="assertive" hidden></div>
-<div class="netbar updbar" id="updBar" role="status" hidden>En ny version av Jaktkartan finns. <button type="button" data-upd>Uppdatera</button></div>
+<div class="netbar updbar" id="updBar" role="status" hidden>En ny version av Hayabusa Hunting finns. <button type="button" data-upd>Uppdatera</button></div>
 <div class="netbar updbar" id="appUpdBar" role="status" hidden></div>
 <div class="netbar" id="netBar" role="status" hidden>Ingen täckning. Kartan visas från det som sparats. Ändringar skickas när täckningen kommer tillbaka.</div>
 <button class="compass" id="compassBtn" type="button" hidden aria-label="Kompass: tryck för att starta"><svg class="cmp-dial" id="compassDial" viewBox="-50 -50 100 100" aria-hidden="true"><circle r="47" class="cmp-ring"/><g id="cmpNo" class="cmp-no"></g><g class="cmp-ticks"><line x1="0" y1="-46" x2="0" y2="-41" transform="rotate(0.0)"/><line x1="0" y1="-46" x2="0" y2="-43" transform="rotate(22.5)"/><line x1="0" y1="-46" x2="0" y2="-41" transform="rotate(45.0)"/><line x1="0" y1="-46" x2="0" y2="-43" transform="rotate(67.5)"/><line x1="0" y1="-46" x2="0" y2="-41" transform="rotate(90.0)"/><line x1="0" y1="-46" x2="0" y2="-43" transform="rotate(112.5)"/><line x1="0" y1="-46" x2="0" y2="-41" transform="rotate(135.0)"/><line x1="0" y1="-46" x2="0" y2="-43" transform="rotate(157.5)"/><line x1="0" y1="-46" x2="0" y2="-41" transform="rotate(180.0)"/><line x1="0" y1="-46" x2="0" y2="-43" transform="rotate(202.5)"/><line x1="0" y1="-46" x2="0" y2="-41" transform="rotate(225.0)"/><line x1="0" y1="-46" x2="0" y2="-43" transform="rotate(247.5)"/><line x1="0" y1="-46" x2="0" y2="-41" transform="rotate(270.0)"/><line x1="0" y1="-46" x2="0" y2="-43" transform="rotate(292.5)"/><line x1="0" y1="-46" x2="0" y2="-41" transform="rotate(315.0)"/><line x1="0" y1="-46" x2="0" y2="-43" transform="rotate(337.5)"/></g><path d="M0 -21 L5 0 L0 -3 L-5 0 Z" class="cmp-n"/><path d="M0 21 L5 0 L0 3 L-5 0 Z" class="cmp-s"/><text x="0" y="-32" class="cmp-l n">N</text><text x="32" y="0" class="cmp-l">O</text><text x="0" y="32" class="cmp-l">S</text><text x="-32" y="0" class="cmp-l">V</text></svg><span class="cmp-idx" aria-hidden="true"></span><span class="cmp-txt" id="compassTxt">Kompass</span></button>
@@ -2372,7 +2372,7 @@ function locFix(pos){
   loc.t = Date.now(); showMe(c.latitude, c.longitude, acc);
   if(acc > LOC_ROUGH && !loc.warned && Date.now() - loc.start >= LOC_WARN_MS){
     loc.warned = true;
-    toast(`Positionen är osäker, ± ${fmtDist(acc)}. ` + (NAT.on ? 'Tillåt exakt plats för Jaktkartan: Inställningar, Appar, Jaktkartan, Behörigheter, Plats, och slå på Använd exakt plats.'
+    toast(`Positionen är osäker, ± ${fmtDist(acc)}. ` + (NAT.on ? 'Tillåt exakt plats för Hayabusa Hunting: Inställningar, Appar, Hayabusa Hunting, Behörigheter, Plats, och slå på Använd exakt plats.'
       : 'Kontrollera att exakt plats är tillåten för webbläsaren och att telefonens plats är på.'), 9000);
   }
   return true;
@@ -2381,7 +2381,7 @@ function locWatch(onFirst){
   locUnwatch();
   let first = true;
   loc.watch = navigator.geolocation.watchPosition(pos => { locFix(pos); if(first){ first = false; if(onFirst) onFirst(); } }, err => {
-    if(err.code === 1){ locStop(); toast('Positionen är blockerad. ' + (NAT.on ? 'Tillåt plats för Jaktkartan, med exakt plats.' : 'Tillåt plats för sidan i webbläsarens inställningar.')); return; }
+    if(err.code === 1){ locStop(); toast('Positionen är blockerad. ' + (NAT.on ? 'Tillåt plats för Hayabusa Hunting, med exakt plats.' : 'Tillåt plats för sidan i webbläsarens inställningar.')); return; }
     if(first && !myPos) toast('Kunde inte hitta din position just nu. Försöker igen.');   // mätningen fortsätter
   }, {enableHighAccuracy:true, timeout:30000, maximumAge:5000});
 }
@@ -2452,8 +2452,8 @@ function download(name, text, mime){
 }
 const stamp = () => new Date().toISOString().slice(0,10);
 function exportJson(){
-  const data = {app:'Jaktkartan', version:1, exported:new Date().toISOString(), types:state.types.filter(t => !t.ghost), areas:state.areas.map(a => { const c = Object.assign({}, a); delete c.gid; return c; }), pins:state.pins, external:state.external};
-  download(`jaktkartan-${stamp()}.json`, JSON.stringify(data, null, 1), 'application/json');
+  const data = {app:'Hayabusa Hunting', version:1, exported:new Date().toISOString(), types:state.types.filter(t => !t.ghost), areas:state.areas.map(a => { const c = Object.assign({}, a); delete c.gid; return c; }), pins:state.pins, external:state.external};
+  download(`hayabusa-hunting-${stamp()}.json`, JSON.stringify(data, null, 1), 'application/json');
   toast('Säkerhetskopian sparas som fil');
 }
 const xmlEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
@@ -2462,7 +2462,7 @@ function exportGpx(){
   if(!pins.length){ toast('Inga synliga nålar att exportera.'); return; }
   const wpts = pins.map(p => { const t = typeById(p.typeId), a = p.areaId ? areaById(p.areaId) : null;
     return `  <wpt lat="${p.lat.toFixed(7)}" lon="${p.lng.toFixed(7)}">\n    <name>${xmlEsc(p.name || t.name)}</name>\n    <desc>${xmlEsc([t.name, a ? a.name : '', p.note].filter(Boolean).join(' – '))}</desc>\n    <type>${xmlEsc(t.name)}</type>\n  </wpt>`; }).join('\n');
-  download(`jaktkartan-${stamp()}.gpx`, `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Jaktkartan" xmlns="http://www.topografix.com/GPX/1/1">\n${wpts}\n</gpx>\n`, 'application/gpx+xml');
+  download(`hayabusa-hunting-${stamp()}.gpx`, `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Hayabusa Hunting" xmlns="http://www.topografix.com/GPX/1/1">\n${wpts}\n</gpx>\n`, 'application/gpx+xml');
   toast(`${pins.length} nålar exporteras som GPX`);
 }
 function exportGeojson(){
@@ -2470,7 +2470,7 @@ function exportGeojson(){
   if(!pins.length){ toast('Inga synliga nålar att exportera.'); return; }
   const fc = {type:'FeatureCollection', features:pins.map(p => { const t = typeById(p.typeId), a = p.areaId ? areaById(p.areaId) : null;
     return {type:'Feature', geometry:{type:'Point', coordinates:[+p.lng.toFixed(7), +p.lat.toFixed(7)]}, properties:{name:p.name || t.name, typ:t.name, omrade:a ? a.name : null, anteckning:p.note || null, farg:t.color}}; })};
-  download(`jaktkartan-${stamp()}.geojson`, JSON.stringify(fc, null, 1), 'application/geo+json');
+  download(`hayabusa-hunting-${stamp()}.geojson`, JSON.stringify(fc, null, 1), 'application/geo+json');
   toast(`${pins.length} nålar exporteras som GeoJSON`);
 }
 

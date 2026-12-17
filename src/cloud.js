@@ -132,7 +132,7 @@ function onAuth(user){
     cloud.ownRef = fb.db.ref('owner');
     cloud.ownRef.on('value', s => {
       cloud.owner = s.val();
-      if(!cloud.owner && !user.isAnonymous) fb.db.ref('owner').set(user.uid).then(() => toast('Du är nu ägare av den här Jaktkartan och kan skapa jaktlag.', 5000)).catch(() => {});
+      if(!cloud.owner && !user.isAnonymous) fb.db.ref('owner').set(user.uid).then(() => toast('Du är nu ägare av appen och kan skapa jaktlag.', 5000)).catch(() => {});
       acctEnsure(); scheduleRender();
     }, () => {});
     if(!user.isAnonymous) fb.db.ref('creators/' + user.uid).get().then(s => { cloud.creator = s.val() === true; scheduleRender(); }).catch(() => {});
@@ -1009,7 +1009,7 @@ function gpsPos(pos){
 /* Bara nekad platsåtkomst stänger av delningen. Tillfälliga fel (ingen GPS-signal, för långsamt svar) är vanliga i skogen:
    då fortsätter delningen, och positionen skickas igen när GPS:en svarar. */
 function gpsErr(err){
-  if(err && err.code === 1){ for(const k of acceptedLive()) cloud.autoOff[k] = true; if(trail.nat) stopTrailRec(); stopSharing(); toast(NAT.on ? 'Positionen är blockerad. Tillåt plats för Jaktkartan: När appen används, och Exakt plats.' : 'Positionen är blockerad. Tillåt plats för sidan i webbläsarens inställningar.', 6000); renderJakt(); return; }
+  if(err && err.code === 1){ for(const k of acceptedLive()) cloud.autoOff[k] = true; if(trail.nat) stopTrailRec(); stopSharing(); toast(NAT.on ? 'Positionen är blockerad. Tillåt plats för Hayabusa Hunting: När appen används, och Exakt plats.' : 'Positionen är blockerad. Tillåt plats för sidan i webbläsarens inställningar.', 6000); renderJakt(); return; }
   if(cloud.sharing && Date.now() - (cloud.gpsWarned || 0) > 120000){ cloud.gpsWarned = Date.now(); toast('Svag GPS-signal just nu. Positionen skickas igen så fort telefonen får en.', 5000); }
 }
 function gpsStop(){
@@ -1505,7 +1505,7 @@ function shareHtml(){
     ${cloud.sharing && keyWaiting() ? '<p class="note">Väntar på jaktens krypteringsnyckel från någon annan i jakten. Positionerna skickas och syns när den har kommit.</p>' : ''}
     ${!msgCryptoOk() ? '<p class="note">Den här webbläsaren kan inte kryptera positioner, så de kan varken delas eller ses här. Använd appen eller en nyare webbläsare.</p>' : ''}
     <p class="note" id="posCount">${posCountText()}</p><div class="pos-chips" id="posChips">${posChipsHtml()}</div>
-    ${cloud.sharing ? (NAT.on ? '<p class="note">Positionen skickas även med släckt skärm. Aviseringen <b>Jaktkartan delar din position</b> visar att den delas.</p>'
+    ${cloud.sharing ? (NAT.on ? '<p class="note">Positionen skickas även med släckt skärm. Aviseringen <b>Hayabusa Hunting delar din position</b> visar att den delas.</p>'
       : `<div class="share-warn"><b>Lås inte telefonen och byt inte app.</b> Då slutar positionen att delas, och laget ser att du inte hörts av. Lägg telefonen i fickan i <b>Fickläge</b>: skärmen blir svart och tål tryck, men positionen delas.</div>
       <div class="btnrow"><button class="btn sm primary" type="button" data-j="pocket">Fickläge</button></div>`) : ''}`;
 }
@@ -1865,7 +1865,7 @@ function openInvite(g){
       up[`invites/${c}`] = {gid:g.id, role, expires, by:myUid(), once, approve, team:gname(g).slice(0, 80)};
       up[`groups/${g.id}/inviteList/${c}`] = Object.assign({role, expires, t:Date.now(), once, approve}, to ? {to} : {});
       fb.db.ref().update(up).then(() => { closeModal();
-        copyText(`Gå med i ${gname(g)} i Jaktkartan med kod ${c}${once ? ' (kan bara användas av en person)' : ''}.\nI appen: menyn, Jakt, Gå med med kod.\n${shareLink('l', c)}`, 'Inbjudan är kopierad'); }).catch(fail());
+        copyText(`Gå med i ${gname(g)} i Hayabusa Hunting med kod ${c}${once ? ' (kan bara användas av en person)' : ''}.\nI appen: menyn, Jakt, Gå med med kod.\n${shareLink('l', c)}`, 'Inbjudan är kopierad'); }).catch(fail());
     });
   });
 }

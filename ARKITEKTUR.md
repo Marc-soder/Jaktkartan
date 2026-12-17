@@ -156,6 +156,22 @@ Byter man ett namn tappar användarna sina sparade data. Lägg till nya namn i s
   raderar då all localStorage utom `faltkartan.fb`, alla IndexedDB-databaser ovan och `jk-tiles-v1`.
   **Ny databas eller cache: lägg till den i den listan.**
 
+## Appens namn
+
+Appen heter **Hayabusa Hunting** (tidigare Jaktkartan). Namnet som användare ser byttes december 2026. Följande heter
+fortfarande `jaktkartan` med avsikt och får inte bytas:
+- Firebase-projektet `jaktkartan-daa0a` (all delad data) och webbadressen `marc-soder.github.io/Jaktkartan/`.
+- Krypteringens HKDF-salter `jaktkartan-msg-v1`, `jaktkartan-pos-v1` (msg) och `DOCS_CHECK` `jaktkartan-docs-v1` (docs):
+  byts de går gamla meddelanden, positioner och dokument inte att läsa.
+- Lagringsnamnen ovan.
+- Android: `appId`/`applicationId` `io.github.marcsoder.jaktkartan` och signeringsnyckeln `jaktkartan` (annars går
+  befintliga appar inte att uppdatera).
+- Kalenderhändelsernas `UID:…@jaktkartan` (cal), annars blir det dubbletter i kalendrar som redan har jakterna.
+
+Appsymbolen (HH där en pilgrimsfalks vingar är tvärstrecken) ritas i `design/ikon.svg`. `node design/ikoner.js` gör
+alla PNG-ikoner (webb och Android) och startbilderna från den; kör sedan `npm run build`. Aviseringsikonen
+`android/.../drawable/ic_stat_jk.xml` är falken från samma motiv och ändras för hand.
+
 ## Ändrar du X – titta i Y – kör Z
 
 Under arbetet räcker sviten som berör ändringen. Före push: `npm run build`, `npm run check` och hela `npm test`.

@@ -1,6 +1,6 @@
 # Kod från andra
 
-Jaktkartans egen kod ligger i `src/` (utom `src/vendor/`) och i `android/app/src/main/`. Följande färdiga bibliotek
+Hayabusa Huntings egen kod ligger i `src/` (utom `src/vendor/`) och i `android/app/src/main/`. Följande färdiga bibliotek
 och verktyg kommer från andra och används enligt sina licenser. Licenstexterna ligger i `licenses/` (byggs av
 `npm run build`), i `pdfjs/` och i respektive paket i `node_modules/`.
 
