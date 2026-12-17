@@ -241,7 +241,10 @@ tidigare. Nedan det som rör appen, läget 2026-12-17, med kompisens beslutsnumm
 ### Steg
 1. Klart: jägarnas positioner och spår krypteras med jaktens nyckel (`huntKey`, se `ARKITEKTUR.md`), och frågan ja/nej
    om mobilnätet (`jk.share4g`, Inställningar). Jaktens nyckel är 16 byte, samma slags HuntKey som halsbandet ska använda.
-2. Pucken via Bluetooth: ta emot ramarna, verifiera och avkryptera med HuntKey, fönster mot återspelning, hundarna på
+2. Klart 2026-12-17: anslutning, parkoppling med PIN, ramar i bitar, STATUS, ACK och INFO (`src/puck.js`, Mitt konto →
+   Hundpejl, tester mot en låtsaspuck i `tests/test7.py`). INFO är 8 byte: version (3 byte), node_id (uint32), batteri
+   (ägaren 2026-12-17). LORA-ramarna sparas råa i `PK.lora` (de senaste 200) men används inte än.
+   Kvar i steget: ta emot ramarna, verifiera och avkryptera med HuntKey, fönster mot återspelning, hundarna på
    kartan med "senast sedd". Prövas mot en låtsaspuck i testerna tills hårdvaran finns. Kompisen tar nu fram
    testvektorer för det som är låst: K_enc och K_mac, IV, tagg och den 24 byte långa hundpositionen (D62). Steget kan
    börja när de finns. Chatt, samlingspaket och övriga paket får vektorer när formaten är låsta.

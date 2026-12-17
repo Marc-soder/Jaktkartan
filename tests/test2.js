@@ -315,7 +315,8 @@ async function inviteRevokeAll(){
   await team(A, 'med'); await A.click(`[data-j="inv-del"][data-c="${inv3}"]`); await A.click(`[data-j="inv-del"][data-c="${inv3}"]`); await W(A, 500);
   await E.evaluate(c => __fk.joinByCode(c), inv3); await W(E, 500);
   check(!data.invites[inv3] && !data.groups[gid].inviteList[inv3] && (await E.innerText('#toast')).includes('hittades inte'), 'en återkallad inbjudan fungerar inte');
-  await A.click('[data-j="invite"]'); await A.click('#ivOk'); await W(A, 400); await A.keyboard.press('Escape');
+  { const n = Object.keys(data.invites || {}).length;   // vänta tills inbjudan är sparad, stäng sedan rutan
+    await A.click('[data-j="invite"]'); await A.click('#ivOk'); await waitFor(() => Object.keys(data.invites || {}).length > n, 4000); await W(A, 400); await closeModals(A); }
   const inv4 = Object.keys(data.invites).find(c => c !== inv);
   await E.evaluate(c => __fk.joinByCode(c), inv4); await W(E, 600);
   check((data.groups[gid].requests || {}).eve && data.userGroups.eve[gid] === 'pending', 'Eve skickar en förfrågan med en ny kod');
