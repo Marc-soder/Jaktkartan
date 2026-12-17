@@ -274,6 +274,17 @@ samma testvektorer (D62).
 
 Före försäljning av halsband och pucker: egen EU-försäkran (RED) och CE-märkning av hela produkten.
 
+## Jaktsimulatorn (adminverktyg, steg 1 klart)
+
+Ulfs simulator körs i appen för appens ägare (menyraden Jaktsimulator, `src/sim.js`). Beslut (ägaren, 2026-12-17): på appens
+karta med appens markörer, ett område om 3 × 3 km per förval som går att flytta, marktyp från OpenStreetMap och höjden från
+modellen. Ulf har gett skriftligt tillstånd (se `TREDJEPART.md`).
+
+### Nästa steg (fråga ägaren först)
+- Riktig höjd från Lantmäteriets höjddata (kräver beställning på Geotorget).
+- Ta in Ulfs nyare versioner av modellen: jämför med `simE` i `src/sim.js`, som är version 17 december 2026.
+- Saknas jämfört med Ulfs sida: måla 4G-täckning för hand, dra jägare på kartan, kanalgrafen, export av scenario.
+
 ## Garmin-pejlar live under jakten (väntar)
 
 Målet är att se hundarnas positioner från Garmins hundpejlar (Alpha eller Astro med halsband) i Jaktkartan medan jakten pågår.

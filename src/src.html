@@ -796,6 +796,43 @@ input[type=color].color-opt::-webkit-color-swatch{border:0;border-radius:50%}
 .toast{position:fixed;z-index:3000;left:50%;transform:translateX(-50%);bottom:calc(var(--sheet-b) + 84px);background:var(--fg);color:var(--bg);padding:10px 14px;border-radius:12px;box-shadow:var(--shadow);font-size:14px;max-width:min(460px,calc(100vw - 32px));transition:opacity .2s}
 @media (min-width:860px){.toast{left:calc(var(--panel-w) + (100vw - var(--panel-w))/2);bottom:28px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+/* Jaktsimulatorn (sim.js, bara för appens ägare) */
+.sim-places{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:10px 0 0}
+.sim-place{flex-direction:column;align-items:flex-start;white-space:normal;text-align:left;gap:2px;padding:8px 10px}
+.sim-place span{font-weight:400;font-size:12px;color:var(--muted)}
+.sim-place[aria-pressed="true"],.sim-bar .btn[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 -3px 0 var(--accent)}
+.sim-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0 0}
+.sim-bar select{min-height:42px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);color:var(--fg);padding:0 8px;font:inherit}
+.sim-clock{font:600 13px/1.2 var(--font-body);color:var(--muted);font-variant-numeric:tabular-nums}
+.sim-check{display:flex;gap:8px;align-items:center;margin:8px 0 0;font-size:14px}
+.sim-row{display:grid;gap:4px;margin:10px 0 0;font-size:14px}
+.sim-row span{display:flex;justify-content:space-between;gap:8px}
+.sim-row output{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.sim-row input[type=range]{width:100%;accent-color:var(--accent)}
+.sim-row select,.sim-row input[type=number],.sim-tbl select,.sim-tbl input{font:inherit;color:var(--fg);background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:6px}
+.sim-tbl input[type=number]{width:64px}
+.sim-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.sim-kpi{border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--surface-2);min-width:0}
+.sim-kpi b{display:block;font-size:18px;font-variant-numeric:tabular-nums}
+.sim-kpi span{display:block;font-size:12px;color:var(--muted);line-height:1.3}
+.sim-scroll{overflow-x:auto}.sim-tall{max-height:300px;overflow:auto}
+.sim-tbl{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+.sim-tbl th{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);text-align:right;padding:4px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+.sim-tbl td{padding:4px 6px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+.sim-tbl th:first-child,.sim-tbl td:first-child{text-align:left}
+.sim-grp{margin:14px 0 0;border-top:1px solid var(--line);padding-top:8px}
+.sim-grp summary{cursor:pointer;font-weight:700;padding:4px 0}
+.sim-log{max-height:260px;overflow:auto;font-size:12px;color:var(--muted)}
+.sim-log div{padding:3px 0;border-bottom:1px dashed var(--line)}.sim-log b{color:var(--fg);font-weight:600}
+.sim-mast{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;margin:6px 0 0}
+.sim-sw{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px;border:1px solid rgba(0,0,0,.25)}
+.st-good{color:#2b8a3e}.st-warn{color:#c77700}.st-bad{color:var(--danger)}
+.sim-car{background:none;border:0}.sim-car span{display:grid;place-items:center;width:22px;height:22px;border-radius:6px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.4);font-size:13px}
+.sim-car.rep span{box-shadow:0 0 0 2px #4dabf7,0 1px 3px rgba(0,0,0,.4)}.sim-car.mast span{width:24px;height:24px}
+.pos-icon.sim-no4g .pos-dot{box-shadow:0 0 0 3px #ff4d4d,0 1px 5px rgba(0,0,0,.4)}
+.pos-icon.sim-dog .pos-dot{width:30px;height:30px;font-size:11px;letter-spacing:-.04em}
+.map-text.sim-sat span{color:#fff;font-size:13px;text-shadow:0 0 3px #000,0 0 2px #000;transform:translate(-50%,-130%)}
+.sim-pix{image-rendering:pixelated}
 </style>
 </head>
 <body>
@@ -916,6 +953,7 @@ input[type=color].color-opt::-webkit-color-swatch{border:0;border-radius:50%}
     <button class="tab dr-item" type="button" data-tab="svamp" aria-selected="false" id="tab-svamp">Svampkartan</button>
     <button class="tab dr-item" type="button" data-tab="installningar" aria-selected="false" id="tab-installningar">Inställningar</button>
     <button class="tab dr-item" type="button" data-tab="intro" aria-selected="false" id="tab-intro">Introduktion</button>
+    <button class="tab dr-item" type="button" data-tab="sim" aria-selected="false" id="tab-sim" hidden>Jaktsimulator</button>
   </div>
 </nav>
 
@@ -937,6 +975,7 @@ input[type=color].color-opt::-webkit-color-swatch{border:0;border-radius:50%}
     <section data-pane="svamp" id="paneSvamp" hidden></section>
     <section data-pane="data" id="paneData" hidden></section>
     <section data-pane="area" id="paneArea" hidden></section>
+    <section data-pane="sim" id="paneSim" hidden></section>
     <section data-pane="installningar" id="paneInst" hidden>
   <h3 class="sec">Kartan</h3>
   <label class="base-opt" id="planRow" hidden><input type="checkbox" id="popPlan"><span><strong>Jaktplan</strong><small>Såtar, vägar, vem som står var och förbjudna skjutriktningar. Under jakten döljs lediga pass.</small></span></label>
@@ -1668,12 +1707,13 @@ function swipeDown(root, o){
    Under Jakt finns en rad per jaktlag: jaktlagets egen vy har flikarna Jakt, Planera, Områden och Medlemmar.
    Pennan vid ett område öppnar områdets vy. Tillbaka-pilen går ett steg tillbaka. */
 const nav = {tab:'jakt', team:null, sub:'jakt', area:null, from:null};
-const NAV_TITLE = {konto:'Mitt konto', filter:'Sök och filter', jakt:'Jakt', kalender:'Kalender', vilt:'Vilt', svamp:'Svampkartan', installningar:'Inställningar', data:'Data', area:'Område', intro:'Introduktion'};
+const NAV_TITLE = {konto:'Mitt konto', filter:'Sök och filter', jakt:'Jakt', kalender:'Kalender', vilt:'Vilt', svamp:'Svampkartan', installningar:'Inställningar', data:'Data', area:'Område', intro:'Introduktion', sim:'Jaktsimulator'};
 function showPane(tab){
   $$('.tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
   $$('[data-pane]').forEach(p => { p.hidden = p.dataset.pane !== tab; });
   $('#pBody').scrollTop = 0;
   if(!isDesktop() && (sheet === 'peek' || sheet === 'min')) setSheet('half');
+  simShow(tab === 'sim');   // sim.js: simuleringen går bara medan sidan är öppen
 }
 function setTab(tab){
   nav.tab = tab; nav.team = null; nav.area = null; nav.from = null;
@@ -1711,7 +1751,7 @@ $('#pBack').addEventListener('click', navBack);
 function drawerOpen(open){
   const d = $('#drawer'), back = $('#drawerBack');
   d.hidden = !open; back.hidden = !open; $('#btnMenu').setAttribute('aria-expanded', String(open));
-  if(open){ $('#btnMenu').classList.remove('has-news'); if(typeof renderDrawerTeams === 'function') renderDrawerTeams(); const cur = d.querySelector('.dr-item[aria-selected="true"]') || d.querySelector('.dr-item'); if(cur) cur.focus(); }
+  if(open){ $('#btnMenu').classList.remove('has-news'); simNavSync(); if(typeof renderDrawerTeams === 'function') renderDrawerTeams(); const cur = d.querySelector('.dr-item[aria-selected="true"]') || d.querySelector('.dr-item'); if(cur) cur.focus(); }
 }
 $('#btnMenu').addEventListener('click', () => drawerOpen($('#drawer').hidden));
 $('#drawerClose').addEventListener('click', () => drawerOpen(false));
@@ -2688,7 +2728,7 @@ document.addEventListener('focusout', e => { if(!typing(e.target)) return; kbAt 
 window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(relayout, 120); });
 
 /* Testkrok */
-window.__fk = {hk, LR, LRT, LRX, LR_HOP_MAX, lrKeys, lrHead, lrCheck, lrOpen, lrSeal, lrPos, lrColl, lrWin, lrAccept, lrRecv, PK, PKT, pkFrame, pkChunks, pkFeed, pkSend, pkInfoDec, pkConnect, pkStatusText, hkLock, huntNo, myKeyHunts, hkState:() => Object.fromEntries(Object.entries(hk).map(([k, v]) => [k, v ? {kid:v.kid || null, key:!!v.key, wait:v.wait || 0} : null])), shareHuntsOf:gid => shareHunts(cloud.groups[gid]), hkWhy:(gid, hid) => { const g = cloud.groups[gid]; return {ref:!!g.keyRefs[hid], d:g.huntKey[hid] === undefined ? 'undef' : !!g.huntKey[hid], inHunt:inHunt(g, hid), live:huntLive((g.hunts || {})[hid]), run:hkRun[gid + '/' + hid] || 0, why:hkWhyLog[gid + '/' + hid] || null}; }, myPosNow:() => myPos, hlogBackfill, openHuntLog, crossLatLng, ringLabelPt, renderTexts, hcOpen, scheduleRender, tc, tcLive, canEditGroup, still, findMarker, diagStart, checkState, MR, mrMsgs, mrMapNodes, mrSend, mrUnread, mrTo, pbEnc, pbDec, msgHtml, chatBarHtml, huntHiddenPasses, gotoPin, openHuntInfo, huntUi, driveSets, lblLook, setLblLook, fc, fcGet, fcSum, fcHours, fcMapWind, wmoText, windCur, LM, lmPick, lmPickBounds, lmCred, lmKeys, lmCount, lmGet, lmTile, lmSources, openOffline, openMeshBox, MESH, meshUrl, meshFit, meshSosText, meshMeText, meshOn, meshVia, utf8Len, stopSharing, loc, locFix, locStop, locate, photoShrink, photoSet, photoGet, photoMem, pinNoNow, pinNo:p => pinNo(p), noOf:(s, p) => noOf(s, p), openDirs, ppMini, fromSweref99, parseBorderFile, simplifyRing, pinLook, pinGeom, setPinLook, pinSvg, areaAt, setLastArea:v => { lastAreaId = v; }, driveFocus, passMatrixHtml, planMap, planMapStart, planMapStop, pocket, pocketOn, pocketOff, posLost, gpsPos, webHide, posMarkers:() => posMarkers, calIcs, icsFold, calGcalUrl, natQ, natUpdAsk, NAT, natTok, natId, natGpsStart, checkedIn, huntInvitesCheck, calInvites, joinByCode, renderPositions, follow, posFocus, pinVisible, renderAreaView, nav, setTab, openTeam, navBack, drawerOpen, docsPdf, docs, openDocs, docsLock, docsRemind, planStands, planFocus, driveList, lottery, passIssues, renderDriveBar, driveBarHide:() => driveBar.hide, swUpd, openCal, calHunts, startHunt, isoWeek, huntState, passNeighbors, pinById, roseSvg, neighborList, sosOthers, renderSos, power, powerUpdate, gpsMode:() => ({watch:cloud.watchId != null, timer:!!cloud.gpsTimer}), checkPass, sunTimes, msgPlain:() => msgPlain, msgPeopleFor:(gid, hid) => msgPeople(cloud.groups[gid], hid), compassState:() => ({heading:compass.heading, rot:compass.rot}), planHunts, maskRuns, maskDirs, openPlan, planLayer:() => planLayer, meRings:() => meRings.radii.slice(), meRingRadii, setMeRings, forgetMe, fmtDist, panLine:() => pan.line, renumberPlan, renumberNext, passRest, passNum, passName, openRenumber, undoRenumber, heat, heatPoints, zoomToArea, startCompass, compass, renderObs, wind, pan, measure:() => measure, distM, bearingDeg, crossLatLng, crossPoint, panToCross, setSheet, sheet:() => sheet, renderAll, drawingPts:() => drawing && drawing.pts, shots:() => shots, shotImgToLatLng, loupe, trail, renderTrails, nightOn, showMe, personColor, areaHa, parseBorder, parseRing, startDrawing, openAreaForm, roads, cloud, VILT, viltLawful, viltRows, parseCfg, state:() => state, toSweref99TM, parseKML, parseGPX, parseCSV, parseGeoJSON, map, gbif, setSvampMode, loadGbifInView, fitAll, startPlacing, openPinForm};
+window.__fk = {simE, sim, simOsmGrid, simXY, simLL, hk, LR, LRT, LRX, LR_HOP_MAX, lrKeys, lrHead, lrCheck, lrOpen, lrSeal, lrPos, lrColl, lrWin, lrAccept, lrRecv, PK, PKT, pkFrame, pkChunks, pkFeed, pkSend, pkInfoDec, pkConnect, pkStatusText, hkLock, huntNo, myKeyHunts, hkState:() => Object.fromEntries(Object.entries(hk).map(([k, v]) => [k, v ? {kid:v.kid || null, key:!!v.key, wait:v.wait || 0} : null])), shareHuntsOf:gid => shareHunts(cloud.groups[gid]), hkWhy:(gid, hid) => { const g = cloud.groups[gid]; return {ref:!!g.keyRefs[hid], d:g.huntKey[hid] === undefined ? 'undef' : !!g.huntKey[hid], inHunt:inHunt(g, hid), live:huntLive((g.hunts || {})[hid]), run:hkRun[gid + '/' + hid] || 0, why:hkWhyLog[gid + '/' + hid] || null}; }, myPosNow:() => myPos, hlogBackfill, openHuntLog, crossLatLng, ringLabelPt, renderTexts, hcOpen, scheduleRender, tc, tcLive, canEditGroup, still, findMarker, diagStart, checkState, MR, mrMsgs, mrMapNodes, mrSend, mrUnread, mrTo, pbEnc, pbDec, msgHtml, chatBarHtml, huntHiddenPasses, gotoPin, openHuntInfo, huntUi, driveSets, lblLook, setLblLook, fc, fcGet, fcSum, fcHours, fcMapWind, wmoText, windCur, LM, lmPick, lmPickBounds, lmCred, lmKeys, lmCount, lmGet, lmTile, lmSources, openOffline, openMeshBox, MESH, meshUrl, meshFit, meshSosText, meshMeText, meshOn, meshVia, utf8Len, stopSharing, loc, locFix, locStop, locate, photoShrink, photoSet, photoGet, photoMem, pinNoNow, pinNo:p => pinNo(p), noOf:(s, p) => noOf(s, p), openDirs, ppMini, fromSweref99, parseBorderFile, simplifyRing, pinLook, pinGeom, setPinLook, pinSvg, areaAt, setLastArea:v => { lastAreaId = v; }, driveFocus, passMatrixHtml, planMap, planMapStart, planMapStop, pocket, pocketOn, pocketOff, posLost, gpsPos, webHide, posMarkers:() => posMarkers, calIcs, icsFold, calGcalUrl, natQ, natUpdAsk, NAT, natTok, natId, natGpsStart, checkedIn, huntInvitesCheck, calInvites, joinByCode, renderPositions, follow, posFocus, pinVisible, renderAreaView, nav, setTab, openTeam, navBack, drawerOpen, docsPdf, docs, openDocs, docsLock, docsRemind, planStands, planFocus, driveList, lottery, passIssues, renderDriveBar, driveBarHide:() => driveBar.hide, swUpd, openCal, calHunts, startHunt, isoWeek, huntState, passNeighbors, pinById, roseSvg, neighborList, sosOthers, renderSos, power, powerUpdate, gpsMode:() => ({watch:cloud.watchId != null, timer:!!cloud.gpsTimer}), checkPass, sunTimes, msgPlain:() => msgPlain, msgPeopleFor:(gid, hid) => msgPeople(cloud.groups[gid], hid), compassState:() => ({heading:compass.heading, rot:compass.rot}), planHunts, maskRuns, maskDirs, openPlan, planLayer:() => planLayer, meRings:() => meRings.radii.slice(), meRingRadii, setMeRings, forgetMe, fmtDist, panLine:() => pan.line, renumberPlan, renumberNext, passRest, passNum, passName, openRenumber, undoRenumber, heat, heatPoints, zoomToArea, startCompass, compass, renderObs, wind, pan, measure:() => measure, distM, bearingDeg, crossLatLng, crossPoint, panToCross, setSheet, sheet:() => sheet, renderAll, drawingPts:() => drawing && drawing.pts, shots:() => shots, shotImgToLatLng, loupe, trail, renderTrails, nightOn, showMe, personColor, areaHa, parseBorder, parseRing, startDrawing, openAreaForm, roads, cloud, VILT, viltLawful, viltRows, parseCfg, state:() => state, toSweref99TM, parseKML, parseGPX, parseCSV, parseGeoJSON, map, gbif, setSvampMode, loadGbifInView, fitAll, startPlacing, openPinForm};
 })();
 </script>
 </body>
