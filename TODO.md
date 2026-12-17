@@ -168,9 +168,9 @@ tidigare. Nedan det som rör appen, läget 2026-12-17, med kompisens beslutsnumm
   fälttestet avgör (D32).
 - Hund i rörelse: ny position när den flyttat 25 m, aldrig oftare än var 15:e s (D37). I T gäller 15 s upp till 8 hundar
   och 20 s för 9–14, och från 15 hundar styr budgetvakten (D54). Fler än 8 hundar kräver T. Golven prövas i fält.
-- Stilla hund: var 30:e s och sedan var 60:e s, inte var 5:e minut (ägarens svar på D53, 2026-12-17). Stegens längd och
-  tröskeln 2 minuter är inte bestämda. Förslag i D53: sista paketet före pausen har hastighet 0, så att appen kan visa
-  "stilla" i stället för "tyst".
+- Stilla hund: var 30:e s. Har den inte flyttat sig mer än 25 m på 5 minuter går sändningen ner till var 60:e s, aldrig
+  glesare (ägarens svar på D53, 2026-12-17). Förslag i D53: sista paketet före pausen har hastighet 0, så att appen kan
+  visa "stilla" i stället för "tyst".
 - Kopplad hund: var 60:e s, räknas inte i jakten och reläar inte (D15).
 - Jägare över LoRa: var 30:e s vid rörelse, var 180:e s annars, aldrig tätare än antal jägare × 6 s. Pucken tillämpar
   golvet, och appen skickar MY_POS vid ny position och UPLINK med täckningen (D25, D48). Tätare via 4G.
@@ -240,12 +240,14 @@ tidigare. Nedan det som rör appen, läget 2026-12-17, med kompisens beslutsnumm
    unikt bland lagets jakter. Övertiden förlänger jakten tills alla hundar är kopplade: appens avslut och städning väntar
    på det, och jaktledaren kan avsluta manuellt (D57). I dag skapas nyckeln av den första deltagaren som öppnar appen
    under jakten, en jaktledare som väntat `HK_RESCUE_MS` (90 s) skapar en ny (`src/msg.js`), och jakten städas 1 h efter
-   sluttid (`cloud.cleanAfter`, `src/cloud.js`). Båda måste ändras. Ägaren svarar i Q22.
+   sluttid (`cloud.cleanAfter`, `src/cloud.js`). Ägaren godtog D57 2026-12-17 (Q22). Det som ändras: nyckeln skapas
+   vid planering och följer med i manifestet, nödnyckeln efter `HK_RESCUE_MS` används inte när halsbanden har nyckeln,
+   och jaktens `expires` flyttas fram under övertiden så att reglerna (`huntLive` i `src/rules.js`) och städningen
+   följer med.
 5. Chatt via pucken, kommandon, kopplad hund, återkallelse, SOS, täckningsbit och "inte till molnet", enligt ovan.
 
 ### Öppet: kompisens frågor till ägaren
 Svaren skrivs i kompisens dokument, del B, med datum och klockslag.
-- Q22: övertid och nyckel enligt D57, och vad som ändras i steg 4.
 - Q23: meddelande-id på 1 eller 2 byte, hur appen sätter ihop delarna, gränserna 30 och 160 tecken och vem som räknar
   ut gränsen (appen eller pucken). Räcker tidsstämpeln på 2 byte, och hur byggs loggen om från Firebase (D58, D66, D67)?
 - Q24: MY_POS, batteriet i byte 9 och UPLINK enligt D59.
