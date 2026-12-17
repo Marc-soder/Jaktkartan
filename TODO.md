@@ -244,10 +244,14 @@ tidigare. Nedan det som rör appen, läget 2026-12-17, med kompisens beslutsnumm
 2. Klart 2026-12-17: anslutning, parkoppling med PIN, ramar i bitar, STATUS, ACK och INFO (`src/puck.js`, Mitt konto →
    Hundpejl, tester mot en låtsaspuck i `tests/test7.py`). INFO är 8 byte: version (3 byte), node_id (uint32), batteri
    (ägaren 2026-12-17). LORA-ramarna sparas råa i `PK.lora` (de senaste 200) men används inte än.
-   Kvar i steget: ta emot ramarna, verifiera och avkryptera med HuntKey, fönster mot återspelning, hundarna på
-   kartan med "senast sedd". Prövas mot en låtsaspuck i testerna tills hårdvaran finns. Kompisen tar nu fram
-   testvektorer för det som är låst: K_enc och K_mac, IV, tagg och den 24 byte långa hundpositionen (D62). Steget kan
-   börja när de finns. Chatt, samlingspaket och övriga paket får vektorer när formaten är låsta.
+   Klart 2026-12-17: LORA-ramarna verifieras och avkrypteras med jaktens nyckel (`src/lora.js`, jakten hittas på
+   hunt_id `n`), fönster mot återspelning per avsändare och pakettyp, och hundpositioner, samlingspaket och
+   jägarpositioner läggs i `LRX` (bara i minnet). Testat mot kompisens testvektorer version 1 (D62) i `tests/test7.py`.
+   Högsta hop_limit per typ: hund 0, jägare 1 (ägaren 2026-12-17, kompisens tabell hade 2), chatt, kvittens,
+   platstabell, kommando och SOS 4, samlingspaket 0.
+   Kvar: hundarna på kartan med "senast sedd" (hur det ska se ut bestäms med ägaren först). Poster i samlingspaket
+   heter "plats N" tills manifestet med platserna finns (steg 4). Chatt, platstabell och SOS får vektorer när
+   formaten är låsta.
 3. Hundpaketen i Firebase enligt D47 ovan, och hundens spår som egen post när jakten avslutas (D64).
 4. Jaktlänk och QR-kod med HuntKey (efter #), och konfiguration av halsbandet (SET_HUNT med profil).
    Klart 2026-12-17 (D57, Q22): jaktens nyckel skapas när jakten planeras (`huntOpen` i `src/rules.js`, `myKeyHunts` i

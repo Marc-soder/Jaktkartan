@@ -11,8 +11,8 @@
    - Från pucken: LORA (0x81) = RSSI (int8), SNR (int8) och paketet som det kom över LoRa, fortfarande krypterat.
      STATUS (0x82) = batteri, sändningstid senaste timmen i promille av gränsen (uint16) och om en jakt är satt.
      ACK (0x83) = vilken typ som besvaras och resultat (0 ok, 1 fel format, 2 ingen jakt, 3 budget slut).
-   Här finns bara anslutningen och ramarna. Att verifiera och avkryptera paketen och visa hundarna på kartan kommer
-   när testvektorerna finns (steg 2 i TODO.md). Inställningen sparas bara på enheten: state.settings.puck = {on, dev}. */
+   Paketen i LORA verifieras och avkrypteras i lora.js (lrRecv). Hundarna på kartan kommer senare (steg 2 i TODO.md).
+   Inställningen sparas bara på enheten: state.settings.puck = {on, dev}. */
 const PK_SVC = '14b30000-612a-4e30-9fb4-f9284d4a877b', PK_RX = '14b30001-612a-4e30-9fb4-f9284d4a877b',
   PK_TX = '14b30002-612a-4e30-9fb4-f9284d4a877b', PK_INFO = '14b30003-612a-4e30-9fb4-f9284d4a877b';
 const PKT = {SET_HUNT:0x01, CLEAR_HUNT:0x02, CHAT:0x03, MY_POS:0x04, UPLINK:0x05, CMD:0x06, CMD_STOP:0x07, PLACES:0x08, LORA:0x81, STATUS:0x82, ACK:0x83};
@@ -52,6 +52,7 @@ function pkIn(type, p){
   else if(type === PKT.LORA && p.length >= 3){
     PK.n++; PK.lora.push({rssi:pkI8(p[0]), snr:pkI8(p[1]), pkt:p.slice(2), t:Date.now()});
     if(PK.lora.length > PK_LORA_KEEP) PK.lora.splice(0, PK.lora.length - PK_LORA_KEEP);
+    lrRecv(p.slice(2), {rssi:pkI8(p[0]), snr:pkI8(p[1]), src:'puck'}).catch(() => {});   // lora.js
   }
 }
 /* Skickar en ram och väntar på pucken ACK: ger resultatkoden (0 = ok). En ram i taget, så att bitarna inte blandas. */
