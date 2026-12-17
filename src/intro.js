@@ -15,7 +15,7 @@ function introNotif(){
 }
 function introNotifText(){
   const why = 'Då når nödlarm och meddelanden dig även när appen ligger i bakgrunden.' + (NAT.on ? ' Appen påminner också när en jakt du deltar i startar.' : '');
-  const fix = NAT.on ? 'Inställningar → Appar → Jaktkartan → <b>Aviseringar</b>' : 'webbläsarens inställningar för sidan (låset vid adressen) → <b>Aviseringar</b>';
+  const fix = NAT.on ? 'Inställningar → Appar → Hayabusa Hunting → <b>Aviseringar</b>' : 'webbläsarens inställningar för sidan (låset vid adressen) → <b>Aviseringar</b>';
   const st = introNotif();
   if(st === 'ok') return `${why} Vill du stänga av dem: ${fix}.`;
   if(st === 'ask') return `${why} Tryck på knappen och välj <b>Tillåt</b> när ${NAT.on ? 'telefonen' : 'webbläsaren'} frågar.
@@ -35,8 +35,8 @@ function renderIntro(){
   const set = [
     introItem('Inloggning', '', 'Menyn → <b>Mitt konto</b> → <b>Logga in med Google</b>. Det behövs för att vara med i ett jaktlag. Har du bara fått en jaktkod går du med som <b>gäst</b>: då gäller åtkomsten bara den jakten.',
       inn ? (cloud.user.isAnonymous ? 'Gäst' : 'Inloggad') : ''),
-    introItem('Platsåtkomst', '', 'Tillåt platsen när telefonen frågar. I <b>webbläsaren</b>: Tillåt för sidan. I <b>Android-appen</b>: välj <b>Exakt</b> och <b>När appen används</b>. Det räcker, för appen delar positionen med släckt skärm så länge aviseringen <b>Jaktkartan delar din position</b> syns. <b>Tillåt alltid</b> behövs inte.'),
-    introItem('Batteri', 'Android-appen', 'Inställningar → Appar → Jaktkartan → Batteri → <b>Obegränsad</b> (heter ibland Ingen begränsning eller Optimera inte). Annars stänger telefonen appen efter en stund med släckt skärm, och positionen slutar delas. Samsung: Jaktkartan får inte ligga under Appar i viloläge.'),
+    introItem('Platsåtkomst', '', 'Tillåt platsen när telefonen frågar. I <b>webbläsaren</b>: Tillåt för sidan. I <b>Android-appen</b>: välj <b>Exakt</b> och <b>När appen används</b>. Det räcker, för appen delar positionen med släckt skärm så länge aviseringen <b>Hayabusa Hunting delar din position</b> syns. <b>Tillåt alltid</b> behövs inte.'),
+    introItem('Batteri', 'Android-appen', 'Inställningar → Appar → Hayabusa Hunting → Batteri → <b>Obegränsad</b> (heter ibland Ingen begränsning eller Optimera inte). Annars stänger telefonen appen efter en stund med släckt skärm, och positionen slutar delas. Samsung: Hayabusa Hunting får inte ligga under Appar i viloläge.'),
     introItem('Aviseringar', '', introNotifText(), introNotif() === 'ok' ? 'Tillåtna' : ''),
     introItem('Rörelse och kompass', 'Webbläsaren', 'Kompassen, och varningen när telefonen pekar mot en förbjuden skjutriktning, behöver rörelse och orientering. På <b>iPhone</b> frågar Safari första gången du trycker på kompassen eller positionsknappen: tryck <b>Tillåt</b>. Kommer ingen riktning: tillåt rörelsesensorer för sidan i webbläsarens inställningar.'),
     introItem('Skärmen på och Fickläge', 'Webbläsaren och iPhone', 'I webbläsaren slutar positionen att delas när skärmen släcks eller du byter app. Sidan håller skärmen tänd medan du delar. Lås inte telefonen: tryck <b>Fickläge</b> (månen på kartan), så blir skärmen svart och tål tryck i fickan. Dra åt höger för att låsa upp. Android-appen behöver inte detta.'),
@@ -52,7 +52,7 @@ function renderIntro(){
     introItem('Observationer och fällt vilt', '', 'Under jakten: tryck på kikaren på kartan och välj <b>Viltobservation</b> eller <b>Fällt vilt</b>. Alla i jakten ser dem i jaktkortet.'),
     introItem('För jaktledaren', '', 'Lagets flik <b>Planera</b> → <b>Ny jakt</b>: dag, vilt, områden och vilka som bjuds in. I planeringen ritar du såtar, väljer pass för varje såt, placerar skyttar på kartan, sätter skjutriktningar och ritar vägar för hundförare och drevkarlar. Under jakten startar och bryter du såtar, väljer nästa såt och kallar till återsamling, direkt i jaktkortet. <b>Jaktkoden</b> ger gäster tillfällig åtkomst.')
   ];
-  const html = `<p class="in-lead">Jaktkartan är jaktlagets gemensamma karta: områden, pass, jakter, positioner och meddelanden. Gör inställningarna en gång, så fungerar den som den ska i skogen.</p>
+  const html = `<p class="in-lead">Hayabusa Hunting är jaktlagets gemensamma karta: områden, pass, jakter, positioner och meddelanden. Gör inställningarna en gång, så fungerar den som den ska i skogen.</p>
     <h3 class="sec">Inställningar${app ? ' <span class="tag">Android-appen</span>' : ''}</h3>${set.join('')}
     <div class="btnrow"><button class="btn sm" type="button" data-in="konto">Mitt konto</button><button class="btn sm" type="button" data-in="offline">Kartor offline</button></div>
     <h3 class="sec">Så använder du appen</h3>${use.join('')}

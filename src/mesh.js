@@ -1,7 +1,7 @@
 /* ---------- Meshtastic ----------
    Meddelanden, nödlarm och min position kan skickas via en Meshtastic-radio, där det saknas mobiltäckning.
-   Är radion ansluten till Jaktkartan över Bluetooth (se meshradio.js) skickas och läses meddelandena här.
-   Annars öppnar Jaktkartan Meshtastic-appen med texten ifylld i kanalens konversation, och man trycker Skicka där
+   Är radion ansluten till Hayabusa Hunting över Bluetooth (se meshradio.js) skickas och läses meddelandena här.
+   Annars öppnar Hayabusa Hunting Meshtastic-appen med texten ifylld i kanalens konversation, och man trycker Skicka där
    (Meshtastic-appen har sedan version 2.8.0 inget gränssnitt som andra appar kan skicka genom).
    Länken: meshtastic://meshtastic/messages?contactKey=<kanal>^all&message=<text>
    Ett meddelande får vara högst 200 byte (Meshtastic-appens gräns), så å, ä, ö och emoji räknas som flera tecken.
@@ -88,7 +88,7 @@ $('#paneKonto').addEventListener('click', e => {
   else if(a === 'off') mrForget();
 });
 
-/* Valet i skrivfältet i chatten: via internet (krypterat i Jaktkartan) eller via Meshtastic. */
+/* Valet i skrivfältet i chatten: via internet (krypterat i Hayabusa Hunting) eller via Meshtastic. */
 const MESH_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 13v8"/><circle cx="12" cy="11" r="2"/><path d="M8.5 7.5a5 5 0 0 0 0 7M15.5 7.5a5 5 0 0 1 0 7M5.6 4.6a9 9 0 0 0 0 12.8M18.4 4.6a9 9 0 0 1 0 12.8"/></svg>';
 const PIN_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-5.7-6.5-11a6.5 6.5 0 0 1 13 0c0 5.3-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg>';
 function meshToggleHtml(){
@@ -99,7 +99,7 @@ function meshToggleHtml(){
 function meshToggle(){
   meshSet({via:meshVia() ? 'net' : 'mesh'});
   renderJakt();
-  toast(meshVia() ? (mrOn() ? `Skickar via radion till ${mrToText(mrTo())}. Tryck på mottagaren för att ändra.` : `Skickar via Meshtastic, ${meshChName(meshCfg().ch)}. Meddelandet går till alla på kanalen.`) : 'Skickar via internet, krypterat i Jaktkartan.', 4000);
+  toast(meshVia() ? (mrOn() ? `Skickar via radion till ${mrToText(mrTo())}. Tryck på mottagaren för att ändra.` : `Skickar via Meshtastic, ${meshChName(meshCfg().ch)}. Meddelandet går till alla på kanalen.`) : 'Skickar via internet, krypterat i Hayabusa Hunting.', 4000);
 }
 
 /* Knappen på kartan: skriv och skicka via Meshtastic utan att vara i en jakt. Behöver varken nät eller Firebase,

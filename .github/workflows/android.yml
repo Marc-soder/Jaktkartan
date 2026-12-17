@@ -130,12 +130,12 @@ jobs:
           apk=android/app/build/outputs/apk/release/app-release.apk
           bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$bt/apksigner" verify --print-certs "$apk" | grep -E 'SHA-1|Signer' || { echo "::error::APK-filen är inte signerad."; exit 1; }
-          mkdir -p ut && cp "$apk" "ut/Jaktkartan-$JK_VERSION_NAME.apk"
+          mkdir -p ut && cp "$apk" "ut/Hayabusa-Hunting-$JK_VERSION_NAME.apk"
           rm -f "$JK_KEYSTORE_FILE" android/app/google-services.json
       - name: Spara APK-filen
         uses: actions/upload-artifact@v4
         with:
-          name: Jaktkartan-${{ env.JK_VERSION_NAME }}
+          name: Hayabusa-Hunting-${{ env.JK_VERSION_NAME }}
           path: ut/*.apk
           retention-days: 30
       - name: Publicera under Releases
@@ -143,7 +143,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "app-$JK_VERSION_NAME" "ut/Jaktkartan-$JK_VERSION_NAME.apk" \
+          gh release create "app-$JK_VERSION_NAME" "ut/Hayabusa-Hunting-$JK_VERSION_NAME.apk" \
             --target "$GITHUB_SHA" \
-            --title "Jaktkartan $JK_VERSION_NAME för Android" \
+            --title "Hayabusa Hunting $JK_VERSION_NAME för Android" \
             --notes "Appen för Android. Installera APK-filen på telefonen enligt ANDROID.md (steg för laget). Själva kartan och jakterna uppdateras automatiskt från webben, så en ny APK behövs bara när appens skal ändras."

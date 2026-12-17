@@ -431,19 +431,19 @@ function openMsgForm(g, hid, to, re){
   if(!orig) re = null;
   openModal(`<h2>${re ? 'Svara' : 'Nytt meddelande'}</h2><form id="msgForm">
     ${re ? `<div class="lbl" style="margin-top:0">Svarar på</div>${msgQuote(g, hid, re).replace('data-j="msg-goto"', 'disabled')}` : ''}
-    ${meshOn() ? `<div class="field" id="msgVia"><span>Skicka via</span><label class="checkline"><input type="radio" name="msgVia" value="net"${meshVia() ? '' : ' checked'}><span><b>Internet</b>, krypterat i Jaktkartan</span></label>
+    ${meshOn() ? `<div class="field" id="msgVia"><span>Skicka via</span><label class="checkline"><input type="radio" name="msgVia" value="net"${meshVia() ? '' : ' checked'}><span><b>Internet</b>, krypterat i Hayabusa Hunting</span></label>
       <label class="checkline"><input type="radio" name="msgVia" value="mesh"${meshVia() ? ' checked' : ''}><span><b>Meshtastic</b>, ${esc(meshChName(meshCfg().ch))}<br><span class="small muted">${mrOn() ? `Går via radion till ${esc(mrToText(mrTo()))}.` : 'Går till alla på kanalen. Meshtastic-appen öppnas med texten, och du trycker Skicka där.'}</span></span></label></div>` : ''}
     <label class="checkline"><input type="checkbox" id="msgAll"${all ? ' checked' : ''}><span><b>Alla i jakten</b> (${people.length})</span></label>
     <div class="field" id="msgPeople"><span>Eller välj mottagare</span>${people.length ? people.map(p => `<label class="checkline"><input type="checkbox" data-to="${esc(p.uid)}"${to === p.uid ? ' checked' : ''}${all ? ' disabled' : ''}><span>${esc(p.name)}</span></label>`).join('') : '<span class="small muted">Ingen annan i jakten har öppnat appen ännu.</span>'}</div>
     <label class="field"><span>Meddelande</span><textarea class="input" id="msgText" maxlength="${MSG_MAX}" rows="3" placeholder="Skriv här"></textarea></label>
-    <p class="note" style="margin-top:0" id="msgNote">🔒 Krypterat: bara mottagarna kan läsa meddelandet. Deltagare som inte har öppnat Jaktkartan sedan meddelanden infördes finns inte i listan.</p>
+    <p class="note" style="margin-top:0" id="msgNote">🔒 Krypterat: bara mottagarna kan läsa meddelandet. Deltagare som inte har öppnat Hayabusa Hunting sedan meddelanden infördes finns inte i listan.</p>
     <div class="actions"><button class="btn primary grow" type="submit" id="msgSend">Skicka</button><button class="btn ghost" type="button" id="msgCancel">Avbryt</button></div></form>`, m => {
     const viaMesh = () => !!m.querySelector('input[name="msgVia"][value="mesh"]:checked');
     // Via Meshtastic går meddelandet till alla på kanalen: mottagarna kan inte väljas och texten är kortare
     const viaSync = () => { const mesh = viaMesh(), all = m.querySelector('#msgAll');
       all.disabled = mesh; $$('[data-to]', m).forEach(c => { c.disabled = mesh || all.checked; });
       m.querySelector('#msgText').maxLength = mesh ? MESH_MAX : MSG_MAX;
-      m.querySelector('#msgNote').textContent = mesh ? `Högst ${MESH_MAX} byte: å, ä och ö räknas som två. ${mrOn() ? 'Svar syns i chatten.' : 'Svar läses i Meshtastic-appen.'}` : '🔒 Krypterat: bara mottagarna kan läsa meddelandet. Deltagare som inte har öppnat Jaktkartan sedan meddelanden infördes finns inte i listan.'; };
+      m.querySelector('#msgNote').textContent = mesh ? `Högst ${MESH_MAX} byte: å, ä och ö räknas som två. ${mrOn() ? 'Svar syns i chatten.' : 'Svar läses i Meshtastic-appen.'}` : '🔒 Krypterat: bara mottagarna kan läsa meddelandet. Deltagare som inte har öppnat Hayabusa Hunting sedan meddelanden infördes finns inte i listan.'; };
     $$('input[name="msgVia"]', m).forEach(r => r.addEventListener('change', () => { meshSet({via:viaMesh() ? 'mesh' : 'net'}); viaSync(); }));
     viaSync();
     m.querySelector('#msgAll').addEventListener('change', e => $$('[data-to]', m).forEach(c => { c.disabled = e.target.checked; }));

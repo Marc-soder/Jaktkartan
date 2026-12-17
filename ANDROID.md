@@ -1,4 +1,4 @@
-# Jaktkartan som app på Android
+# Hayabusa Hunting som app på Android
 
 Appen delar positionen under jakten även när skärmen är släckt. Webbsidan kan inte det, eftersom webbläsaren pausar
 sidan när skärmen släcks.
@@ -174,7 +174,7 @@ skulle hamna i repomappen, men håll dem utanför den.
 3. Kryssa i **Lägg APK-filen under Releases**. Då kan du ladda ned appen direkt på telefonen.
 4. Klicka den gröna knappen **Run workflow**. Bygget tar 5–10 minuter.
 
-**Blir bygget grönt:** appen finns under https://github.com/Marc-soder/Jaktkartan/releases som `Jaktkartan-1.<nummer>.apk`.
+**Blir bygget grönt:** appen finns under https://github.com/Marc-soder/Jaktkartan/releases som `Hayabusa-Hunting-1.<nummer>.apk`.
 Den finns också under **Artifacts** längst ned i körningen (som en zip-fil, kräver inloggning på GitHub).
 
 **Blir bygget rött:** klicka på körningen. Felet står överst i klartext, till exempel:
@@ -195,7 +195,7 @@ APK-filen innehåller inga hemligheter. Den kräver inloggning i jaktlaget som v
 ### 5.1 Installera
 
 1. Öppna https://github.com/Marc-soder/Jaktkartan/releases i Chrome på telefonen.
-2. Tryck på den senaste `Jaktkartan-1.<nummer>.apk` under **Assets**. Filen laddas ned.
+2. Tryck på den senaste `Hayabusa-Hunting-1.<nummer>.apk` under **Assets**. Filen laddas ned.
 3. Tryck **Öppna** när nedladdningen är klar.
 4. Första gången frågar Android om Chrome får installera appar: tryck **Inställningar** → slå på **Tillåt från den här källan** → tillbaka.
 5. Tryck **Installera**.
@@ -206,7 +206,7 @@ APK-filen innehåller inga hemligheter. Den kräver inloggning i jaktlaget som v
 
 Appen behöver nät första gången. Sedan startar den även utan täckning, som webbsidan.
 
-1. Öppna **Jaktkartan**.
+1. Öppna **Hayabusa Hunting**.
 2. Menyn → **Mitt konto** → **Logga in med Google** → välj ditt konto. Inloggningen sker i telefonens eget fönster.
 3. Tryck **Tillåt aviseringar** → **Tillåt**. Behövs för nödlarm, påminnelser och aviseringen när positionen delas.
 
@@ -214,10 +214,10 @@ Appen behöver nät första gången. Sedan startar den även utan täckning, som
 
 Telefonen stänger annars appen efter en stund med släckt skärm, och positionen slutar skickas.
 
-- **Inställningar → Appar → Jaktkartan → Batteri → Obegränsad** (namnet varierar: "Obegränsad", "Ingen begränsning", "Optimera inte").
-- **Samsung:** även **Inställningar → Batteri → Gränser för bakgrundsanvändning**: Jaktkartan får inte stå under
+- **Inställningar → Appar → Hayabusa Hunting → Batteri → Obegränsad** (namnet varierar: "Obegränsad", "Ingen begränsning", "Optimera inte").
+- **Samsung:** även **Inställningar → Batteri → Gränser för bakgrundsanvändning**: Hayabusa Hunting får inte stå under
   "Appar i viloläge" eller "Appar i djupt viloläge".
-- **Xiaomi:** även **Autostart** på för Jaktkartan.
+- **Xiaomi:** även **Autostart** på för Hayabusa Hunting.
 - För andra märken: sök på märket på https://dontkillmyapp.com.
 
 ### 5.4 Platsåtkomst
@@ -225,11 +225,11 @@ Telefonen stänger annars appen efter en stund med släckt skärm, och positione
 Första gången positionen delas frågar Android om plats:
 
 - Välj **Exakt** och **När appen används**. Det räcker: delningen fortsätter med släckt skärm så länge aviseringen
-  **Jaktkartan delar din position** syns. **Tillåt alltid** behövs inte.
+  **Hayabusa Hunting delar din position** syns. **Tillåt alltid** behövs inte.
 
 ### 5.5 Ta bort webbappen från hemskärmen
 
-Har du Jaktkartan på hemskärmen från Chrome: ta bort den när appen fungerar, så att du inte råkar dela från båda.
+Har du Hayabusa Hunting på hemskärmen från Chrome: ta bort den när appen fungerar, så att du inte råkar dela från båda.
 
 ---
 
@@ -238,7 +238,7 @@ Har du Jaktkartan på hemskärmen från Chrome: ta bort den när appen fungerar,
 Gör det här med en eller två till innan hela laget går över till appen.
 
 1. Skapa en jakt (**Ny jakt**) som startar nu. Tryck **Jag deltar** i appen.
-2. Kontrollera att positionen delas och att aviseringen **Jaktkartan delar din position** syns i telefonens aviseringar.
+2. Kontrollera att positionen delas och att aviseringen **Hayabusa Hunting delar din position** syns i telefonens aviseringar.
 3. Släck skärmen, lägg telefonen i fickan och gå i minst en timme.
 4. Följ positionen från en annan telefon eller dator. Den ska uppdateras ungefär var 8:e sekund när du går,
    och ungefär varje minut i sparläget när du är incheckad på passet.
@@ -260,13 +260,13 @@ Om positionen slutar komma fram med släckt skärm: kontrollera batteriinställn
 
 Skicka länken https://github.com/Marc-soder/Jaktkartan/releases/latest till laget, med de här stegen:
 
-1. Öppna länken i Chrome på telefonen och tryck på `Jaktkartan-….apk`.
+1. Öppna länken i Chrome på telefonen och tryck på `Hayabusa-Hunting-….apk`.
 2. Tillåt installation från Chrome, och tryck **Installera** (och **Installera ändå** om Play Protect varnar).
-3. Öppna Jaktkartan → menyn → **Mitt konto** → **Logga in med Google** (eller gå med som gäst med jaktkoden).
+3. Öppna Hayabusa Hunting → menyn → **Mitt konto** → **Logga in med Google** (eller gå med som gäst med jaktkoden).
 4. Menyn → **Jakt** → **Gå med med kod** → skriv in koden. Länken i inbjudan öppnas i Chrome, inte i appen, så skriv in koden i appen.
    Kräver koden godkännande står det **Väntar på godkännande** tills en admin har godkänt.
 5. Tryck **Tillåt aviseringar**.
-6. Inställningar → Appar → Jaktkartan → Batteri → **Obegränsad**.
+6. Inställningar → Appar → Hayabusa Hunting → Batteri → **Obegränsad**.
 7. När positionen delas första gången: välj **Exakt** och **När appen används**.
 
 **Inbjudningar** skapas av en admin under jaktlaget → **Medlemmar** → **Bjud in medlem**. Från början är koden en
@@ -291,7 +291,7 @@ insticksprogrammen i `package.json`. Det står i PR:en när det gäller.
 2. Inom några timmar, eller direkt när appen öppnas nästa gång, visas raden **Ny version av appen: 1.x** hos alla i laget.
    Man kan också trycka **Sök efter uppdatering** under **Mitt konto**.
 3. Tryck **Uppdatera**. Appen laddar ned den nya versionen och Android frågar **Vill du uppdatera den här appen?**: tryck **Uppdatera**.
-4. Första gången frågar appen om Jaktkartan får installera uppdateringar: tryck **Öppna inställningar**, slå på
+4. Första gången frågar appen om Hayabusa Hunting får installera uppdateringar: tryck **Öppna inställningar**, slå på
    **Tillåt från den här källan**, gå tillbaka och tryck **Uppdatera** igen. Det behövs bara en gång.
 
 Android godkänner aldrig en installation helt utan att fråga, för appar som inte kommer från Google Play. Därför den sista rutan.
@@ -311,7 +311,7 @@ Versionsnumret räknas upp av sig själv. Samma nyckel måste användas varje g�
 | "Inloggningen med Google misslyckades" med en kod som innehåller `10` eller `DEVELOPER_ERROR` | Fingeravtrycket (SHA-1) saknas eller är fel i Firebase. Steg 2.7 och 2.8, lägg in nya `google-services.json` i `JK_GOOGLE_SERVICES_JSON`, bygg och installera igen. |
 | "Appen har inte installerats" vid uppdatering | Den nya APK-filen är signerad med en annan nyckel. Använd samma `jaktkartan.jks`. Annars: avinstallera den gamla först. |
 | Positionen slutar komma fram med släckt skärm | Batteriinställningarna i steg 5.3. |
-| "Positionen är blockerad" | Inställningar → Appar → Jaktkartan → Behörigheter → Plats → **När appen används** och **Använd exakt plats**. |
+| "Positionen är blockerad" | Inställningar → Appar → Hayabusa Hunting → Behörigheter → Plats → **När appen används** och **Använd exakt plats**. |
 | "Ingen täckning" när appen startar | Appen har aldrig öppnats med nät. Öppna den en gång med täckning. |
 | Ingen avisering när jakten startar | Aviseringar är inte tillåtna (Mitt konto → **Tillåt aviseringar**), eller jakten startas för hand av jaktledaren. Då finns ingen tid att påminna om. |
 | Meshtastic-radion hittas inte eller ansluter inte | Bluetooth måste vara på, och radion får inte vara ansluten till Meshtastic-appen samtidigt (en radio tar bara emot en app åt gången). Koppla från i Meshtastic-appen, eller stäng den, och tryck **Anslut** under Mitt konto. Första gången frågar Android om behörigheten **Enheter i närheten**: tillåt den. |

@@ -1,10 +1,10 @@
-/* ---------- Meshtastic-radion direkt i Jaktkartan ----------
-   I Android-appen (och i Chrome med Web Bluetooth) ansluter Jaktkartan själv till Meshtastic-radion över Bluetooth,
+/* ---------- Meshtastic-radion direkt i Hayabusa Hunting ----------
+   I Android-appen (och i Chrome med Web Bluetooth) ansluter Hayabusa Hunting själv till Meshtastic-radion över Bluetooth,
    på samma sätt som Meshtastic-appen gör. Då skickas och läses meddelandena här, utan att byta app:
    - till alla på en kanal i radion, eller till enskilda radioenheter (direktmeddelanden, som radion krypterar),
    - med kvitto: radion säger till när meddelandet är levererat (direkt) eller har hörts av en annan radio (kanal).
    Meddelandena går bara via radion. De sparas på den här enheten (localStorage jk.meshMsgs), aldrig i molnet,
-   och syns i chatten med en egen färg. En radio kan bara vara ansluten till en app i taget: när Jaktkartan är
+   och syns i chatten med en egen färg. En radio kan bara vara ansluten till en app i taget: när Hayabusa Hunting är
    ansluten tappar Meshtastic-appen anslutningen, och tvärtom.
    Utan ansluten radio (till exempel på iPhone, där Bluetooth inte finns för webbsidor) fungerar det som förut:
    Meshtastic-appen öppnas med texten ifylld (se mesh.js).
@@ -118,7 +118,7 @@ function mrWeb(){
 }
 
 /* ---------- Anslutningen ----------
-   Radion man valt sparas på enheten (state.settings.mesh.dev = {id, name}). I appen ansluter Jaktkartan till den igen
+   Radion man valt sparas på enheten (state.settings.mesh.dev = {id, name}). I appen ansluter Hayabusa Hunting till den igen
    när appen startar och när anslutningen bryts (efter 5, 15, 30 och sedan var 60:e sekund), tills man kopplar från. */
 const mrDev = () => meshCfg().dev || null;
 const mrOn = () => MR.st === 'on';
@@ -153,7 +153,7 @@ async function mrConnect(tr){
 function mrLost(why){
   const was = MR.st;
   mrClose(true); MR.err = why || ''; MR.st = 'off';
-  if(was === 'on') toast('Anslutningen till Meshtastic-radion bröts. Jaktkartan försöker ansluta igen.', 6000);
+  if(was === 'on') toast('Anslutningen till Meshtastic-radion bröts. Hayabusa Hunting försöker ansluta igen.', 6000);
   // Återanslut av sig själv bara i appen. I webbläsaren måste man trycka Anslut (Web Bluetooth kräver ett tryck).
   if(mrDev() && meshOn() && typeof NAT !== 'undefined' && NAT.has('BluetoothLe')){
     const wait = [5, 15, 30][MR.tries] || 60; MR.tries++;
@@ -391,16 +391,16 @@ function meshBoxRender(){
 
 /* Under Mitt konto: radion */
 function mrKontoHtml(){
-  if(!mrCanBt()) return `<p class="note" style="margin-top:4px">Jaktkartan öppnar Meshtastic-appen med texten ifylld. Tryck Skicka där. Svar läses i Meshtastic-appen. I Android-appen kan Jaktkartan i stället ansluta direkt till radion.</p>`;
+  if(!mrCanBt()) return `<p class="note" style="margin-top:4px">Hayabusa Hunting öppnar Meshtastic-appen med texten ifylld. Tryck Skicka där. Svar läses i Meshtastic-appen. I Android-appen kan Hayabusa Hunting i stället ansluta direkt till radion.</p>`;
   const d = mrDev(), on = mrOn(), busy = MR.st === 'connecting' || MR.st === 'config';
   return `<div class="lbl">Radion</div><p class="small" id="mrKontoSt" style="margin:2px 0 6px">${esc(mrStatusText())}</p>
     <div class="btnrow">${!on && !busy ? `<button class="btn sm primary" type="button" data-mesh="conn">${d ? 'Anslut' : 'Anslut radion'}</button>` : ''}${d ? `<button class="btn sm" type="button" data-mesh="pick">Välj en annan radio</button><button class="btn sm ghost" type="button" data-mesh="off">Koppla från</button>` : ''}</div>
-    <p class="note" style="margin-top:4px">Med radion ansluten skickas och läses meddelandena här i Jaktkartan, i chatten och med knappen Meshtastic på kartan. De sparas bara på den här enheten. Radion kan bara vara ansluten till en app i taget: när Jaktkartan är ansluten kopplas Meshtastic-appen bort. Tryck Koppla från för att använda Meshtastic-appen igen. Utan ansluten radio öppnas Meshtastic-appen med texten ifylld.</p>`;
+    <p class="note" style="margin-top:4px">Med radion ansluten skickas och läses meddelandena här i Hayabusa Hunting, i chatten och med knappen Meshtastic på kartan. De sparas bara på den här enheten. Radion kan bara vara ansluten till en app i taget: när Hayabusa Hunting är ansluten kopplas Meshtastic-appen bort. Tryck Koppla från för att använda Meshtastic-appen igen. Utan ansluten radio öppnas Meshtastic-appen med texten ifylld.</p>`;
 }
 
 /* ---------- Radioenheternas positioner på kartan ----------
    Radioenheter med GPS skickar sin position i nätet av sig själva (POSITION_APP), även de som inte har någon telefon.
-   Radion lämnar också de senast kända positionerna när Jaktkartan ansluter. De visas som blågröna markörer med
+   Radion lämnar också de senast kända positionerna när Hayabusa Hunting ansluter. De visas som blågröna markörer med
    kortnamnet, så att de inte blandas ihop med jaktlagets positioner i appen. Positioner äldre än ett dygn visas inte.
    Hörd för mer än 30 minuter sedan: markören bleknar och visar hur gammal den är. Kan stängas av under Mitt konto.
    Precis som jaktlagets positioner syns de bara under en pågående jakt som man deltar i (myLiveHunts i cloud.js).

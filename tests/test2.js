@@ -143,7 +143,7 @@ async function mkPage(browser, who, hash, opts){
     if(u.includes('firebase-app-compat')) return r.fulfill({status:200, contentType:'text/javascript', body:FAKE});
     if(/\/firebase\/[0-9.]+\/firebase-|gstatic\.com\/firebasejs/.test(u)) return r.fulfill({status:200, contentType:'text/javascript', body:''});
     if(u.startsWith('https://api.github.com/')){ ghCalls.push({native:!!native, url:u}); return r.fulfill({status:200, contentType:'application/json', headers:{'Access-Control-Allow-Origin':'*'},
-      body:JSON.stringify({tag_name:'app-1.6', assets:[{name:'Jaktkartan-1.6.apk', browser_download_url:'https://github.com/Marc-soder/Jaktkartan/releases/download/app-1.6/Jaktkartan-1.6.apk'}]})}); }
+      body:JSON.stringify({tag_name:'app-1.6', assets:[{name:'Hayabusa-Hunting-1.6.apk', browser_download_url:'https://github.com/Marc-soder/Jaktkartan/releases/download/app-1.6/Hayabusa-Hunting-1.6.apk'}]})}); }
     if(u.includes('api.open-meteo.com') && u.includes('hourly=')){ fcUrls.push(u); return fcFail ? r.fulfill({status:500, body:''}) : r.fulfill({status:200, contentType:'application/json', headers:{'Access-Control-Allow-Origin':'*'}, body:fcBody(u)}); }
     if(u.includes('api.open-meteo.com')) return r.fulfill({status:200, contentType:'application/json', headers:{'Access-Control-Allow-Origin':'*'}, body:JSON.stringify({current:{wind_speed_10m:3, wind_direction_10m:270, wind_gusts_10m:5}})});
     if(u.startsWith('file:') || u.includes('localhost:8765')) return r.continue();
@@ -1318,7 +1318,7 @@ async function inviteRevokeAll(){
   const nat = (pl, m) => BN.evaluate(([a, b]) => window.__nat.calls.filter(c => c.plugin === a && (!b || c.method === b)), [pl, m]);
   check(await BN.evaluate(() => __fk.NAT.on) && (await nat('LocalNotifications', 'createChannel')).map(c => c.opts.id).join() === 'sos,jakt,msg,upd', 'appen känns igen, och kanaler för nödlarm, jaktstart, meddelanden och ny version skapas');
   await go(BN, 'konto'); await BN.click('[data-j="login-google"]'); await W(BN, 700);
-  const updNs = (await nat('LocalNotifications', 'schedule')).flatMap(c => c.opts.notifications).filter(n => n.title === 'Ny version av Jaktkartan: 1.6');   // aviserades när appen startade
+  const updNs = (await nat('LocalNotifications', 'schedule')).flatMap(c => c.opts.notifications).filter(n => n.title === 'Ny version av Hayabusa Hunting: 1.6');   // aviserades när appen startade
   check((await BN.evaluate(() => __fk.cloud.user && __fk.cloud.user.uid)) === 'bob' && (await BN.evaluate(() => window.__popup)) === 0 && (await nat('FirebaseAuthentication', 'signInWithGoogle'))[0].opts.skipNativeAuth === true, 'i appen loggar man in med Google i telefonens eget system, utan popup');
   // Introduktionen i appen: aviseringarna beskrivs efter läget (inte svarat, nekat, tillåtna)
   { const intro = () => BN.innerText('#paneIntro'), set = v => BN.evaluate(v => { __fk.NAT.notif = v; __fk.renderAll(); __fk.setTab('intro'); }, v);
@@ -1326,10 +1326,10 @@ async function inviteRevokeAll(){
     check((await intro()).includes('Tryck på knappen och välj Tillåt när telefonen frågar') && await BN.isVisible('#paneIntro [data-in="notif"]'), 'introduktionen i appen: utan svar finns knappen Tillåt aviseringar');
     await set('denied'); await W(BN, 200);
     const t = await intro();
-    check(t.includes('Du har nekat aviseringar') && t.includes('Inställningar → Appar → Jaktkartan → Aviseringar') && (await BN.innerText('#paneIntro [data-in="notif"]')) === 'Fråga igen', `nekade: introduktionen visar vägen i telefonens inställningar (${t.slice(t.indexOf('Aviseringar'), t.indexOf('Aviseringar') + 160)})`);
+    check(t.includes('Du har nekat aviseringar') && t.includes('Inställningar → Appar → Hayabusa Hunting → Aviseringar') && (await BN.innerText('#paneIntro [data-in="notif"]')) === 'Fråga igen', `nekade: introduktionen visar vägen i telefonens inställningar (${t.slice(t.indexOf('Aviseringar'), t.indexOf('Aviseringar') + 160)})`);
     await BN.click('#paneIntro [data-in="notif"]'); await W(BN, 300);
     const t2 = await intro();
-    check((await BN.evaluate(() => __fk.NAT.notif)) === 'granted' && t2.includes('✓ Tillåtna') && t2.includes('Vill du stänga av dem: Inställningar → Appar → Jaktkartan → Aviseringar') && !(await BN.isVisible('#paneIntro [data-in="notif"]')),
+    check((await BN.evaluate(() => __fk.NAT.notif)) === 'granted' && t2.includes('✓ Tillåtna') && t2.includes('Vill du stänga av dem: Inställningar → Appar → Hayabusa Hunting → Aviseringar') && !(await BN.isVisible('#paneIntro [data-in="notif"]')),
       'knappen i introduktionen frågar telefonen, och sedan står det att aviseringarna är tillåtna och var de stängs av');
     await BN.evaluate(() => { window.__nat.perm = 'prompt'; }); await set('prompt'); await go(BN, 'konto'); }
   check(await BN.isVisible('#paneKonto [data-j="notif"]'), 'Mitt konto erbjuder Tillåt aviseringar i appen');
@@ -1337,7 +1337,7 @@ async function inviteRevokeAll(){
   check(!(await BN.isVisible('#paneKonto [data-j="notif"]')) && (await BN.evaluate(() => __fk.NAT.notif)) === 'granted', 'aviseringarna tillåts, och knappen försvinner');
   await team(BN, 'jakt'); await BN.locator('#shareToggle').check({force:true}); await W(BN, 400);
   const watch = (await nat('JaktGps', 'start'))[0];
-  check(watch && watch.opts.title === 'Jaktkartan delar din position' && watch.opts.interval === 10000 && !(await nat('BackgroundGeolocation', 'addWatcher')).length && (await BN.evaluate(() => window.__nat.wake)) === 0 && (await BN.innerText('#paneJakt')).includes('även med släckt skärm'), 'delningen använder appens egen GPS i bakgrunden, var 10:e sekund, med en fast avisering och utan att hålla skärmen tänd');
+  check(watch && watch.opts.title === 'Hayabusa Hunting delar din position' && watch.opts.interval === 10000 && !(await nat('BackgroundGeolocation', 'addWatcher')).length && (await BN.evaluate(() => window.__nat.wake)) === 0 && (await BN.innerText('#paneJakt')).includes('även med släckt skärm'), 'delningen använder appens egen GPS i bakgrunden, var 10:e sekund, med en fast avisering och utan att hålla skärmen tänd');
   await BN.evaluate(() => window.__natEmit(58.7215, 14.6115, 6)); await W(BN, 700);
   const bp = () => hp().bob || {}, btr = () => Object.values(decTrail(gid, hid, 'bob', ((data.groups[gid].huntTrail || {})[hid] || {}).bob));
   const puts = await BN.evaluate(() => window.__nat.http.filter(h => h.method === 'PUT').map(h => h.url)), dbUrl = await BN.evaluate(() => __fk.cloud.cfg.databaseURL.replace(/\/+$/, ''));
@@ -1462,12 +1462,12 @@ async function inviteRevokeAll(){
   if(await BN.isVisible('#sosClose')) await BN.click('#sosClose');   // nödlarmet från testet ovan
   await go(BN, 'data'); await BN.click('[data-act="export-json"]'); await W(BN, 300);
   { const wf = (await nat('Filesystem', 'writeFile'))[0], sh = (await nat('Share', 'share'))[0]; let j = null; try { j = JSON.parse(wf.opts.data); } catch(e){}
-    check(wf && /^export\/jaktkartan-\d{4}-\d\d-\d\d\.json$/.test(wf.opts.path) && wf.opts.directory === 'CACHE' && wf.opts.encoding === 'utf8' && j && j.app === 'Jaktkartan' && Array.isArray(j.pins)
+    check(wf && /^export\/hayabusa-hunting-\d{4}-\d\d-\d\d\.json$/.test(wf.opts.path) && wf.opts.directory === 'CACHE' && wf.opts.encoding === 'utf8' && j && j.app === 'Hayabusa Hunting' && Array.isArray(j.pins)
       && sh && sh.opts.files.length === 1 && sh.opts.files[0] === 'file:///data/user/0/app/cache/' + wf.opts.path, 'Exportera allt i appen sparar säkerhetskopian och öppnar Dela-menyn'); }
   // Kalenderfil i appen: via Dela-menyn, där man väljer telefonens kalender
   await BN.evaluate(() => __fk.openCal()); await W(BN, 200); await BN.click('#calBox [data-c="ics"]'); await W(BN, 300);
   { const wf = (await nat('Filesystem', 'writeFile')).pop(), sh = (await nat('Share', 'share')).pop();
-    check(wf && /^export\/jaktkartan-jakter-[\d-]+\.ics$/.test(wf.opts.path) && wf.opts.data.startsWith('BEGIN:VCALENDAR') && wf.opts.data.includes('BEGIN:VEVENT') && sh && sh.opts.files[0] === 'file:///data/user/0/app/cache/' + wf.opts.path && (await BN.innerText('#toast')).includes('Dela-menyn'), 'i appen öppnas kalenderfilen i Dela-menyn, där man väljer telefonens kalender'); }
+    check(wf && /^export\/hayabusa-hunting-jakter-[\d-]+\.ics$/.test(wf.opts.path) && wf.opts.data.startsWith('BEGIN:VCALENDAR') && wf.opts.data.includes('BEGIN:VEVENT') && sh && sh.opts.files[0] === 'file:///data/user/0/app/cache/' + wf.opts.path && (await BN.innerText('#toast')).includes('Dela-menyn'), 'i appen öppnas kalenderfilen i Dela-menyn, där man väljer telefonens kalender'); }
   await go(BN, 'data');
   await BN.evaluate(() => { window.Capacitor.PluginHeaders = window.Capacitor.PluginHeaders.filter(p => p.name !== 'Filesystem' && p.name !== 'Share'); window.__nat.calls = []; });
   await BN.click('[data-act="export-json"]'); await W(BN, 300);
@@ -1475,7 +1475,7 @@ async function inviteRevokeAll(){
   // Ny version av appen från GitHub Releases: raden visas, första gången måste appen få installera, sedan laddas den ned
   check(await BN.isVisible('#appUpdBar') && (await BN.innerText('#appUpdBar')).includes('Ny version av appen: 1.6') && ghCalls.length >= 1 && ghCalls.every(c => c.native && c.url.endsWith('/repos/Marc-soder/Jaktkartan/releases/latest')), `appen ser att version 1.6 finns på GitHub (${JSON.stringify(ghCalls)})`);
   check(!(await A.isVisible('#appUpdBar')) && !(await A.evaluate(() => __fk.NAT.app)), 'webbsidan söker inte efter appversioner');
-  { const ns = updNs.concat((await nat('LocalNotifications', 'schedule')).flatMap(c => c.opts.notifications).filter(n => n.title === 'Ny version av Jaktkartan: 1.6'));
+  { const ns = updNs.concat((await nat('LocalNotifications', 'schedule')).flatMap(c => c.opts.notifications).filter(n => n.title === 'Ny version av Hayabusa Hunting: 1.6'));
     const b = await BN.evaluate(() => ({lbl:document.getElementById('btnBell').getAttribute('aria-label'), vis:!document.getElementById('btnBell').hidden, konto:document.getElementById('tab-konto').innerText}));
     check(ns.length === 1 && ns[0].channelId === 'upd' && b.vis && b.lbl.includes('ny version av appen') && /Mitt konto\s*1/.test(b.konto), `en ny version aviseras som andra nyheter: i telefonen (en gång), på klockan och vid Mitt konto (${ns.length}, ${JSON.stringify(b)})`); }
   await BN.evaluate(() => __fk.natUpdAsk()); await W(BN, 200);
@@ -1484,12 +1484,12 @@ async function inviteRevokeAll(){
   await go(BN, 'konto');
   check((await BN.innerText('#paneKonto')).includes('Appen för Android, version 1.4. Version 1.6 finns.'), 'Mitt konto visar appens version och att en ny finns');
   await BN.click('#appUpdBar [data-natupd]'); await W(BN, 200);
-  check(await BN.isVisible('#natUpdSet') && !(await nat('AppUpdate', 'install')).length, 'första gången förklaras att Jaktkartan måste få installera uppdateringar');
+  check(await BN.isVisible('#natUpdSet') && !(await nat('AppUpdate', 'install')).length, 'första gången förklaras att Hayabusa Hunting måste få installera uppdateringar');
   await BN.click('#natUpdSet'); await W(BN, 200);
   check((await nat('AppUpdate', 'openInstallSettings')).length === 1, 'Öppna inställningar öppnar Androids inställning för appen');
   await BN.click('#appUpdBar [data-natupd]'); await W(BN, 400);
   { const ins = (await nat('AppUpdate', 'install'))[0], bars = await BN.evaluate(() => window.__nat.installBar);
-    check(ins && ins.opts.url === 'https://github.com/Marc-soder/Jaktkartan/releases/download/app-1.6/Jaktkartan-1.6.apk' && bars[0].includes('40 %') && (await BN.innerText('#toast')).includes('Androids ruta')
+    check(ins && ins.opts.url === 'https://github.com/Marc-soder/Jaktkartan/releases/download/app-1.6/Hayabusa-Hunting-1.6.apk' && bars[0].includes('40 %') && (await BN.innerText('#toast')).includes('Androids ruta')
       && !(await BN.evaluate(() => Object.keys(window.__nat.lis).length)), `Uppdatera laddar ned APK-filen med förlopp och öppnar Androids installerare (${bars})`); }
   // Den nya versionen är installerad: när appen syns igen försvinner raden
   await BN.evaluate(() => { window.__nat.ver = 6; localStorage.removeItem('jk.natUpd'); Object.defineProperty(document, 'hidden', {configurable:true, get:() => false}); document.dispatchEvent(new Event('visibilitychange')); }); await W(BN, 400);
@@ -1513,7 +1513,7 @@ async function inviteRevokeAll(){
     const rec = on => BN.evaluate(v => { const c = document.getElementById('popTrailRec'); c.checked = v; c.dispatchEvent(new Event('change')); }, on).then(() => W(BN, 300));
     await rec(true);
     const st = await nat('JaktGps', 'start'), w = st[st.length - 1];
-    check(st.length === n0 + 1 && w.opts.title === 'Jaktkartan spelar in ditt spår' && w.opts.interval === 10000 && !(await BN.evaluate(() => __fk.cloud.sharing)) && (await BN.evaluate(() => window.__nat.wake)) === wake0
+    check(st.length === n0 + 1 && w.opts.title === 'Hayabusa Hunting spelar in ditt spår' && w.opts.interval === 10000 && !(await BN.evaluate(() => __fk.cloud.sharing)) && (await BN.evaluate(() => window.__nat.wake)) === wake0
       && (await BN.evaluate(() => document.getElementById('trailNote').textContent)).includes('även med släckt skärm'), 'Spela in mitt spår använder appens egen GPS med en egen avisering, utan att dela positionen eller hålla skärmen tänd');
     await BN.evaluate(() => { Object.defineProperty(document, 'hidden', {configurable:true, get:() => true}); window.__natEmit(58.7300, 14.6200, 5); }); await W(BN, 300);
     await BN.evaluate(() => window.__natEmit(58.7310, 14.6200, 5)); await W(BN, 300);
@@ -1532,7 +1532,7 @@ async function inviteRevokeAll(){
   // Äldre app utan JaktGps: BackgroundGeolocation, som mäter varje sekund
   await BN.evaluate(() => { window.Capacitor.PluginHeaders = window.Capacitor.PluginHeaders.filter(p => p.name !== 'JaktGps'); __fk.cloud.sharing = true; __fk.natGpsStart(); }); await W(BN, 200);
   { const w = (await nat('BackgroundGeolocation', 'addWatcher')).pop();
-    check(w && w.opts.distanceFilter === 0 && w.opts.backgroundTitle === 'Jaktkartan delar din position' && !(await BN.evaluate(() => __fk.NAT.gps)), 'en äldre app utan egen GPS använder BackgroundGeolocation som tidigare'); }
+    check(w && w.opts.distanceFilter === 0 && w.opts.backgroundTitle === 'Hayabusa Hunting delar din position' && !(await BN.evaluate(() => __fk.NAT.gps)), 'en äldre app utan egen GPS använder BackgroundGeolocation som tidigare'); }
   check(!BN.errs.length, `inga JS-fel i appen: ${BN.errs.slice(0, 3)}`);
   for(let i = subs.length - 1; i >= 0; i--) if(subs[i].page === BN) subs.splice(i, 1);
   await BN.context().close();
@@ -1791,7 +1791,7 @@ async function inviteRevokeAll(){
   { const [dl] = await Promise.all([A.waitForEvent('download'), A.click('#calBox [data-c="ics"]')]);
     const txt = require('fs').readFileSync(await dl.path(), 'utf8'), lines = txt.split('\r\n');
     const ev = txt.split('BEGIN:VEVENT').slice(1).find(e => e.includes(`UID:${gid}-${h3}@jaktkartan`)) || '';
-    check(/^jaktkartan-jakter-\d{4}-\d\d-\d\d\.ics$/.test(dl.suggestedFilename()) && txt.startsWith('BEGIN:VCALENDAR\r\nVERSION:2.0\r\n') && txt.endsWith('END:VCALENDAR\r\n')
+    check(/^hayabusa-hunting-jakter-\d{4}-\d\d-\d\d\.ics$/.test(dl.suggestedFilename()) && txt.startsWith('BEGIN:VCALENDAR\r\nVERSION:2.0\r\n') && txt.endsWith('END:VCALENDAR\r\n')
       && ev.includes(`DTSTART;VALUE=DATE:${futISO.replace(/-/g, '')}`) && ev.includes('SUMMARY:' + H3().name) && ev.includes('STATUS:CONFIRMED') && ev.includes('Du deltar')
       && lines.every(l => Buffer.byteLength(l) <= 75) && !/[^\r]\n/.test(txt) && !txt.includes(H3().code) && !/LOCATION|GEO/.test(txt) && (await A.innerText('#toast')).includes('Kalenderfilen'),
       `Exportera kalenderfil ger en .ics med jakten som heldag (startas för hand), utan jaktkod och plats (${dl.suggestedFilename()})`); }
@@ -2297,7 +2297,7 @@ async function inviteRevokeAll(){
     // Appens ägare kan inte radera sitt konto i appen
     const AO = await mkPage(browser, 'alice'); await go(AO, 'konto'); await AO.click('[data-j="login-google"]'); await W(AO, 700);
     await AO.click('[data-erase="open"]'); await W(AO, 200);
-    check((await AO.innerText('.modal')).includes('ägare av den här Jaktkartan') && !(await AO.locator('#eraseWord').count()), 'konto: appens ägare kan inte radera sitt konto i appen');
+    check((await AO.innerText('.modal')).includes('ägare av appen') && !(await AO.locator('#eraseWord').count()), 'konto: appens ägare kan inte radera sitt konto i appen');
     for(const P of [K, O, AO]) await P.context().close(); }
   await browser.close(); server.close();
   console.log(`\n${passes} PASS, ${fails.length} FAIL` + (fails.length ? '\n' + fails.join('\n') : ''));

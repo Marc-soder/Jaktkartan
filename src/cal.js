@@ -190,14 +190,14 @@ function icsFold(line){
 }
 function calIcs(xs, now){
   now = now || Date.now();
-  const url = location.origin + location.pathname, L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Jaktkartan//Jakter//SV', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:Jaktkartan'];
+  const url = location.origin + location.pathname, L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Hayabusa Hunting//Jakter//SV', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:Hayabusa Hunting'];
   for(const x of xs){
     const h = x.h, timed = !h.manual && h.starts && h.expires > h.starts;
     L.push('BEGIN:VEVENT', `UID:${x.g.id}-${x.hid}@jaktkartan`, 'DTSTAMP:' + icsUtc(now), 'SEQUENCE:' + Math.floor(now / 60000));
     if(timed) L.push('DTSTART:' + icsUtc(h.starts), 'DTEND:' + icsUtc(h.expires));
     else { const [y, m, d] = x.day.split('-').map(Number); L.push('DTSTART;VALUE=DATE:' + icsDay(x.day), 'DTEND;VALUE=DATE:' + icsDay(isoOf(new Date(y, m - 1, d + 1)))); }
     const how = timed ? `Startar ${fmtClock(h.starts)}, slutar ${fmtClock(h.expires)}.` : 'Jaktledaren startar jakten.';
-    L.push('SUMMARY:' + icsEsc(h.name || 'Jakt'), 'DESCRIPTION:' + icsEsc(`${gname(x.g)}. ${ME_TAG[x.me]}. ${how}\nÖppna Jaktkartan för planering och karta.`),
+    L.push('SUMMARY:' + icsEsc(h.name || 'Jakt'), 'DESCRIPTION:' + icsEsc(`${gname(x.g)}. ${ME_TAG[x.me]}. ${how}\nÖppna Hayabusa Hunting för planering och karta.`),
       'STATUS:' + (x.me === 'invite' ? 'TENTATIVE' : 'CONFIRMED'), 'TRANSP:OPAQUE', 'URL:' + url, 'END:VEVENT');
   }
   L.push('END:VCALENDAR');
@@ -211,7 +211,7 @@ function calGcalUrl(x){
   if(timed) dates = icsUtc(h.starts) + '/' + icsUtc(h.expires);
   else { const [y, m, d] = x.day.split('-').map(Number); dates = icsDay(x.day) + '/' + icsDay(isoOf(new Date(y, m - 1, d + 1))); }
   const how = timed ? `Startar ${fmtClock(h.starts)}, slutar ${fmtClock(h.expires)}.` : 'Jaktledaren startar jakten.';
-  const q = {action:'TEMPLATE', text:h.name || 'Jakt', dates, details:`${gname(x.g)}. ${ME_TAG[x.me]}. ${how}\nÖppna Jaktkartan för planering och karta: ${location.origin + location.pathname}`};
+  const q = {action:'TEMPLATE', text:h.name || 'Jakt', dates, details:`${gname(x.g)}. ${ME_TAG[x.me]}. ${how}\nÖppna Hayabusa Hunting för planering och karta: ${location.origin + location.pathname}`};
   return 'https://calendar.google.com/calendar/render?' + Object.entries(q).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
 }
 function calExport(xs, name){
@@ -228,7 +228,7 @@ function calClick(e){
   if(c === 'day'){ calUi.sel = b.dataset.d; calRender(); return; }
   if(c === 'prev' || c === 'next'){ const [y, m] = calUi.month.split('-').map(Number), d = new Date(y, m - 1 + (c === 'next' ? 1 : -1), 1); calUi.month = isoOf(d).slice(0, 7); calUi.sel = calUi.month === todayISO().slice(0, 7) ? todayISO() : calUi.month + '-01'; calRender(); return; }
   if(c === 'today'){ calUi.sel = todayISO(); calUi.month = calUi.sel.slice(0, 7); calRender(); return; }
-  if(c === 'ics'){ calExport(calHunts().filter(icsWanted), `jaktkartan-jakter-${todayISO()}.ics`); return; }
+  if(c === 'ics'){ calExport(calHunts().filter(icsWanted), `hayabusa-hunting-jakter-${todayISO()}.ics`); return; }
   if(!g) return;
   if(c === 'ics1'){ const x = calHunts().find(y => y.g.id === g.id && y.hid === hid); if(x) calExport([x], `jakt-${x.day}.ics`); return; }
   if(c === 'hlog') openHuntLog(g.id, hid);

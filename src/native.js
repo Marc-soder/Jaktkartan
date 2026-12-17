@@ -1,4 +1,4 @@
-/* ---------- Jaktkartan som app på Android (Capacitor) ----------
+/* ---------- Hayabusa Hunting som app på Android (Capacitor) ----------
    Appen är ett tunt skal som öppnar samma sida som webben. Skalet lägger in window.Capacitor, med anrop till
    telefonens egna funktioner (insticksprogram):
    - JaktGps (appens eget, android/.../JaktGpsPlugin.java): positionen även med släckt skärm, via en tjänst i förgrunden
@@ -30,7 +30,7 @@ function natInit(){
     NAT.call('LocalNotifications', 'createChannel', {id:'sos', name:'Nödlarm', description:'Nödlarm från jaktlaget', importance:5, visibility:1, vibration:true}).catch(() => {});
     NAT.call('LocalNotifications', 'createChannel', {id:'jakt', name:'Jakten börjar', description:'När en jakt du deltar i startar', importance:4, visibility:1, vibration:true}).catch(() => {});
     NAT.call('LocalNotifications', 'createChannel', {id:'msg', name:'Meddelanden', description:'Meddelanden i jakten', importance:4, visibility:0, vibration:true}).catch(() => {});
-    NAT.call('LocalNotifications', 'createChannel', {id:'upd', name:'Ny version av appen', description:'När en ny version av Jaktkartan finns', importance:3, visibility:1, vibration:false}).catch(() => {});
+    NAT.call('LocalNotifications', 'createChannel', {id:'upd', name:'Ny version av appen', description:'När en ny version av Hayabusa Hunting finns', importance:3, visibility:1, vibration:false}).catch(() => {});
     NAT.call('LocalNotifications', 'checkPermissions').then(r => { NAT.notif = (r && r.display) || 'unknown'; renderJakt(); }).catch(() => {});
   }
   if(NAT.has('AppUpdate')){
@@ -48,7 +48,7 @@ function natNotifPerm(quiet){
   if(!NAT.has('LocalNotifications')) return Promise.resolve('denied');
   return NAT.call('LocalNotifications', 'requestPermissions').then(r => {
     NAT.notif = (r && r.display) || 'denied';
-    if(!quiet) toast(NAT.notif === 'granted' ? 'Aviseringar är tillåtna.' : 'Aviseringar är inte tillåtna. Det går att ändra under Inställningar, Appar, Jaktkartan.', 5000);
+    if(!quiet) toast(NAT.notif === 'granted' ? 'Aviseringar är tillåtna.' : 'Aviseringar är inte tillåtna. Det går att ändra under Inställningar, Appar, Hayabusa Hunting.', 5000);
     renderJakt(); return NAT.notif;
   }).catch(() => 'denied');
 }
@@ -104,8 +104,8 @@ function natGpsStart(){
 }
 /* Aviseringen medan GPS-tjänsten är igång: delning under jakten, eller bara inspelning av det egna spåret */
 function natGpsText(){
-  return cloud.sharing ? {title:'Jaktkartan delar din position', text:'Under jakten. Stoppa delningen i appen.'}
-    : {title:'Jaktkartan spelar in ditt spår', text:'Spåret sparas bara i telefonen. Stoppa inspelningen i appen under Inställningar.'};
+  return cloud.sharing ? {title:'Hayabusa Hunting delar din position', text:'Under jakten. Stoppa delningen i appen.'}
+    : {title:'Hayabusa Hunting spelar in ditt spår', text:'Spåret sparas bara i telefonen. Stoppa inspelningen i appen under Inställningar.'};
 }
 function natGpsStop(){
   NAT.gpsRetry = false;
@@ -203,7 +203,7 @@ async function natShareFile(name, text){
    högst en gång i timmen. Finns en nyare aviseras den som andra nyheter (natUpdNotify): raden "Ny version av appen"
    överst, en siffra på klockan och vid Mitt konto i menyn, en rad i appen och en avisering i telefonen (en gång per
    version). Uppdatera laddar ned APK-filen och öppnar Androids installerare, som frågar en gång till. Första gången
-   måste Jaktkartan få installera appar ("Tillåt från den här källan"). Android installerar bara en uppdatering som är
+   måste Hayabusa Hunting få installera appar ("Tillåt från den här källan"). Android installerar bara en uppdatering som är
    signerad med samma nyckel. */
 const NAT_UPD_KEY = 'jk.natUpd', NAT_UPD_MS = 3600000, NAT_UPD_SEEN = 'jk.natUpdSeen';
 const NAT_RELEASE = 'https://api.github.com/repos/Marc-soder/Jaktkartan/releases/latest';
@@ -233,7 +233,7 @@ function natUpdNotify(){
   }
   if(seen === u.code) return;
   lsSet(NAT_UPD_SEEN, String(u.code));
-  natNotify('upd/' + u.code, 'Ny version av Jaktkartan: ' + u.name, 'Öppna appen och tryck Uppdatera.', 'upd');
+  natNotify('upd/' + u.code, 'Ny version av Hayabusa Hunting: ' + u.name, 'Öppna appen och tryck Uppdatera.', 'upd');
   if(!document.hidden) toast(`Ny version av appen: ${u.name}. Tryck Uppdatera överst.`, 8000);
 }
 /* Klockan när bara en ny version väntar: fråga om appen ska uppdateras nu. */
@@ -255,8 +255,8 @@ async function natUpdateGo(){
   const u = NAT.upd; if(!u || NAT.updBusy) return;
   const info = await NAT.call('AppUpdate', 'info').catch(() => null);
   if(info && !info.canInstall){
-    openModal(`<h2>Tillåt uppdateringar</h2><p>Android behöver tillåta att Jaktkartan installerar sina egna uppdateringar. Det görs en gång.</p>
-      <ol><li>Tryck <b>Öppna inställningar</b>.</li><li>Slå på <b>Tillåt från den här källan</b>.</li><li>Gå tillbaka till Jaktkartan och tryck <b>Uppdatera</b> igen.</li></ol>
+    openModal(`<h2>Tillåt uppdateringar</h2><p>Android behöver tillåta att Hayabusa Hunting installerar sina egna uppdateringar. Det görs en gång.</p>
+      <ol><li>Tryck <b>Öppna inställningar</b>.</li><li>Slå på <b>Tillåt från den här källan</b>.</li><li>Gå tillbaka till Hayabusa Hunting och tryck <b>Uppdatera</b> igen.</li></ol>
       <div class="actions"><button class="btn primary grow" type="button" id="natUpdSet">Öppna inställningar</button><button class="btn ghost" type="button" id="natUpdNo">Avbryt</button></div>`, m => {
       m.querySelector('#natUpdNo').addEventListener('click', closeModal);
       m.querySelector('#natUpdSet').addEventListener('click', () => { closeModal(); NAT.call('AppUpdate', 'openInstallSettings').catch(() => {}); });
@@ -314,7 +314,7 @@ function natReminders(){
   if(!add.length && !del.length) return;
   if(del.length) NAT.call('LocalNotifications', 'cancel', {notifications:del.map(k => ({id:natId('rem/' + k)}))}).catch(() => {});
   if(add.length) NAT.call('LocalNotifications', 'schedule', {notifications:add.map(k => ({id:natId('rem/' + k), title:'Jakten börjar: ' + want[k].name,
-    body:want[k].team + '. Tryck för att öppna Jaktkartan och dela din position.', channelId:'jakt', schedule:{at:new Date(want[k].at).toISOString(), allowWhileIdle:true}}))}).catch(() => {});
+    body:want[k].team + '. Tryck för att öppna Hayabusa Hunting och dela din position.', channelId:'jakt', schedule:{at:new Date(want[k].at).toISOString(), allowWhileIdle:true}}))}).catch(() => {});
   for(const k of del) delete have[k];
   for(const k of add) have[k] = want[k].at;
   lsSet(NAT_REM_KEY, JSON.stringify(have));
