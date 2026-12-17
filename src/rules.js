@@ -19,6 +19,9 @@ const hunt = `root.child(${G}+'/hunts/'+$hid)`;
 // Inbjuden till jakten: jakten har ingen lista (hela laget är inbjudet) eller så står man på listan (invited/<uid>).
 const invitedOk = `(!root.child(${G}+'/hunts/'+$hid+'/invited').exists() || root.child(${G}+'/hunts/'+$hid+'/invited/'+auth.uid).val() === true)`;
 const huntLive = `(${hunt}.child('expires').val() > now && (!${hunt}.child('starts').exists() || ${hunt}.child('starts').val() <= now))`;
+// Jakten finns och har inte slutat: planerad eller pågående. Jaktens nyckel (huntKey) skapas och lämnas över redan när
+// jakten planeras, så att halsbanden kan få den före start (beslut D57).
+const huntOpen = `(${hunt}.child('expires').val() > now)`;
 // Jakten är över sedan en timme (eller borttagen): då får alla lagets medlemmar ta bort jaktens delade data, så att den inte
 // ligger kvar tills en jaktledare öppnar appen.
 const huntOver = `(!${hunt}.exists() || ${hunt}.child('expires').val() + 3600000 < now)`;
@@ -229,6 +232,8 @@ const rules = { rules: {
         '.read': `${isGuest} && ${guest}.child('hid').val() === $hid`,
         '.write': canLead,
         '.validate': `${KEY('$hid')} && newData.hasChildren(['name','expires','code']) && newData.child('expires').isNumber() && (!newData.child('starts').exists() || (newData.child('starts').isNumber() && newData.child('starts').val() < newData.child('expires').val()))`,
+        // Jaktens nummer i halsbandens paket (hunt_id, 2 byte). Ändras inte när det väl finns, eftersom halsbanden har det.
+        n: {'.validate': 'newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 1 && newData.val() <= 65535 && (!data.exists() || newData.val() === data.val())'},
         // Utvalda medlemmar som bjuds in. Saknas listan är hela laget inbjudet.
         invited: { '$uid': { '.validate': `${KEY('$uid')} && newData.val() === true` } }
       }
@@ -541,20 +546,22 @@ const rules = { rules: {
     // En sådan post skrivs en gång per nyckel: den kan bara skrivas över med en ny nyckels id. Databasen ser aldrig nyckeln.
     huntKey: {
       '$hid': {
-        '.read': `${huntPart} && ${huntLive}`,
+        '.read': `${huntPart} && ${huntOpen}`,
         '.write': cleanHunt,
         // Ett byte måste ange det gamla id:t i prev. Då kan två som skapar nyckeln samtidigt inte skriva över varandra.
         kid: {
-          '.write': `${signed} && ${huntLive} && ${huntPart} && newData.exists() && (!data.exists() || (${canLead} && newData.parent().child('prev').val() === data.val()))`,
+          '.write': `${signed} && ${huntOpen} && ${huntPart} && newData.exists() && (!data.exists() || (${canLead} && !data.parent().child('lock').exists() && newData.parent().child('prev').val() === data.val()))`,
           '.validate': KID
         },
-        prev: {'.write': `${signed} && ${huntLive} && ${canLead}`, '.validate': KID},
+        prev: {'.write': `${signed} && ${huntOpen} && ${canLead} && !data.parent().child('lock').exists()`, '.validate': KID},
+        // Halsbanden har fått nyckeln (sätts när pucken har konfigurerats): då kan nyckeln inte bytas, inte ens av en jaktledare.
+        lock: {'.write': `${signed} && ${huntOpen} && ${huntPart} && !data.exists() && data.parent().child('kid').exists()`, '.validate': 'newData.val() === true'},
         w: {
           '$uid': {
             // Radera mitt konto (erase.js): man tar bort nyckeln som är krypterad till ens egna enheter
             '.write': ownDelete,
             '$did': {
-              '.write': `${signed} && ${huntLive} && ${huntPart} && newData.exists() && (!data.exists() || data.child('k').val() !== newData.child('k').val())`,
+              '.write': `${signed} && ${huntOpen} && ${huntPart} && newData.exists() && (!data.exists() || data.child('k').val() !== newData.child('k').val())`,
               '.validate': `${KEY('$did')} && newData.hasChildren(['k','by','spk','w']) && root.child(${G}+'/msgKeys/'+$uid+'/'+$did).exists() && newData.child('k').val() === newData.parent().parent().parent().child('kid').val()`,
               k: {'.validate': KID},
               by: {'.validate': 'newData.val() === auth.uid'},
