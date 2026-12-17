@@ -61,7 +61,7 @@ with sync_playwright() as p:
     check(pg.is_visible('#netBar'), 'utan täckning visas en rad om det')
     pg.reload(); pg.wait_for_timeout(2000)
     loaded = pg.evaluate("[...document.querySelectorAll('img.leaflet-tile')].filter(i => i.complete && i.naturalWidth > 0).length")
-    check(pg.title() == 'Hayabusa Hunting' and pg.is_visible('#map') and pg.locator('.pin-icon').count() > 0, 'appen startar utan täckning, med nålarna')
+    check(pg.title() == 'Hayabusa Hunting' and pg.text_content('.brand') == 'Hayabusa Hunting' and pg.is_visible('#map') and pg.locator('.pin-icon').count() > 0, 'appen startar utan täckning, med nålarna')
     check(loaded > 0, f'kartan visas från de sparade rutorna utan täckning ({loaded} rutor)')
     check(pg.is_visible('#netBar') and 'Ingen täckning' in pg.inner_text('#netBar'), 'raden om att täckning saknas visas efter omstart')
     ctx.set_offline(False); pg.wait_for_timeout(500)
