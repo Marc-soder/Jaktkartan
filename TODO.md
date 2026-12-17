@@ -168,9 +168,9 @@ tidigare. Nedan det som rör appen, läget 2026-12-17, med kompisens beslutsnumm
   fälttestet avgör (D32).
 - Hund i rörelse: ny position när den flyttat 25 m, aldrig oftare än var 15:e s (D37). I T gäller 15 s upp till 8 hundar
   och 20 s för 9–14, och från 15 hundar styr budgetvakten (D54). Fler än 8 hundar kräver T. Golven prövas i fält.
-- Stilla hund: en livstecken-position som glesnar stegvis, 30 s, 60 s och sedan var 5:e minut (D53). Det avviker från
-  ägarens svar på Q15 (dubbla golvet, alltså 30 s), och ägaren ska bekräfta. Förslag i D53: sista paketet före pausen
-  har hastighet 0, så att appen kan visa "stilla" i stället för "tyst".
+- Stilla hund: var 30:e s och sedan var 60:e s, inte var 5:e minut (ägarens svar på D53, 2026-12-17). Stegens längd och
+  tröskeln 2 minuter är inte bestämda. Förslag i D53: sista paketet före pausen har hastighet 0, så att appen kan visa
+  "stilla" i stället för "tyst".
 - Kopplad hund: var 60:e s, räknas inte i jakten och reläar inte (D15).
 - Jägare över LoRa: var 30:e s vid rörelse, var 180:e s annars, aldrig tätare än antal jägare × 6 s. Pucken tillämpar
   golvet, och appen skickar MY_POS vid ny position och UPLINK med täckningen (D25, D48). Tätare via 4G.
@@ -222,8 +222,8 @@ tidigare. Nedan det som rör appen, läget 2026-12-17, med kompisens beslutsnumm
 - SOS: pakettyp 0x8 med jägarpositionens nyttolast, hop_limit 4 och hög prioritet. Den reläas alltid, oavsett
   täckningsbiten, och upprepas tills någon kvitterar (D55). Kompisen vill att den ersätter appens SOS via Meshtastic
   (`src/mesh.js`), och ägaren svarar i Q25. Öppet: hur kvittens och namn bärs i paketet.
-- Puckens ordning, högst först: kvittens och STOP, SOS, kommando 0x7, samlingspaket, egen position, chatt, andras
-  jägarpositioner (D60). Ägarens ordning från 14 december har chatt före egen position (Q21).
+- Puckens ordning, högst först: kvittens och STOP, SOS, kommando 0x7, samlingspaket, egen position, andras
+  jägarpositioner, chatt (ägarens svar på Q21, 2026-12-17, ändrar D60 och ägarens ordning från 14 december).
 - Licensen kontrolleras bara i appen i version 1: appen ger jaktnyckel och manifest till betalande, och halsbandet har
   ingen licenslogik (D61). Öppet: vad som gäller för en gästhund vars förare inte har betalat.
 
@@ -245,7 +245,6 @@ tidigare. Nedan det som rör appen, läget 2026-12-17, med kompisens beslutsnumm
 
 ### Öppet: kompisens frågor till ägaren
 Svaren skrivs i kompisens dokument, del B, med datum och klockslag.
-- Q21: egen position före chatt i puckens ordning (D60).
 - Q22: övertid och nyckel enligt D57, och vad som ändras i steg 4.
 - Q23: meddelande-id på 1 eller 2 byte, hur appen sätter ihop delarna, gränserna 30 och 160 tecken och vem som räknar
   ut gränsen (appen eller pucken). Räcker tidsstämpeln på 2 byte, och hur byggs loggen om från Firebase (D58, D66, D67)?
@@ -256,7 +255,6 @@ Svaren skrivs i kompisens dokument, del B, med datum och klockslag.
   kan skrivas som en kärna i C som körs både i firmware och i simulatorn.
 - Q27: ska pucken lyssna före sändning (LBT/CAD) i version 1? I simuleringen förlorades 28–47 % av mottagningarna utan
   och 0–1 % med. Om RUI3 klarar CAD är inte testat.
-- D53: stilla hund, se Radio och intervall.
 
 Före försäljning av halsband och pucker: egen EU-försäkran (RED) och CE-märkning av hela produkten.
 
