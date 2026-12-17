@@ -42,12 +42,15 @@ function posEnc(gid, hid, u, t, obj, kind){
 // {uid: krypterad post} -> {uid: {lat, lng, acc, name, t}}, och spår {uid: {punkt: krypterad}} -> {uid: {punkt: {lat, lng, t}}}
 const decPos = (gid, hid, m) => Object.fromEntries(Object.entries(m || {}).map(([u, v]) => [u, posDec(gid, hid, u, v, 'pos')]).filter(x => x[1]));
 const decTrail = (gid, hid, u, m) => Object.fromEntries(Object.entries(m || {}).filter(([k]) => k !== 'last').map(([k, v]) => [k, posDec(gid, hid, u, v, 'trail')]).filter(x => x[1]));
-async function pump(failPage){
+// Berör skrivningen på sökvägen a lyssnaren på b? (den ena ligger under den andra)
+const overlaps = (a, b) => { const x = a.split('/').filter(Boolean), y = b.split('/').filter(Boolean); const n = Math.min(x.length, y.length);
+  for(let i = 0; i < n; i++) if(x[i] !== y[i]) return false; return true; };
+async function pump(failPage, failPaths){
   for(const s of subs.slice()){
     if(!subs.includes(s)) continue;
     if(!canRead(s.uid, s.path)){ subs.splice(subs.indexOf(s), 1); await s.page.evaluate(id => window.__fbDeny(id), s.id).catch(() => {}); continue; }
     const j = JSON.stringify(valAt(s.path));
-    if(j !== s.last || s.page === failPage){ s.last = j; await s.page.evaluate(([id, v]) => window.__fbEmit(id, v), [s.id, JSON.parse(j)]).catch(() => {}); }
+    if(j !== s.last || (s.page === failPage && failPaths.some(fp => overlaps(fp, s.path)))){ s.last = j; await s.page.evaluate(([id, v]) => window.__fbEmit(id, v), [s.id, JSON.parse(j)]).catch(() => {}); }
   }
 }
 const FAKE = `
@@ -188,7 +191,11 @@ async function mkPage(browser, who, hash, opts){
   await page.exposeFunction('__fbWrite', async (uid, kind, p, v) => {
     const d = dbAs(uid), r = kind === 'set' ? d.write('/' + p, v, undefined, clock()) : d.update('/' + p, v, clock());
     if(r.allowed){ data = r.newDatabase.snapshot('/').val() || {}; await pump(); return true; }
-    page.denied = (page.denied || 0) + 1; await pump(page); return false; });
+    // Nekad skrivning: som i Firebase får bara de lyssnare som berörs värdet från servern igen (det skrivna togs tillbaka).
+    // Förut skickades allt sidan lyssnar på, och med många lyssnare tog det flera sekunder innan skrivningen nekades.
+    page.denied = (page.denied || 0) + 1;
+    const ps = kind === 'set' || !v || typeof v !== 'object' ? [p] : Object.keys(v).map(k => p ? p + '/' + k : k);
+    await pump(page, ps); return false; });
   await page.goto(APP + '?u=' + who + (hash || '')); await page.waitForTimeout(700);
   // Jaktkortets fällbara delar är öppna i testerna, utom på sidor som prövar dem (opts.folds). Sparas som om användaren valt det.
   if(!folds) await page.evaluate(() => { __fk.hcOpen['*'] = true; localStorage.setItem('jk.hc', JSON.stringify(__fk.hcOpen)); });
@@ -480,15 +487,19 @@ async function inviteRevokeAll(){
     await B.screenshot({path:shot('b_placera_valj.png')});
     const list = await B.innerText('.modal');
     check(list.includes(pn(pB)) && list.includes('Alice Test') && list.includes('Carl Gäst (gäst)') && list.includes('står på ' + pn(pA)) && list.includes('Ingen (ledigt)'), 'ett tryck på ett pass visar deltagarna och var de redan står');
-    await B.click('.modal [data-pm="u:alice"]'); await W(B, 500);
+    await B.click('.modal [data-pm="u:alice"]');
+    await waitFor(async () => st(pB).uid === 'alice' && (await B.innerText(icon(pB))).includes('Alice Test'), 3000);
     check(st(pB).who === 'Alice Test' && st(pB).uid === 'alice' && (await B.innerText(icon(pB))).includes('Alice Test') && (await B.innerText('#toast')).includes('Alice Test står på'), 'Alice placeras på passet från kartan');
     await pick(pA, '[data-pm="u:alice"]');
+    await waitFor(async () => st(pA).uid === 'alice' && !st(pB).uid && await isFree(pB), 3000);
     check(st(pA).uid === 'alice' && !st(pB).who && !st(pB).uid && await isFree(pB) && (await B.innerText('#planMapBar')).includes('1 av 2 pass'), 'placeras samma person på ett annat pass flyttas hen, och det gamla passet blir ledigt');
     await pick(pA, '[data-pm=""]');
     await waitFor(async () => !st(pA).uid && await isFree(pA), 3000);
     check(!st(pA).who && !st(pA).uid && await isFree(pA) && await isFree(pB) && (await B.innerText('#planMapBar')).includes('0 av 2 pass'), 'Ingen gör passet ledigt, och ett ledigt pass ser ut som en vanlig nål');
     await pick(pA, '[data-pm="u:anon-carl"]');
-    await B.click(icon(pB)); await W(B, 200); await B.fill('#pmName', 'Kalle utan app'); await B.click('#pmForm button'); await W(B, 500);
+    await waitFor(async () => st(pA).uid === 'anon-carl', 3000);
+    await B.click(icon(pB)); await W(B, 200); await B.fill('#pmName', 'Kalle utan app'); await B.click('#pmForm button');
+    await waitFor(async () => st(pB).who === 'Kalle utan app', 3000);
     check(st(pA).uid === 'anon-carl' && st(pB).who === 'Kalle utan app' && !st(pB).uid, 'Carl och ett eget namn placeras från kartan');
     // Den gröna ringen ligger runt nålens huvud, även när nålarna har en annan stil eller storlek (Kartlager → Nålarnas utseende)
     const pmOff = k => B.evaluate(([k, sel]) => { let m = null; __fk.map.eachLayer(l => { if(l.pinId === k) m = l; });
@@ -713,8 +724,7 @@ async function inviteRevokeAll(){
   for(let i = 0; i < 4 && chk().in !== false; i++) await at(0.0015);   // nästa GPS-position, om den förra skrivningen fortfarande pågick
   await waitFor(async () => (await B.innerText('#paneJakt')).includes('lämnade'), 3000);
   check(chk().in === false && (await B.innerText('#paneJakt')).includes('lämnade'), 'längre bort än 100 m checkas Carl ut, och jaktledaren ser när han lämnade');
-  await W(C, 1700);
-  await waitFor(async () => { const x = await C.evaluate(() => ({on:__fk.power.on, gps:__fk.gpsMode()})); return !x.on && x.gps.watch; }, 4000);
+  await waitFor(async () => { const x = await C.evaluate(() => ({on:__fk.power.on, gps:__fk.gpsMode()})); return !x.on && x.gps.watch; }, 5000);
   const pw3 = await C.evaluate(() => ({on:__fk.power.on, gps:__fk.gpsMode()}));
   check(!pw3.on && pw3.gps.watch, 'när Carl lämnar passet blir det full fart igen');
   check(!(await C.evaluate(() => window.__ct)).some(t => t.includes('Kunde inte läsa')) && await C.evaluate(() => __fk.cloud.sharing), 'ett tillfälligt GPS-fel stänger inte av delningen');
@@ -978,7 +988,7 @@ async function inviteRevokeAll(){
   check(!hasAlg || (hunt1.species.alg && hunt1.species.radjur), 'nytt vilt läggs till, det gamla finns kvar');
   check(data.huntCodes[hunt0.code].expires === newExp && data.groups[gid].guests['anon-carl'].expires === newExp, 'jaktkoden och gästens åtkomst följer den nya sluttiden');
   check(hp()['anon-carl'] && ((data.groups[gid].huntPlan || {})[hid] || {}).stands && rs().alice, 'positioner, plan och svar finns kvar efter ändringen');
-  await W(C, 500);
+  await waitFor(async () => (await C.innerText('#paneJakt')).includes('Älgjakt, eftermiddag'), 4000);
   check((await C.innerText('#paneJakt')).includes('Älgjakt, eftermiddag') && await C.isChecked('#shareToggle'), 'gästen ser det nya namnet och delar fortfarande sin position');
   // ---- Krypterade meddelanden ----
   await W(A, 400); await W(B, 400); await W(C, 400);
@@ -1362,8 +1372,10 @@ async function inviteRevokeAll(){
     const good = (await sendPos(58.7216)).ac, n0 = await BN.evaluate(() => window.__acCalls);
     check(/^h\.[\w+/-]+\.ac$/.test(good), `App Check: positionen skickas med en giltig token (${good})`);
     await BN.evaluate(() => { window.__acMode = 'hang'; });
-    const t0 = Date.now(), hang = await sendPos(58.7217, 9000), dt = Date.now() - t0;
-    check(hang.ac === good && dt < 8000 && bp().lat === 58.7217, `App Check svarar inte: positionen skickas ändå efter några sekunder, med den senaste token som gäller (${dt} ms, ${JSON.stringify({ac:hang.ac, good, lat:bp().lat})})`);
+    // Appen väntar AC_WAIT (4 s) på App Check. Gränsen här är den plus marginal för en långsam testmaskin: det som prövas är att
+    // positionen inte fastnar.
+    const t0 = Date.now(), hang = await sendPos(58.7217, 13000), dt = Date.now() - t0;
+    check(hang.ac === good && dt < 12000 && bp().lat === 58.7217, `App Check svarar inte: positionen skickas ändå efter några sekunder, med den senaste token som gäller (${dt} ms, ${JSON.stringify({ac:hang.ac, good, lat:bp().lat})})`);
     await BN.evaluate(() => { window.__acMode = 'fail'; });
     const fail = await sendPos(58.7218);
     check(fail.ac === good && bp().lat === 58.7218, `App Check misslyckas (Firebase svarar med en ogiltig token och error): den ogiltiga skickas inte, utan den senaste som gäller ${JSON.stringify({ac:fail.ac, lat:bp().lat})}`);

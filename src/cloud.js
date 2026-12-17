@@ -502,7 +502,7 @@ function syncHuntPos(){
       }
       if(!g.checkRefs[hid]){
         const cr = fb.db.ref(`groups/${g.id}/huntCheck/${hid}`);
-        cr.on('value', s => { diagHit('moln: huntCheck'); if(g.checkRefs[hid] === cr){ const prev = g.huntCheck[hid]; g.huntCheck[hid] = s.val() || {}; checkNotify(g, hid, prev); natGpsMode(); scheduleRender(); } }, () => { if(g.checkRefs[hid] === cr){ delete g.checkRefs[hid]; delete g.huntCheck[hid]; } });
+        cr.on('value', s => { diagHit('moln: huntCheck'); if(g.checkRefs[hid] === cr){ const prev = g.huntCheck[hid]; g.huntCheck[hid] = s.val() || {}; checkNotify(g, hid, prev); natGpsMode(); powerUpdate(); scheduleRender(); } }, () => { if(g.checkRefs[hid] === cr){ delete g.checkRefs[hid]; delete g.huntCheck[hid]; } });
         g.checkRefs[hid] = cr;
       }
       if(!g.msgRefs[hid] && msgCryptoOk()){
@@ -1459,6 +1459,8 @@ function teamRowHtml(g, i, n){
   return `<div class="team-item">${row}<span class="team-ord"><button class="iconbtn" type="button" data-j="team-up" data-g="${esc(g.id)}" aria-label="Flytta upp ${esc(gname(g))}"${i === 0 ? ' disabled' : ''}>↑</button><button class="iconbtn" type="button" data-j="team-down" data-g="${esc(g.id)}" aria-label="Flytta ned ${esc(gname(g))}"${i === n - 1 ? ' disabled' : ''}>↓</button></span></div>`;
 }
 function renderJakt(){
+  // Ligger ett finger på skärmen väntar även en direkt omritning (från en lyssnare eller en timer) tills det lyfts, som scheduleRender
+  if(touching()){ scheduleRender(); return; }
   renderKonto();
   if(nav.tab === 'intro' && typeof renderIntro === 'function') renderIntro();
   if(NAT.on) natReminders();
