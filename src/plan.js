@@ -274,7 +274,6 @@ function myStands(){
 const checkedIn = () => planHunts().some(({g, hid, hunt}) => huntLive(hunt) && !!(checkOf(g, hid) || {}).in);
 function checkSet(g, hid, pid, inside, manual){
   diagHit(inside ? 'checkar in (skrivs)' : 'checkar ut (skrivs)');
-  setTimeout(() => { if(typeof powerUpdate === 'function') powerUpdate(); }, 1500);
   const p = pinById(pid), key = g.id + '/' + hid;
   if(manual) checkState.manualOut[key] = !inside;
   checkState.busy[key] = Date.now();
