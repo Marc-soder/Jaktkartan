@@ -501,6 +501,8 @@ details.fc-box .fc-tab{background:var(--surface)}
 .p-menu.has-news{position:relative}.p-menu.has-news::after{content:'';position:absolute;top:8px;right:8px;width:9px;height:9px;border-radius:50%;background:var(--accent)}
 .brand{font:700 22px/1.1 var(--font-display);letter-spacing:.02em;margin:0;color:var(--spruce)}
 .brand b{color:var(--accent)}
+.brand{display:flex;align-items:center;gap:10px}
+.brand img{width:36px;height:36px;border-radius:8px;flex:none}
 .p-stat{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .tabs{flex:none;display:flex;gap:2px;padding:0 max(10px,var(--sar)) 0 max(10px,var(--sal));border-bottom:1px solid var(--line)}
 .tabs[hidden]{display:none}
@@ -902,7 +904,7 @@ input[type=color].color-opt::-webkit-color-swatch{border:0;border-radius:50%}
 
 <div class="drawer-back" id="drawerBack" hidden></div>
 <nav class="drawer" id="drawer" aria-label="Meny" hidden>
-  <div class="dr-head"><span class="brand">Jakt<b>kartan</b></span><button class="iconbtn" id="drawerClose" type="button" aria-label="Stäng menyn">×</button></div>
+  <div class="dr-head"><span class="brand"><img src="icons/icon-192.png" alt="" width="36" height="36"><span>Hayabusa <b>Hunting</b></span></span><button class="iconbtn" id="drawerClose" type="button" aria-label="Stäng menyn">×</button></div>
   <div class="dr-list">
     <button class="tab dr-item" type="button" data-tab="konto" aria-selected="false" id="tab-konto">Mitt konto</button>
     <button class="tab dr-item" type="button" data-tab="kalender" aria-selected="false" id="tab-kalender">Kalender</button>
