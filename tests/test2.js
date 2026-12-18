@@ -2396,9 +2396,13 @@ async function inviteRevokeAll(){
     osmFail = true; osmUrls.length = 0; await SO.click('[data-sim="osm"]');
     check(await waitFor(() => SO.evaluate(() => /kunde inte hämtas/.test(document.querySelector('#simOsm')?.textContent || ''))) && await simRunning(SO) && await SO.evaluate(() => __fk.simE.S.osm === null && __fk.simE.S.cover[__fk.simE.WATER] > 0), 'jaktsimulator: utan svar från OpenStreetMap används påhittad skog med sjöar och vattendrag, och simuleringen går');
     check(osmUrls.length === 3 && /overpass-api\.de/.test(osmUrls[0]) && /overpass\.kumi\.systems/.test(osmUrls[1]) && /overpass\.private\.coffee/.test(osmUrls[2]), 'jaktsimulator: alla tre Overpass-servrarna frågas innan påhittad skog används');
+    check(await SO.evaluate(() => { const e = __fk.simLogFile().osmFel, n = document.querySelector('#simOsm')?.textContent || '';
+        return e.length === 3 && /^overpass-api\.de: svarade med fel 504/.test(e[0]) && /^overpass\.kumi\.systems: /.test(e[1]) && n.includes(e[0]); }),
+      'jaktsimulator: felorsaken för varje OpenStreetMap-server visas och sparas i loggfilen');
     // Huvudservern svarar inte men spegeln gör det
     osmFail = 'first'; osmUrls.length = 0; await SO.click('[data-sim="osm"]');
-    check(await waitFor(() => SO.evaluate(() => /Mark från OpenStreetMap/.test(document.querySelector('#simOsm')?.textContent || ''))) && osmUrls.length === 2 && /overpass\.kumi\.systems/.test(osmUrls[1]),
+    check(await waitFor(() => SO.evaluate(() => /Mark från OpenStreetMap/.test(document.querySelector('#simOsm')?.textContent || ''))) && osmUrls.length === 2 && /overpass\.kumi\.systems/.test(osmUrls[1])
+      && await SO.evaluate(() => /reservserver\. overpass-api\.de: svarade med fel 504/.test(document.querySelector('#simOsm')?.textContent || '') && __fk.simLogFile().osmFel.length === 1),
       'jaktsimulator: svarar inte huvudservern för OpenStreetMap hämtas marken från en spegel');
     osmFail = false;
     await SO.click('[data-sim="area"][data-a="fjall"]');
@@ -2418,7 +2422,7 @@ async function inviteRevokeAll(){
       'jaktsimulator: körningen går vidare på andra sidor och stannar vid 1 h simulerad tid');
     { const f = await SO.evaluate(() => __fk.simLogFile());
       check(f.sekunder >= 3600 && f.stannaVid === 3600 && f.minutvis.length >= 59 && f.minutvis[0].k.length > 5 && f.logg.some(l => /Testkörningen klar vid 01:00:00/.test(l[2]))
-        && f.hundar.length === f.installningar.dogs && f.jagare.length > 0 && Array.isArray(f.matvarden) && f.installningar && !('pins' in f.installningar),
+        && f.hundar.length === f.installningar.dogs && f.jagare.length > 0 && f.jagare.every(j => 'chatFelOrdning' in j) && f.matvarden.some(m => /^Chat i fel ordning/.test(m[0])) && Array.isArray(f.matvarden) && f.installningar && !('pins' in f.installningar),
         `jaktsimulator: loggfilen har inställningar, mätvärden varje minut, hela loggen och läget vid slutet (${f.minutvis.length} minuter, ${f.logg.length} rader)`); }
     await go(SO, 'sim');
     check(await waitFor(() => SO.evaluate(() => document.querySelector('#simPlay')?.textContent === 'Start' && /Klar vid 01:00:00/.test(document.querySelector('#simRunNote')?.textContent || ''))),
