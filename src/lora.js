@@ -16,8 +16,8 @@ const LR = {HDR:10, TAG:4, WIN:64, KEEP_MS:6 * 3600000};
 const LRT = {DOG:0x1, HUNTER:0x2, CHAT:0x3, ACK:0x4, COLL:0x5, PLACES:0x6, CMD:0x7, SOS:0x8};
 /* Högsta hop_limit per pakettyp (D22, D55). Jägarposition 1 (ägarens beslut 14 och 17 december 2026). */
 const LR_HOP_MAX = {0x1:0, 0x2:1, 0x3:4, 0x4:4, 0x5:0, 0x6:4, 0x7:4, 0x8:4};
-/* Pakettyper med fast längd. Övriga format är inte låsta än: de verifieras och avkrypteras men tolkas inte. */
-const LR_LEN = {0x1:24, 0x2:24, 0x4:24, 0x7:24};
+/* Pakettyper med fast längd (SOS beslutat 17 december 2026, D93). Övriga format är inte låsta än: de verifieras och avkrypteras men tolkas inte. */
+const LR_LEN = {0x1:24, 0x2:24, 0x4:24, 0x7:24, 0x8:27};   // SOS: position, plats och SOS-nummer (D93)
 const lrU16 = (u, i) => u[i] | u[i + 1] << 8;
 const lrU32 = (u, i) => (u[i] | u[i + 1] << 8 | u[i + 2] << 16 | u[i + 3] << 24) >>> 0;
 const lrI32 = (u, i) => u[i] | u[i + 1] << 8 | u[i + 2] << 16 | u[i + 3] << 24;
