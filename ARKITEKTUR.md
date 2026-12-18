@@ -182,9 +182,9 @@ fortfarande `jaktkartan` med avsikt och får inte bytas:
   befintliga appar inte att uppdatera).
 - Kalenderhändelsernas `UID:…@jaktkartan` (cal), annars blir det dubbletter i kalendrar som redan har jakterna.
 
-Appsymbolen (HH där en pilgrimsfalks vingar är tvärstrecken) ritas i `design/ikon.svg`. `node design/ikoner.js` gör
+Appsymbolen (pilgrimsfalk i störtdyk med brutna vingar och en radiopuls under huvudet, bakgrund `#213D33`) ritas i `design/ikon.svg`. `node design/ikoner.js` gör
 alla PNG-ikoner (webb och Android) och startbilderna från den; kör sedan `npm run build`. Aviseringsikonen
-`android/.../drawable/ic_stat_jk.xml` är falken från samma motiv och ändras för hand.
+`android/.../drawable/ic_stat_jk.xml` är falken från samma motiv (utan ringarna) och ändras för hand.
 
 ## Ändrar du X – titta i Y – kör Z
 
