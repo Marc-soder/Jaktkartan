@@ -218,6 +218,12 @@ with sync_playwright() as p:
     pg.screenshot(path=f'{SHOTS}/d5_sat.png')
     pg.check('input[name=base][value=osm]'); pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
 
+    # Svampkartan och jaktsimulatorn finns bara för appens ägare och testare (acct.tester sätts annars från Firebase)
+    n_all = pg.locator('.pin-icon').count()
+    pg.click('#btnMenu'); pg.wait_for_timeout(100)
+    check(pg.locator('#tab-svamp').is_hidden() and pg.locator('#tab-sim').is_hidden() and pg.locator('#tab-filter').is_visible(), 'svampkartan och jaktsimulatorn syns inte i menyn för den som inte är testare')
+    pg.click('#drawerClose'); pg.wait_for_timeout(100)
+    pg.evaluate('(() => { __fk.acct.tester = true; __fk.renderAll(); })()')
     # Svampkarta
     nav(pg, 'svamp'); pg.locator('#svampToggle').check(force=True); pg.wait_for_timeout(500)
     st = pg.evaluate('__fk.state()')
@@ -225,6 +231,11 @@ with sync_playwright() as p:
     exp = sum(1 for x in st['pins'] if x['typeId'] in svids)
     check(pg.locator('.pin-icon').count() == exp == 3, f'svampkarta visar bara svampnålar ({pg.locator(".pin-icon").count()} av {exp})')
     check(pg.is_visible('#modeChip'), 'svampkarta-märke synligt')
+    pg.evaluate('(() => { __fk.acct.tester = false; __fk.renderAll(); })()')
+    check(pg.locator('.pin-icon').count() == n_all and pg.is_hidden('#modeChip') and pg.inner_text('#pTitle') == 'Jakt' and pg.evaluate('__fk.state().settings.svampMode') is True,
+          f'tas testaren bort stängs svampkartan, alla {n_all} nålar syns och appen går till Jakt, men inställningen finns kvar')
+    pg.evaluate('(() => { __fk.acct.tester = true; __fk.renderAll(); })()'); nav(pg, 'svamp')
+    check(pg.locator('.pin-icon').count() == exp and pg.is_visible('#modeChip'), 'blir man testare igen är svampkartan på som förut')
     check(calls['density'] > 0, f'GBIF-översiktslager hämtades ({calls["density"]} rutor)')
     pg.evaluate('__fk.map.setView([58.715,14.61],12)'); pg.wait_for_timeout(300)
     pg.click('#gbifLoad')
@@ -456,7 +467,11 @@ with sync_playwright() as p:
     vt = pg.inner_text('#paneVilt')
     check('Sol upp' in vt and 'Skjutljus' in vt and 'en timme före och efter' in vt, 'Vilt-fliken visar sol och skjutljus')
     # En öppen nålruta ska inte stängas när annat ritas om (t.ex. vid ändringar i molnet)
-    pg.evaluate("__fk.map.closePopup()"); pg.locator('.pin-icon').first.click(); pg.wait_for_timeout(300)
+    # en nål som syns i fönstret (ordningen bland nålarna i sidan ändras när svampkartan slås av och på)
+    pg.evaluate("""(() => { __fk.map.closePopup(); const top = document.querySelector('#map').getBoundingClientRect();
+      const p = [...document.querySelectorAll('.pin-icon')].find(e => { const r = e.getBoundingClientRect(), y = r.top + r.height / 2, x = r.left + r.width / 2;
+        return x > top.left + 20 && x < top.right - 20 && y > top.top + 20 && y < innerHeight / 2; }); if(p) p.dataset.pick = '1'; })()""")
+    pg.locator('.pin-icon[data-pick="1"]').click(); pg.wait_for_timeout(300)
     n0 = pg.locator('.leaflet-popup').count(); pg.evaluate('__fk.renderAll()'); pg.wait_for_timeout(200)
     check(n0 == 1 and pg.locator('.leaflet-popup').count() == 1, 'en öppen nålruta ligger kvar när sidan ritas om')
     pg.evaluate("__fk.map.closePopup()")
@@ -609,7 +624,7 @@ with sync_playwright() as p:
         sw = pg.evaluate('document.documentElement.scrollWidth')
         check(sw <= 390, f'mobil {scheme}: ingen horisontell scroll ({sw})')
         if scheme == 'light':
-            nav(pg, 'svamp'); pg.wait_for_timeout(300); pg.screenshot(path=f'{SHOTS}/m_svamp.png')
+            pg.evaluate('(() => { __fk.acct.tester = true; __fk.renderAll(); })()'); nav(pg, 'svamp'); pg.wait_for_timeout(300); pg.screenshot(path=f'{SHOTS}/m_svamp.png')
             nav(pg, 'filter'); pg.wait_for_timeout(300); pg.screenshot(path=f'{SHOTS}/m_filter.png')
             pg.click('#btnAdd'); pg.wait_for_timeout(400); pg.screenshot(path=f'{SHOTS}/m_place.png')
             pg.click('#placeOk'); pg.wait_for_timeout(300); pg.screenshot(path=f'{SHOTS}/m_form.png')

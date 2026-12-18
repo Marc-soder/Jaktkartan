@@ -850,7 +850,7 @@ input[type=color].color-opt::-webkit-color-swatch{border:0;border-radius:50%}
 
 <div class="ctrls" role="toolbar" aria-label="Kartverktyg">
   <button class="ctrl bell" id="btnBell" type="button" title="Meddelanden" aria-label="Meddelanden" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg><span class="bell-n"></span></button>
-  <button class="ctrl" id="btnLayers" type="button" title="Bakgrund och svampkarta" aria-label="Bakgrund och svampkarta" aria-expanded="false">
+  <button class="ctrl" id="btnLayers" type="button" title="Bakgrund och kartlager" aria-label="Bakgrund och kartlager" aria-expanded="false">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2.5 8 12 13l9.5-5Z"/><path d="m2.5 12.5 9.5 5 9.5-5"/><path d="m2.5 17 9.5 5 9.5-5"/></svg>
   </button>
   <button class="ctrl" id="btnLocate" type="button" title="Min position" aria-label="Min position">
@@ -1291,7 +1291,7 @@ function pinVisible(p){
   const areaOn = p.areaId && areaById(p.areaId) ? areaById(p.areaId).visible !== false : state.settings.noAreaVisible !== false;
   if(!areaOn) return false;
   if(p.areaId && areaById(p.areaId) && areaTypeHidden(p.areaId, p.typeId)) return false;
-  if(state.settings.svampMode) return !!t.svamp;
+  if(svampOn()) return !!t.svamp;
   return t.visible !== false;
 }
 
@@ -1445,7 +1445,7 @@ const ICON_CHEV = '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="cur
 /* Externa källor (importerade filer) */
 function renderExternal(){
   extLayer.clearLayers();
-  if(!state.settings.svampMode) return;
+  if(!svampOn()) return;
   for(const src of state.external){
     if(src.visible === false) continue;
     for(const pt of src.points){
@@ -1524,7 +1524,7 @@ async function loadGbifInView(){
   const sel = state.settings.gbif.species.map(speciesById).filter(Boolean);
   if(!sel.length){ setGbifStatus('Välj minst en art.', true); return; }
   if(map.getZoom() < 9){ setGbifStatus('Zooma in mer först (ungefär kommunnivå) så att sökningen blir hanterbar.', true); return; }
-  if(!state.settings.svampMode){ setSvampMode(true); }
+  if(!svampOn()){ setSvampMode(true); }
   const bb = map.getBounds(), b = {s:bb.getSouth(), n:bb.getNorth(), w:bb.getWest(), e:bb.getEast()};
   gbif.busy = true; setGbifStatus('Hämtar fynd från Artportalen via GBIF …'); renderSvampPane();
   let errors = 0;
@@ -1542,7 +1542,7 @@ async function loadGbifInView(){
 function setGbifStatus(msg, err){ gbif.status = msg; gbif.err = !!err; const s = $('#gbifStatus'); if(s){ s.textContent = msg; s.classList.toggle('err', !!err); } }
 function renderGbif(){
   gbifLayer.clearLayers();
-  if(!state.settings.svampMode) return;
+  if(!svampOn()) return;
   for(const id of state.settings.gbif.species){
     const sp = speciesById(id), r = gbif.results[id]; if(!sp || !r) continue;
     for(const pt of r.points){
@@ -1567,7 +1567,7 @@ let densityReq = 0;
 async function renderDensity(){
   const req = ++densityReq;
   densityLayer.clearLayers();
-  if(!state.settings.svampMode || !state.settings.gbif.density) return;
+  if(!svampOn() || !state.settings.gbif.density) return;
   for(const id of state.settings.gbif.species){
     const sp = speciesById(id); if(!sp) continue;
     const key = await resolveKey(sp);
@@ -1579,8 +1579,17 @@ async function renderDensity(){
 }
 
 /* ---------- Läge: svampkarta ---------- */
+/* Svampkartan finns bara för appens ägare och testare (acct.js). För andra är den avslagen utan att inställningen
+   ändras, så att den kommer tillbaka om personen blir testare. Nålar av svamptyp syns då som vanliga nålar. */
+function svampAllowed(){ return acctIsTester(); }
+function svampOn(){ return !!state.settings.svampMode && svampAllowed(); }
+/* Menyraden Svampkartan syns bara för den som får använda den. Står man på sidan när rätten tas bort går appen till Jakt. */
+function svampNavSync(){
+  const ok = svampAllowed(); $('#tab-svamp').hidden = !ok;
+  if(!ok && nav.tab === 'svamp') setTab('jakt');
+}
 function setSvampMode(on){
-  state.settings.svampMode = !!on; save();
+  state.settings.svampMode = !!on && svampAllowed(); save();
   renderAll();
   renderGbif(); renderDensity();
 }
@@ -1755,7 +1764,7 @@ $('#pBack').addEventListener('click', navBack);
 function drawerOpen(open){
   const d = $('#drawer'), back = $('#drawerBack');
   d.hidden = !open; back.hidden = !open; $('#btnMenu').setAttribute('aria-expanded', String(open));
-  if(open){ $('#btnMenu').classList.remove('has-news'); simNavSync(); if(typeof renderDrawerTeams === 'function') renderDrawerTeams(); const cur = d.querySelector('.dr-item[aria-selected="true"]') || d.querySelector('.dr-item'); if(cur) cur.focus(); }
+  if(open){ $('#btnMenu').classList.remove('has-news'); simNavSync(); svampNavSync(); if(typeof renderDrawerTeams === 'function') renderDrawerTeams(); const cur = d.querySelector('.dr-item[aria-selected="true"]') || d.querySelector('.dr-item'); if(cur) cur.focus(); }
 }
 $('#btnMenu').addEventListener('click', () => drawerOpen($('#drawer').hidden));
 $('#drawerClose').addEventListener('click', () => drawerOpen(false));
@@ -1828,7 +1837,7 @@ function renderList(){
       if(sort === 'dist' && !myPos) html += `<p class="note">Tryck på positionsknappen för att sortera efter avstånd.</p>`;
     }
   }
-  if(hiddenCount > 0) html += `<p class="note">${hiddenCount} ${hiddenCount === 1 ? 'nål är dold' : 'nålar är dolda'} av ${state.settings.svampMode ? 'svampkartan' : 'filtret'}.</p>`;
+  if(hiddenCount > 0) html += `<p class="note">${hiddenCount} ${hiddenCount === 1 ? 'nål är dold' : 'nålar är dolda'} av ${svampOn() ? 'svampkartan' : 'filtret'}.</p>`;
   $('#listItems').innerHTML = html;
 }
 /* En rad i sökresultatet: tryck för att visa nålen på kartan, eller Navigera. */
@@ -1850,7 +1859,7 @@ function gotoPin(id){
 function renderFilter(){
   const pane = $('#filterBody');
   const cnt = (fn) => state.pins.filter(fn).length;
-  const sm = state.settings.svampMode;
+  const sm = svampOn();
   let html = `<h3 class="sec">Områden <span><button class="linkbtn" type="button" data-act="areas-all">Visa alla</button> · <button class="linkbtn" type="button" data-act="areas-none">Dölj alla</button></span></h3><div>`;
   for(const a of state.areas){
     html += `<div class="frow"><input class="sw-toggle" type="checkbox" id="ar-${esc(a.id)}" data-act="area-toggle" data-id="${esc(a.id)}" ${a.visible !== false ? 'checked' : ''} aria-label="Visa ${esc(a.name)}">
@@ -1868,7 +1877,7 @@ function renderFilter(){
   for(const t of state.types){
     const on = sm ? t.svamp : t.visible !== false;
     html += `<div class="frow"><input class="sw-toggle" type="checkbox" id="ty-${esc(t.id)}" data-act="type-toggle" data-id="${esc(t.id)}" ${on ? 'checked' : ''} ${sm ? 'disabled' : ''} aria-label="Visa ${esc(t.name)}">
-      ${swatch(t)}<label class="fname" for="ty-${esc(t.id)}">${esc(t.name)}</label>${t.svamp ? '<span class="tag">Svamp</span>' : ''}<span class="fcount">${cnt(p => p.typeId === t.id)}</span>
+      ${swatch(t)}<label class="fname" for="ty-${esc(t.id)}">${esc(t.name)}</label>${t.svamp && svampAllowed() ? '<span class="tag">Svamp</span>' : ''}<span class="fcount">${cnt(p => p.typeId === t.id)}</span>
       <button class="iconbtn" type="button" data-act="type-edit" data-id="${esc(t.id)}" aria-label="Ändra ${esc(t.name)}">${ICON_EDIT}</button></div>`;
   }
   html += '</div>';
@@ -1878,7 +1887,8 @@ function renderFilter(){
 
 /* ---------- Svamp-fliken ---------- */
 function renderSvampPane(){
-  const pane = $('#paneSvamp'); const g = state.settings.gbif; const sm = state.settings.svampMode;
+  svampNavSync(); simNavSync();
+  const pane = $('#paneSvamp'); const g = state.settings.gbif; const sm = svampOn();
   const ownSvamp = state.pins.filter(p => (typeById(p.typeId)||{}).svamp).length;
   const years = [[0,'Alla år'],[2020,'Från 2020'],[2015,'Från 2015'],[2010,'Från 2010'],[2000,'Från 2000'],[1990,'Från 1990']];
   let html = `<label class="bigtoggle" for="svampToggle"><span><strong>Svampkarta</strong><br><span class="small muted">${ownSvamp} egna svampställen</span></span><input class="sw-toggle" type="checkbox" id="svampToggle" ${sm ? 'checked' : ''}></label>
@@ -1934,7 +1944,7 @@ function renderData(){
 function renderStatus(){
   const vis = state.pins.filter(pinVisible).length;
   $('#pStat').textContent = vis === state.pins.length ? `${vis} ${vis === 1 ? 'nål' : 'nålar'}` : `${vis} av ${state.pins.length} nålar`;
-  $('#modeChip').hidden = !state.settings.svampMode;
+  $('#modeChip').hidden = !svampOn();
 }
 function renderLayerPop(){
   $('#baseOpts').innerHTML = Object.entries(BASES).map(([k,b]) => `<label class="base-opt"><input type="radio" name="base" value="${esc(k)}" ${state.settings.base === k ? 'checked' : ''}><span>${b.label}<small>${b.sub}</small></span></label>`).join('');
@@ -2057,7 +2067,7 @@ document.addEventListener('keydown', e => { if(e.key === 'Escape'){ if(!$('#draw
 function areaOptions(sel){
   return `<option value="">Utan område (privat)</option>${state.areas.filter(canEditArea).map(a => `<option value="${esc(a.id)}"${a.id === sel ? ' selected' : ''}>${esc(a.name)}${a.gid ? ' · delat' : ''}</option>`).join('')}<option value="__new">+ Nytt område …</option>`;
 }
-function typeOptions(sel){ return state.types.map(t => `<option value="${esc(t.id)}"${t.id === sel ? ' selected' : ''}>${esc(t.name)}${t.svamp ? ' (svamp)' : ''}</option>`).join(''); }
+function typeOptions(sel){ return state.types.map(t => `<option value="${esc(t.id)}"${t.id === sel ? ' selected' : ''}>${esc(t.name)}${t.svamp && svampAllowed() ? ' (svamp)' : ''}</option>`).join(''); }
 function wireNewArea(m, selId, inputId){
   const sel = m.querySelector('#' + selId), inp = m.querySelector('#' + inputId);
   sel.addEventListener('change', () => { inp.hidden = sel.value !== '__new'; if(!inp.hidden) inp.focus(); });
@@ -2091,7 +2101,7 @@ function openPinForm(opts){
   if(editing && !canEditPin(p)){ toast('Du har inte rättighet att ändra nålar i det området.'); return; }
   const fromPin = editing && !opts.draft;
   const lat = editing ? p.lat : opts.lat, lng = editing ? p.lng : opts.lng;
-  let typeId = opts.typeId || (editing ? p.typeId : null) || (state.settings.svampMode ? (state.types.find(t => t.svamp) || {}).id : null) || lastTypeId || state.types[0].id;
+  let typeId = opts.typeId || (editing ? p.typeId : null) || (svampOn() ? (state.types.find(t => t.svamp) || {}).id : null) || lastTypeId || state.types[0].id;
   if(!typeById(typeId)) typeId = state.types[0].id;
   // Ny nål: området väljs efter var nålen ligger. Svampnålar hamnar aldrig av sig själva i ett delat område:
   // de får ett eget privat område där nålen ligger, annars det senast använda om det är privat, annars Utan område.
@@ -2186,7 +2196,7 @@ function openPinForm(opts){
       if(isStandType(t) && no) pin.no = no; else delete pin.no;
       if(photo === null) photoSet(pin, null); else if(typeof photo === 'string') photoSet(pin, photo);
       if(!editing){
-        if(t.visible === false && !state.settings.svampMode) t.visible = true;
+        if(t.visible === false && !svampOn()) t.visible = true;
         if(a && a.visible === false) a.visible = true;
         if(!a) state.settings.noAreaVisible = true;
       }
@@ -2223,7 +2233,7 @@ function renderAreaView(force){
   const canMove = !a.gid || (cloud.groups[a.gid] && isAdminGroup(cloud.groups[a.gid]));
   const pins = state.pins.filter(p => p.areaId === id).sort((x, y) => (x.name || '').localeCompare(y.name || '', 'sv', {numeric:true}));
   const n = pins.length, rings = areaRings(a), passes = pins.filter(p => isStandType(typeById(p.typeId)) && canEditPin(p));
-  const used = state.types.filter(t => pins.some(p => p.typeId === t.id)), sm = state.settings.svampMode;
+  const used = state.types.filter(t => pins.some(p => p.typeId === t.id)), sm = svampOn();
   let h = `<form id="afForm"><label class="field"><span>Namn</span><input class="input" id="afName" maxlength="60" value="${esc(a.name)}"${edit ? '' : ' disabled'}></label>
     ${mine.length || a.gid ? `<label class="field"><span>Delas med</span><select class="input" id="afShare" ${canMove && edit ? '' : 'disabled'}><option value="">Bara jag (privat)</option>${mine.map(g => `<option value="${esc(g.id)}"${a.gid === g.id ? ' selected' : ''}>${esc(gname(g))}</option>`).join('')}${a.gid && !mine.some(g => g.id === a.gid) ? `<option value="${esc(a.gid)}" selected>${esc(gname(cloud.groups[a.gid]))}</option>` : ''}</select></label>
     <p class="note" style="margin:-4px 0 0">${canMove ? `Delar du området ser alla i jaktlaget dess ${n} ${n === 1 ? 'nål' : 'nålar'}, och medlemmar kan ändra dem.` : 'Bara en admin kan sluta dela området.'}</p>` : '<p class="note" style="margin:-4px 0 0">Logga in under Mitt konto och skapa ett jaktlag för att kunna dela området.</p>'}
@@ -2286,7 +2296,7 @@ function renderAreaView(force){
 }
 
 function openTypeForm(id, after){
-  const editing = !!id; const t = editing ? typeById(id) : {name:'', color:COLOR_PRESETS[0], icon:'flag', text:'', svamp:state.settings.svampMode};
+  const editing = !!id; const t = editing ? typeById(id) : {name:'', color:COLOR_PRESETS[0], icon:'flag', text:'', svamp:svampOn()};
   const draft = Object.assign({}, t, {text:t.text || ''});
   const used = editing ? state.pins.filter(p => p.typeId === id).length : 0;
   openModal(`<h2>${editing ? 'Ändra typ' : 'Ny typ'}</h2>
@@ -2296,7 +2306,7 @@ function openTypeForm(id, after){
       <div class="field"><span>Färg</span><div class="colors" id="tfColors">${COLOR_PRESETS.map(c => `<button type="button" class="color-opt" data-c="${esc(c)}" style="background:${c}" aria-label="Färg ${c}" aria-pressed="${c.toLowerCase() === (t.color||'').toLowerCase()}"></button>`).join('')}<input type="color" class="color-opt" id="tfColor" value="${esc(t.color)}" aria-label="Egen färg"></div></div>
       <div class="field"><span>Symbol</span><div class="icon-grid" id="tfIcons">${Object.entries(ICONS).map(([k,ic]) => `<button type="button" class="icon-opt" data-i="${esc(k)}" aria-pressed="${t.icon === k}" title="${esc(ic.label)}" aria-label="${esc(ic.label)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ic.svg}</svg></button>`).join('')}<button type="button" class="icon-opt" data-i="text" aria-pressed="${t.icon === 'text'}" title="Egen text" aria-label="Egen text"><span class="aa">Aa</span></button></div>
         <input class="input" id="tfText" maxlength="2" placeholder="1–2 tecken, t.ex. S eller 7" value="${esc(t.text || '')}" ${t.icon === 'text' ? '' : 'hidden'} style="margin-top:8px"></div>
-      <label class="checkline"><input type="checkbox" id="tfSvamp" ${t.svamp ? 'checked' : ''}><span><b>Svamptyp</b><br><span class="small muted">Visas i svampkartan</span></span></label>
+      <label class="checkline"${svampAllowed() ? '' : ' hidden'}><input type="checkbox" id="tfSvamp" ${t.svamp ? 'checked' : ''}><span><b>Svamptyp</b><br><span class="small muted">Visas i svampkartan</span></span></label>
       <div class="actions"><button class="btn primary grow" type="submit">Spara</button>
         ${editing ? `<button class="btn danger" type="button" id="tfDel">Ta bort</button>` : ''}
         <button class="btn ghost" type="button" id="tfCancel">Avbryt</button></div>
@@ -2449,7 +2459,7 @@ $('#btnLocate').addEventListener('click', () => locate(true));
 /* ---------- Visa alla ---------- */
 function fitAll(){
   const pts = state.pins.filter(pinVisible).map(p => [p.lat,p.lng]);
-  if(state.settings.svampMode) state.external.forEach(s => { if(s.visible !== false) s.points.forEach(pt => pts.push([pt.lat,pt.lng])); });
+  if(svampOn()) state.external.forEach(s => { if(s.visible !== false) s.points.forEach(pt => pts.push([pt.lat,pt.lng])); });
   state.areas.forEach(a => { if(a.visible !== false){ areaRings(a).forEach(r => r.forEach(pt => pts.push(pt))); areaLines(a).forEach(([, l]) => parseBorder(l.p).forEach(pt => pts.push(pt))); } });
   if(!pts.length){ toast('Inga nålar visas just nu.'); return; }
   map.closePopup();
@@ -2637,9 +2647,9 @@ function openPointImport(pts, fname){
   if(!pts.length){ toast('Hittade inga punkter i filen.'); return; }
   const baseName = fname.replace(/\.[^.]+$/, '');
   const svType = state.types.find(t => t.svamp) || state.types[0];
-  const asExt = importTarget === 'ext';
+  const asExt = importTarget === 'ext' && svampAllowed();
   openModal(`<h2>Importera ${pts.length} ${pts.length === 1 ? 'punkt' : 'punkter'}</h2><p class="small muted" style="margin-top:-6px">${esc(fname)}</p>
-    <div class="radio-card"><label><input type="radio" name="im" value="ext" ${asExt ? 'checked' : ''}>Som svampkälla</label><span class="small muted">Visas som ringar när svampkartan är på. Du kan spara enskilda ställen som egna nålar.</span>
+     <div class="radio-card"${svampAllowed() ? '' : ' hidden'}><label><input type="radio" name="im" value="ext" ${asExt ? 'checked' : ''}>Som svampkälla</label><span class="small muted">Visas som ringar när svampkartan är på. Du kan spara enskilda ställen som egna nålar.</span>
       <div class="row2" style="margin-top:10px"><label class="field"><span>Namn på källan</span><input class="input" id="imSrc" value="${esc(baseName)}" maxlength="60"></label><label class="field"><span>Färg</span><input type="color" class="input" id="imColor" value="#0f766e" style="padding:4px;height:44px"></label></div></div>
     <div class="radio-card"><label><input type="radio" name="im" value="pins" ${asExt ? '' : 'checked'}>Som egna nålar</label>
       <div class="row2"><label class="field"><span>Typ</span><select class="input" id="imType">${typeOptions(asExt ? svType.id : state.types[0].id)}</select></label>
@@ -2652,13 +2662,13 @@ function openPointImport(pts, fname){
       if(mode === 'ext'){
         state.external.push({id:uid(), name:m.querySelector('#imSrc').value.trim() || baseName, color:m.querySelector('#imColor').value, visible:true, points:pts.map(p => ({lat:+p.lat.toFixed(7), lng:+p.lng.toFixed(7), name:(p.name||'').slice(0,120), note:(p.note||'').slice(0,500)}))});
         save(); closeModal();
-        if(!state.settings.svampMode) setSvampMode(true); else renderAll();
+        if(!svampOn()) setSvampMode(true); else renderAll();
         fitAll(); toast(`${pts.length} svampställen importerades`);
       } else {
         const tId = m.querySelector('#imType').value, aId = resolveArea(m, 'imArea', 'imAreaNew');
         const now = Date.now();
         for(const p of pts) state.pins.push({id:uid(), name:(p.name||'').slice(0,80), note:(p.note||'').slice(0,2000), typeId:tId, areaId:aId, lat:p.lat, lng:p.lng, created:now, updated:now});
-        const t = typeById(tId); if(!state.settings.svampMode) t.visible = true; if(aId) areaById(aId).visible = true; else state.settings.noAreaVisible = true;
+        const t = typeById(tId); if(!svampOn()) t.visible = true; if(aId) areaById(aId).visible = true; else state.settings.noAreaVisible = true;
         save(); closeModal(); renderAll(); fitAll(); toast(`${pts.length} nålar importerades`);
       }
       importTarget = null;
@@ -2732,7 +2742,7 @@ document.addEventListener('focusout', e => { if(!typing(e.target)) return; kbAt 
 window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(relayout, 120); });
 
 /* Testkrok */
-window.__fk = {simE, sim, simLogFile, simOsmGrid, simXY, simLL, hk, LR, LRT, LRX, LR_HOP_MAX, lrKeys, lrHead, lrCheck, lrOpen, lrSeal, lrPos, lrColl, lrWin, lrAccept, lrRecv, PK, PKT, pkFrame, pkChunks, pkFeed, pkSend, pkInfoDec, pkConnect, pkStatusText, hkLock, huntNo, myKeyHunts, hkState:() => Object.fromEntries(Object.entries(hk).map(([k, v]) => [k, v ? {kid:v.kid || null, key:!!v.key, wait:v.wait || 0} : null])), shareHuntsOf:gid => shareHunts(cloud.groups[gid]), hkWhy:(gid, hid) => { const g = cloud.groups[gid]; return {ref:!!g.keyRefs[hid], d:g.huntKey[hid] === undefined ? 'undef' : !!g.huntKey[hid], inHunt:inHunt(g, hid), live:huntLive((g.hunts || {})[hid]), run:hkRun[gid + '/' + hid] || 0, why:hkWhyLog[gid + '/' + hid] || null}; }, myPosNow:() => myPos, hlogBackfill, openHuntLog, crossLatLng, ringLabelPt, renderTexts, hcOpen, scheduleRender, tc, tcLive, canEditGroup, still, findMarker, diagStart, checkState, MR, mrMsgs, mrMapNodes, mrSend, mrUnread, mrTo, pbEnc, pbDec, msgHtml, chatBarHtml, huntHiddenPasses, gotoPin, openHuntInfo, huntUi, driveSets, lblLook, setLblLook, fc, fcGet, fcSum, fcHours, fcMapWind, wmoText, windCur, LM, lmPick, lmPickBounds, lmCred, lmKeys, lmCount, lmGet, lmTile, lmSources, openOffline, openMeshBox, MESH, meshUrl, meshFit, meshSosText, meshMeText, meshOn, meshVia, utf8Len, stopSharing, loc, locFix, locStop, locate, photoShrink, photoSet, photoGet, photoMem, pinNoNow, pinNo:p => pinNo(p), noOf:(s, p) => noOf(s, p), openDirs, ppMini, fromSweref99, parseBorderFile, simplifyRing, pinLook, pinGeom, setPinLook, pinSvg, areaAt, setLastArea:v => { lastAreaId = v; }, driveFocus, passMatrixHtml, planMap, planMapStart, planMapStop, pocket, pocketOn, pocketOff, posLost, gpsPos, webHide, posMarkers:() => posMarkers, calIcs, icsFold, calGcalUrl, natQ, natUpdAsk, NAT, natTok, natId, natGpsStart, checkedIn, huntInvitesCheck, calInvites, joinByCode, renderPositions, follow, posFocus, pinVisible, renderAreaView, nav, setTab, openTeam, navBack, drawerOpen, docsPdf, docs, openDocs, docsLock, docsRemind, planStands, planFocus, driveList, lottery, passIssues, renderDriveBar, driveBarHide:() => driveBar.hide, swUpd, openCal, calHunts, startHunt, isoWeek, huntState, passNeighbors, pinById, roseSvg, neighborList, sosOthers, renderSos, power, powerUpdate, gpsMode:() => ({watch:cloud.watchId != null, timer:!!cloud.gpsTimer}), checkPass, sunTimes, msgPlain:() => msgPlain, msgPeopleFor:(gid, hid) => msgPeople(cloud.groups[gid], hid), compassState:() => ({heading:compass.heading, rot:compass.rot}), planHunts, maskRuns, maskDirs, openPlan, planLayer:() => planLayer, meRings:() => meRings.radii.slice(), meRingRadii, setMeRings, forgetMe, fmtDist, panLine:() => pan.line, renumberPlan, renumberNext, passRest, passNum, passName, openRenumber, undoRenumber, heat, heatPoints, zoomToArea, startCompass, compass, renderObs, wind, pan, measure:() => measure, distM, bearingDeg, crossLatLng, crossPoint, panToCross, setSheet, sheet:() => sheet, renderAll, drawingPts:() => drawing && drawing.pts, shots:() => shots, shotImgToLatLng, loupe, trail, renderTrails, nightOn, showMe, personColor, areaHa, parseBorder, parseRing, startDrawing, openAreaForm, roads, cloud, VILT, viltLawful, viltRows, parseCfg, state:() => state, toSweref99TM, parseKML, parseGPX, parseCSV, parseGeoJSON, map, gbif, setSvampMode, loadGbifInView, fitAll, startPlacing, openPinForm};
+window.__fk = {acct, simE, sim, simLogFile, simOsmGrid, simXY, simLL, hk, LR, LRT, LRX, LR_HOP_MAX, lrKeys, lrHead, lrCheck, lrOpen, lrSeal, lrPos, lrColl, lrWin, lrAccept, lrRecv, PK, PKT, pkFrame, pkChunks, pkFeed, pkSend, pkInfoDec, pkConnect, pkStatusText, hkLock, huntNo, myKeyHunts, hkState:() => Object.fromEntries(Object.entries(hk).map(([k, v]) => [k, v ? {kid:v.kid || null, key:!!v.key, wait:v.wait || 0} : null])), shareHuntsOf:gid => shareHunts(cloud.groups[gid]), hkWhy:(gid, hid) => { const g = cloud.groups[gid]; return {ref:!!g.keyRefs[hid], d:g.huntKey[hid] === undefined ? 'undef' : !!g.huntKey[hid], inHunt:inHunt(g, hid), live:huntLive((g.hunts || {})[hid]), run:hkRun[gid + '/' + hid] || 0, why:hkWhyLog[gid + '/' + hid] || null}; }, myPosNow:() => myPos, hlogBackfill, openHuntLog, crossLatLng, ringLabelPt, renderTexts, hcOpen, scheduleRender, tc, tcLive, canEditGroup, still, findMarker, diagStart, checkState, MR, mrMsgs, mrMapNodes, mrSend, mrUnread, mrTo, pbEnc, pbDec, msgHtml, chatBarHtml, huntHiddenPasses, gotoPin, openHuntInfo, huntUi, driveSets, lblLook, setLblLook, fc, fcGet, fcSum, fcHours, fcMapWind, wmoText, windCur, LM, lmPick, lmPickBounds, lmCred, lmKeys, lmCount, lmGet, lmTile, lmSources, openOffline, openMeshBox, MESH, meshUrl, meshFit, meshSosText, meshMeText, meshOn, meshVia, utf8Len, stopSharing, loc, locFix, locStop, locate, photoShrink, photoSet, photoGet, photoMem, pinNoNow, pinNo:p => pinNo(p), noOf:(s, p) => noOf(s, p), openDirs, ppMini, fromSweref99, parseBorderFile, simplifyRing, pinLook, pinGeom, setPinLook, pinSvg, areaAt, setLastArea:v => { lastAreaId = v; }, driveFocus, passMatrixHtml, planMap, planMapStart, planMapStop, pocket, pocketOn, pocketOff, posLost, gpsPos, webHide, posMarkers:() => posMarkers, calIcs, icsFold, calGcalUrl, natQ, natUpdAsk, NAT, natTok, natId, natGpsStart, checkedIn, huntInvitesCheck, calInvites, joinByCode, renderPositions, follow, posFocus, pinVisible, renderAreaView, nav, setTab, openTeam, navBack, drawerOpen, docsPdf, docs, openDocs, docsLock, docsRemind, planStands, planFocus, driveList, lottery, passIssues, renderDriveBar, driveBarHide:() => driveBar.hide, swUpd, openCal, calHunts, startHunt, isoWeek, huntState, passNeighbors, pinById, roseSvg, neighborList, sosOthers, renderSos, power, powerUpdate, gpsMode:() => ({watch:cloud.watchId != null, timer:!!cloud.gpsTimer}), checkPass, sunTimes, msgPlain:() => msgPlain, msgPeopleFor:(gid, hid) => msgPeople(cloud.groups[gid], hid), compassState:() => ({heading:compass.heading, rot:compass.rot}), planHunts, maskRuns, maskDirs, openPlan, planLayer:() => planLayer, meRings:() => meRings.radii.slice(), meRingRadii, setMeRings, forgetMe, fmtDist, panLine:() => pan.line, renumberPlan, renumberNext, passRest, passNum, passName, openRenumber, undoRenumber, heat, heatPoints, zoomToArea, startCompass, compass, renderObs, wind, pan, measure:() => measure, distM, bearingDeg, crossLatLng, crossPoint, panToCross, setSheet, sheet:() => sheet, renderAll, drawingPts:() => drawing && drawing.pts, shots:() => shots, shotImgToLatLng, loupe, trail, renderTrails, nightOn, showMe, personColor, areaHa, parseBorder, parseRing, startDrawing, openAreaForm, roads, cloud, VILT, viltLawful, viltRows, parseCfg, state:() => state, toSweref99TM, parseKML, parseGPX, parseCSV, parseGeoJSON, map, gbif, setSvampMode, loadGbifInView, fitAll, startPlacing, openPinForm};
 })();
 </script>
 </body>

@@ -614,7 +614,7 @@ function simLL(x, y){ const g = simGeo(); return [g.lat0 - y / 111320, g.lng0 + 
 function simXY(ll){ const g = simGeo(); return {x:(ll.lng - g.lng0) * g.kx, y:(g.lat0 - ll.lat) * 111320}; }
 const simBounds = () => L.latLngBounds([simLL(0, simE.SIZE), simLL(simE.SIZE, 0)]);
 const simFit = () => map.fitBounds(simBounds(), {paddingTopLeft:[30, 30], paddingBottomRight:[70, bottomPad() + 30]});
-const simAllowed = () => typeof acctIsOwner === 'function' && acctIsOwner();
+const simAllowed = () => acctIsTester();
 
 /* Marktypen från OpenStreetMap: skog (barr eller löv/bland), buskmark som hygge, myr, hed och berg, vatten. Glaciär och resten är öppen mark.
    Ytor ritas i ordning så att myr och vatten inne i en skog vinner. Sumpskog (wetland=swamp) räknas som skog. */
@@ -810,7 +810,7 @@ function simDogCfgHtml(){
     `<td><input type="number" data-dog="${i}" data-dk="sp" min="0.5" max="1.5" step="0.1" value="${c.sp}" aria-label="Fart hund ${i + 1}"> ×</td><td><input type="number" data-dog="${i}" data-dk="h" min="0.1" max="1" step="0.05" value="${c.h}" aria-label="Halsbandets höjd hund ${i + 1}"> m</td></tr>`).join('')}</tbody></table>`;
 }
 function simPaneHtml(){
-  if(!simAllowed()) return '<p class="note">Jaktsimulatorn finns bara för appens ägare.</p>';
+  if(!simAllowed()) return '<p class="note">Jaktsimulatorn finns bara för appens ägare och testare.</p>';
   const A = simE.AREAS;
   return `<p class="note" style="margin-top:0">Simulerar en jakt på ett område om 3 × 3 km med hundpejlens LoRa-protokoll. Den testar logik och belastning, inte verklig räckvidd. Modell: Ulfs jaktsimulator, version 17 december kl. 22.22 (beslut D1–D89).</p>
   <div class="sim-places" role="group" aria-label="Plats">${Object.keys(A).map(k => `<button type="button" class="btn sim-place" data-sim="area" data-a="${k}" aria-pressed="${k === sim.area}"><b>${simTxt(A[k].label)}</b><span>${simTxt(A[k].sub)}</span></button>`).join('')}</div>
@@ -979,7 +979,7 @@ function simShow(on){
   } else if(was && !want){ map.removeLayer(sim.layer); sim.mode = null; }
   if(on) simRenderPane();
 }
-/* Menyraden syns bara för appens ägare. Loggar man ut medan sidan är öppen går appen till Jakt. */
+/* Menyraden syns bara för appens ägare och testare. Loggar man ut medan sidan är öppen går appen till Jakt. */
 function simNavSync(){
   const b = $('#tab-sim'), ok = simAllowed(); if(b) b.hidden = !ok;
   if(!ok && nav.tab === 'sim') setTab('jakt');

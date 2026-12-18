@@ -33,7 +33,8 @@ delarna hänger ihop. Uppdatera filen i samma PR när moduler, INJECT-ordningen,
 - UI: kartan `#map` med knappar (`#btnLayers`, `#btnLocate`, `#btnObs`, `#btnMesh`, `#btnSos`, `#btnMeasure`, `#btnAdd` …),
   lagerpanelen `#layerPop`, verktygsrader (`#drawbar` gränsritning, `#placebar` placera nål, `#measurebar`, `#planMapBar`),
   lådan `#drawer` och bottenpanelen `#panel` med flikarna konto, kalender, jakt, vilt, filter, data, svamp,
-  inställningar (`paneInst`) och intro.
+  inställningar (`paneInst`) och intro. Svampkartan finns bara för ägaren och testare: läs läget med `svampOn()`
+  (inte `state.settings.svampMode`), `svampAllowed()` döljer menyraden, Svamptyp och importen som svampkälla.
 - Kartlager: `BASES` (osm, topo, lm via `lmLayer` i `offmap.js`, sat), `pinLayer`, `extLayer`, `gbifLayer`, `densityLayer`.
 - Data: `state` (`types`, `areas`, `pins`, `settings`), sparas av `save()` i localStorage och synkas via `cloudSync`.
 - Viktiga funktioner som modulerna använder: `state`, `map`, `save`, `renderAll`, `renderMarkers`, `toast`, `esc`, `h`,
@@ -61,7 +62,8 @@ Format: egna viktiga funktioner → vad den använder från andra filer.
   sos (`sosOnData`), hlog (`hlogRec`, `hlogBackfill`), cal (`huntInvitesCheck`, `calAgendaHtml`), mesh (`meshSendPos`).
 - `acct.js` provperiod och betalning per användare: `acct`, `acctStart`/`acctStop` (från `onAuth`), `acctEnsure`
   (skriver `trials/$uid` en gång, från provperiodens och ägarens lyssnare), `acctCanCreate` (används av `canCreate`),
-  `acctKontoHtml`, `acctNoCreateNote`, ägarens lista `acctAdminHtml` och `acctEdit` → cloud (`cloud`, `fb`, `myName`,
+  `acctKontoHtml`, `acctNoCreateNote`, ägarens lista `acctAdminHtml` och `acctEdit` (där ägaren också kryssar i Testare),
+  `acctIsTester` (ägaren eller `testers/$uid` = true; styr jaktsimulatorn och svampkartan) → cloud (`cloud`, `fb`, `myName`,
   `scheduleRender`, `fail`), cal (`isoOf`), vilt (`MON`). Appens ägare har alltid full behörighet här och i reglerna.
 - `loupe.js` förstoringsglas: `loupeShow`, `loupeHide`, `loupeDrag`, `dragHandle` → border (`drawing`, `areaRings`),
   overlay (`shots`, `shotLayersFor`), src.html (`BASES`).
@@ -113,7 +115,7 @@ Format: egna viktiga funktioner → vad den använder från andra filer.
   (används med tillstånd, se `TREDJEPART.md`) i en egen closure: terräng, radio, rörelse och LoRa-protokollet i meter i ett
   område om 3 × 3 km, och lagkravet (`law`), främmande hundar och att flytta pass (`moveNode`, låsta pass i `P.pins`). Resten ritar på appens karta (`sim.layer`) och bygger panelen: `simShow` (från `showPane`, ritar bara medan sidan är öppen),
   `simTick` (räknar tio gånger i sekunden även på andra sidor, stannar vid `sim.until` eller när jakten är slut, `simReached`), `simLogFile`/`simSaveLog` (loggfilen, via `download`), `simNavSync` (från `drawerOpen`), `simLoad`, `simOsmGrid` (marktyp per ruta ur Overpass-svaret),
-  `simDraw`, `simUi` → acct (`acctIsOwner`), src.html (`map`, `nav`, `setTab`, `pinSvg`, `pinGeom`, `pinLook`, `typeById`,
+  `simDraw`, `simUi` → acct (`acctIsTester`: ägaren och testare), src.html (`map`, `nav`, `setTab`, `pinSvg`, `pinGeom`, `pinLook`, `typeById`,
   `setSheet`, `toast`, `download`). Rör inga data i molnet. Platserna i `SIM_PLACES` är allmänna skogs- och fjällområden, ingen jaktmark.
   Nät: Overpass i tur och ordning (`SIM_OVERPASS`: overpass-api.de, overpass.kumi.systems, overpass.private.coffee). Tester i `tests/test2.js` (Jaktsimulatorn).
 
@@ -129,6 +131,7 @@ med `expires` och `hid`. "Pågår" = jaktens `starts` ≤ nu < `expires`.
 |---|---|---|
 | `owner`, `creators/$uid` | appens ägare; skapare utan slutdatum (ägaren skriver och läser alla) | cloud, acct |
 | `trials/$uid` | `start` (serverns tid, en gång, kan inte tas bort), `name`; egen läser, ägaren läser alla | acct |
+| `testers/$uid` | `true` = testare (jaktsimulatorn och svampkartan); bara ägaren skriver, egen läser, ägaren läser alla | acct |
 | `billing/$uid` | `level` (normal/dog), `collars`, `until`, `t`; bara ägaren skriver, egen läser | acct |
 | `profiles/$uid` | bara egen; bara läsa och radera (gammalt telefonnummer, flyttas till enheten) | cloud |
 | `userGroups/$uid` | bara egen | cloud |

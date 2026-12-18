@@ -14,6 +14,14 @@
         ".validate": "newData.isBoolean()"
       }
     },
+    "testers": {
+      ".read": "auth != null && root.child('owner').val() === auth.uid",
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || root.child('owner').val() === auth.uid)",
+        ".write": "auth != null && root.child('owner').val() === auth.uid",
+        ".validate": "newData.isBoolean()"
+      }
+    },
     "trials": {
       ".read": "auth != null && root.child('owner').val() === auth.uid",
       "$uid": {

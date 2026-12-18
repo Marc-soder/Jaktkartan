@@ -65,6 +65,8 @@ const rules = { rules: {
   '.read': false, '.write': false,
   owner: { '.read': signed, '.write': `${signed} && !data.exists() && newData.val() === auth.uid && auth.token.firebase.sign_in_provider !== 'anonymous'` },
   creators: { '.read': `${signed} && ${appOwner}`, '$uid': { '.read': `${signed} && (auth.uid === $uid || root.child('owner').val() === auth.uid)`, '.write': `${signed} && root.child('owner').val() === auth.uid`, '.validate': 'newData.isBoolean()' } },
+  // Testare: får jaktsimulatorn och svampkartan i appen. Bara ägaren sätter och tar bort, egen och ägaren läser.
+  testers: { '.read': `${signed} && ${appOwner}`, '$uid': { '.read': `${signed} && (auth.uid === $uid || ${appOwner})`, '.write': `${signed} && ${appOwner}`, '.validate': 'newData.isBoolean()' } },
   // Provperiod: start sätts en gång till serverns tid och kan varken ändras eller tas bort. Namnet visas för ägaren.
   trials: { '.read': `${signed} && ${appOwner}`, '$uid': {
     '.read': `${signed} && auth.uid === $uid`,

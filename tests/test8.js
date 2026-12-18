@@ -320,6 +320,12 @@ const EP = t => ({e:ENC, k:KID, t});
   check(T('nu').write('/groups/n1/meta', meta('nu')) && T('paid').write('/groups/n1/meta', meta('paid')) && T('c1').write('/groups/n1/meta', meta('c1')), 'regel: med provperiod, betalning eller godkänd som skapare kan man skapa lag');
   check(!T('old').write('/groups/n1/meta', meta('old')) && !T('late').write('/groups/n1/meta', meta('late')) && !T('x').write('/groups/n1/meta', meta('x')) && !T('anon-z').write('/groups/n1/meta', meta('anon-z')), 'regel: efter provperioden, utan giltig betalning eller som gäst kan man inte skapa lag');
   check(!T('nu').write('/groups/n1/meta', meta('o')) && !T('old').write('/trials/old/start', TS), 'regel: provperioden skapar inte lag åt andra och kan inte förnyas');
+  // Testare: bara ägaren sätter och tar bort, egen och ägaren läser, bara true/false
+  const baseTe = Object.assign({}, baseT, {testers:{nu:true}});
+  check(T('o', baseTe).write('/testers/x', true) && T('o', baseTe).write('/testers/nu', null) && !T('nu', baseTe).write('/testers/nu', null) && !T('x', baseTe).write('/testers/x', true) && !T(null, baseTe).write('/testers/x', true) && !T('o', baseTe).write('/testers/x', 'ja'),
+    'regel: bara ägaren gör någon till testare eller tar bort det, och värdet är true/false');
+  check(T('nu', baseTe).read('/testers/nu') && T('x', baseTe).read('/testers/x') && !T('x', baseTe).read('/testers/nu') && !T('nu', baseTe).read('/testers') && T('o', baseTe).read('/testers') && !T(null, baseTe).read('/testers/nu'),
+    'regel: man läser bara om man själv är testare, ägaren läser alla');
   // Kravet från ägaren: ägarkontot spärras aldrig. Utan provperiod, med gammal provperiod och med utgången betalning.
   const own = Object.assign({}, baseT, {billing:{o:{level:'normal', until:t0 - 365 * DAY}}});
   const own2 = {owner:'o'};
