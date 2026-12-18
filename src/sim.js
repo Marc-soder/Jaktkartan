@@ -215,7 +215,7 @@ function buildExt(){ let a = (P.seed * 7919 + 13) | 0; const er = () => { a = a 
 function extRates(){ const t = S.t, hs = S.H, ds = S.D; let rH = 1 / 90 + 1 / 300, rD = 1 / 25; if(t >= 300 && hs.length && ds.length){ rH = hs.reduce((a, x) => a + x.txN.hpos + x.txN.chat + x.txN.sos, 0) / (hs.length * t); rD = ds.reduce((a, x) => a + x.txN.pos, 0) / (ds.length * t); } S.rH = rH; S.rD = rD; S.ext.forEach(e => { e.rate = e.m * rH + e.dg * rD; }); }
 function reset(){
   rs = P.seed * 9973 + 1; plCache.clear(); Object.keys(toaCache).forEach(k => delete toaCache[k]);
-  S.hunt = null; S.t = 0; S.nodes = []; S.active = []; S.recent = []; S.hist = []; S.ev = []; S.txid = 0; S.mid = 0; S.msgs = {}; S.cloud = {}; S.log = []; S.lost = {}; S.sos = null; S.sosNum = 0; S.gen++; S.law = {cur:0, who:'', peak:0, peakWho:'', peakT:0};
+  S.hunt = null; S.t = 0; S.nodes = []; S.active = []; S.recent = []; S.hist = []; S.ev = []; S.txid = 0; S.mid = 0; S.msgs = {}; S.cloud = {}; S.log = []; S.logAll = []; S.logCut = 0; S.snaps = []; S.lost = {}; S.sos = null; S.sosNum = 0; S.gen++; S.law = {cur:0, who:'', peak:0, peakWho:'', peakT:0};
   S.stats = {pos:{sent:0, heard:0, col:0, hd:0}, hpos:{sent:0, heard:0, col:0, hd:0}, chat:{sent:0, heard:0, col:0, hd:0}, sos:{sent:0, heard:0, col:0, hd:0}, xpos:{sent:0}, xpass:0, rxX:0, noHear:0, chatDone:0, chatMsgs:0, rxOK:0, rxHd:0, rxCol:0, replyFirst:0, rxBg:0, carTrips:0, rxExt:0};
   const hl0 = nearestLand(600 + rnd() * 1800, 600 + rnd() * 1800), hx = hl0.x, hy = hl0.y;
   const hs = []; ensureCfg();
@@ -245,7 +245,10 @@ function reset(){
   S.hunt = {on:P.hunt, n:0, phase:'transport', until:0, c:null, r:300, dir:0, start:null, end:null, stands:{}}; if(P.hunt) newSat(true);
   addLog('Start: ' + AREAS[S.area].label + ', ' + WX[P.wx].n.toLowerCase() + ', ' + P.dogs + ' hundar med varsin förare, ' + P.hun + ' passkyttar, profil ' + P.prof + ', seed ' + P.seed, '');
 }
-function addLog(msg, cls){ S.log.unshift({t:S.t, msg, cls}); if(S.log.length > 120) S.log.pop(); }
+function addLog(msg, cls){ const e = {t:S.t, msg, cls}; S.log.unshift(e); if(S.log.length > 120) S.log.pop();
+  // Hela loggen för testkörningar (sparas som fil). Taket skyddar minnet vid mycket långa körningar.
+  if(S.logAll.length < LOG_MAX) S.logAll.push(e); else S.logCut++; }
+const LOG_MAX = 50000;
 
 /* ---------- rörelse ---------- */
 const clampA = v => Math.min(2950, Math.max(50, v));
@@ -537,6 +540,8 @@ function step(){
   for(let i = S.active.length - 1; i >= 0; i--){ const tx = S.active[i]; if(tx.t1 <= t + DT){ S.active.splice(i, 1); finish(tx); } }
   if(S.recent.length > 400 || ((t * 2) | 0) % 40 === 0){ const lim = t - 20; S.recent = S.recent.filter(o => o.t1 > lim); }
   if(((t * 2) | 0) % 120 === 0){ S.hist = S.hist.filter(h => h[1] > t - 600); for(const h of S.R){ for(const [k, v] of h.seen) if(v < t - 300) h.seen.delete(k); if(h.cancel.size > 400) h.cancel.clear(); } }
+  if(((t * 2) | 0) % 20 === 0) watch();
+  if(t > 0 && ((t * 2) | 0) % 120 === 0) S.snaps.push({t, k:kpis().map(x => [x[1], x[0]])});   // mätvärdena varje minut, till loggfilen
   S.t += DT;
 }
 
@@ -587,7 +592,7 @@ function moveNode(n, x, y){
 function setArea(k, osm, keep){ const old = S.ov; S.area = k; S.ov = keep && old && old.length === NG * NG ? old : new Int8Array(NG * NG); buildTerrain(osm); computeCoverage(); plCache.clear(); reset(); }
 function recalcCov(){ computeCoverage(); plCache.clear(); }
 return {NG, CS, SIZE, DT, HOP_MAX, hopFor, COVER, AREAS, BREEDS, WX, SATDIV, P, S, OPEN, SPRUCE, CLEAR, BOG, ROCK, MIXED, WATER, FRESH_S, ensureCfg, setArea, reset, step, recalcCov, covAt, inside,
-  hunters, dogs, dogAges, airUsed, watch, kpis, law, qc, moveNode, sosStart, sosEnd, clearPl:() => plCache.clear(), wxm, wxa};
+  hunters, dogs, dogAges, airUsed, watch, kpis, addLog, law, qc, moveNode, sosStart, sosEnd, clearPl:() => plCache.clear(), wxm, wxa};
 })();
 
 /* ---------- Simulatorn i appen: plats, OpenStreetMap, karta och panel ---------- */
@@ -595,7 +600,7 @@ return {NG, CS, SIZE, DT, HOP_MAX, hopFor, COVER, AREAS, BREEDS, WX, SATDIV, P, 
 const SIM_PLACES = {skane:{lat:55.4335, lng:13.3035}, smaland:{lat:57.0535, lng:14.555}, jamtland:{lat:63.1, lng:13.62}, fjall:{lat:67.9035, lng:18.555}, dalar:{lat:67.2, lng:17.7}};
 const SIM_KEY = 'jk.sim';   // {area, at:{område:[lat, lng]}} bara på enheten
 const SIM_HALF = 1500;   // halva sidan i meter
-const sim = {shown:false, running:true, speed:60, acc:0, last:0, lastDraw:0, lastUi:0, raf:0, mode:null, area:'smaland', at:{}, osmNote:'', osmBusy:false, osmCache:{},
+const sim = {shown:false, running:true, speed:60, until:0, tick:0, acc:0, last:0, lastDraw:0, lastUi:0, raf:0, mode:null, area:'smaland', at:{}, osmNote:'', osmBusy:false, osmCache:{},
   layer:L.layerGroup(), mk:{}, stands:{}, trails:{}, ovCov:null, ovTer:null, showCov:true, showTer:false, built:false, gen:-1, satSig:''};
 try { const v = JSON.parse(localStorage.getItem(SIM_KEY) || 'null'); if(v && simE.AREAS[v.area]) sim.area = v.area; if(v && v.at && typeof v.at === 'object') for(const k of Object.keys(simE.AREAS)){ const a = v.at[k]; if(Array.isArray(a) && a.length === 2 && isFinite(a[0]) && isFinite(a[1])) sim.at[k] = [+a[0], +a[1]]; } } catch(e){ /* ingen sparad plats */ }
 function simSave(){ try { localStorage.setItem(SIM_KEY, JSON.stringify({area:sim.area, at:sim.at})); } catch(e){ /* lagringen är full eller avstängd */ } }
@@ -804,11 +809,14 @@ function simPaneHtml(){
   <p class="note" id="simOsm"></p>
   <div class="sim-bar">
     <button type="button" class="btn primary" data-sim="play" id="simPlay"></button>
-    <select id="simSpeed" aria-label="Hastighet">${[10, 60, 200, 600].map(v => `<option value="${v}"${v === sim.speed ? ' selected' : ''}>${v}×</option>`).join('')}</select>
+    <select id="simSpeed" aria-label="Hastighet">${[10, 60, 200, 600, 0].map(v => `<option value="${v}"${v === sim.speed ? ' selected' : ''}>${v ? v + '×' : 'Så fort det går'}</option>`).join('')}</select>
+    <select id="simDur" aria-label="Hur länge">${SIM_DUR.map(h => `<option value="${h}"${h * 3600 === sim.until ? ' selected' : ''}>${h ? 'Stanna vid ' + h + ' h' : 'Utan slut'}</option>`).join('')}</select>
+    <button type="button" class="btn" data-sim="log">Spara logg</button>
     <button type="button" class="btn" data-sim="reset">Starta om</button>
     <button type="button" class="btn" data-sim="fit">Visa området</button>
     <span class="sim-clock" id="simClock"></span>
   </div>
+  <p class="note" id="simRunNote"></p>
   <div class="sim-bar">
     <button type="button" class="btn" data-sim="mode" data-m="move" aria-pressed="false">Flytta området</button>
     <button type="button" class="btn" data-sim="mode" data-m="mast" aria-pressed="false">Ny mast</button>
@@ -858,9 +866,10 @@ function simUi(){
   if(!simAllowed()){ simNavSync(); return; }
   if(!sim.built){ simRenderPane(); return; }
   const E = simE, S = E.S, set = (id, h) => { const el = $('#' + id); if(el) el.innerHTML = h; };
-  E.watch();
   set('simClock', `Simulerad tid ${simFmtTime(S.t)}`);
-  const pl = $('#simPlay'); if(pl) pl.textContent = sim.running ? 'Paus' : 'Fortsätt';
+  const pl = $('#simPlay'); if(pl) pl.textContent = sim.running ? 'Stopp' : 'Start';
+  set('simRunNote', simTxt(sim.running ? `Går${sim.until ? ' till ' + simFmtTime(sim.until) : ''}, även när du är på andra sidor i appen. Appen måste vara öppen: Android pausar den när skärmen släcks eller appen läggs undan.`
+    : sim.until && S.t >= sim.until ? `Klar vid ${simFmtTime(S.t)}. Tryck Spara logg för att spara körningen som fil.` : 'Stoppad. Tryck Start för att fortsätta.'));
   set('simOsm', simTxt(sim.osmNote));
   set('simTerLegend', sim.showTer ? E.COVER.map((c, i) => `<span class="sim-sw" style="background:rgb(${c.c.join(',')})"></span>${simTxt(c.n)} ${Math.round(S.cover[i] * 100)} %`).join(' · ') : '');
   { const w = E.law(), f1 = v => v.toFixed(1).replace('.', ','), box = $('#simLaw');
@@ -905,11 +914,46 @@ function simUi(){
     return `<div><span class="muted">${simFmtTime(m.ts)}</span> <b>${simTxt(m.name)}</b>${m.replyTo ? ' <span class="muted">(svar)</span>' : ''}: ${simTxt(m.text)}<br><span class="muted">${m.chars} tecken${m.of > 1 ? `, del ${m.k} av ${m.of}` : ''}, framme hos ${all}/${hs.length}, inom 60 s hos ${in60}</span></div>`; }).join(''));
   set('simLog', S.log.slice(0, 45).map(l => `<div><b>${simFmtTime(l.t)}</b> <span class="${l.cls === 'bad' ? 'st-bad' : l.cls === 'warn' ? 'st-warn' : ''}">${simTxt(l.msg)}</span></div>`).join(''));
 }
-/* Simuleringen går bara medan sidan Jaktsimulator är öppen */
+const SIM_DUR = [0, 1, 2, 4, 6, 8, 12, 24];   // timmar simulerad tid, 0 = utan slut
+/* Simuleringen räknas här, tio gånger i sekunden, också när sidan inte är öppen (simTick).
+   Vid "Så fort det går" (speed 0) räknas den i 40 ms åt gången, så att appen svarar mellan varven. */
+function simTick(){
+  const now = performance.now(), dt = Math.min(1, (now - sim.last) / 1000); sim.last = now;
+  if(!sim.running || sim.osmBusy || !simE.S.hg || !simAllowed()) return;
+  const S = simE.S, done = () => sim.until && S.t >= sim.until;
+  if(done()){ simDone(); return; }
+  if(!sim.speed){ while(performance.now() - now < 40){ for(let i = 0; i < 20; i++) simE.step(); if(done()) break; } }
+  else { sim.acc += sim.speed * dt / simE.DT; let n = Math.min(2400, Math.floor(sim.acc)); sim.acc -= n; if(sim.acc > 2400) sim.acc = 0; while(n-- > 0 && !done()) simE.step(); }
+  if(done()) simDone();
+}
+function simDone(){
+  sim.running = false;
+  simE.addLog('Testkörningen klar vid ' + simFmtTime(simE.S.t), '');
+  toast('Jaktsimulatorn är klar (' + simFmtTime(simE.S.t) + '). Spara loggen under Jaktsimulator.', 6000);
+  simUi();
+}
+/* Loggfilen för en testkörning: inställningar, mätvärden varje minut, hela loggen och läget vid slutet */
+function simLogFile(){
+  const E = simE, S = E.S, P = E.P, A = E.AREAS[S.area], r1 = v => Math.round(v * 10) / 10;
+  const params = Object.assign({}, P); delete params.pins;
+  return {app:'Hayabusa Hunting, jaktsimulator', fil:1, skapad:new Date().toISOString(), modell:'Ulfs version 17 december 2026 kl. 22.22 (D1–D89)',
+    omrade:A ? A.label : S.area, simuleradTid:simFmtTime(S.t), sekunder:S.t, stannaVid:sim.until || null, hastighet:sim.speed || 'så fort det går', marken:sim.osmNote,
+    installningar:params, master:S.masts.length, repeatrar:S.reps.length,
+    lag:E.law(), matvarden:E.kpis().map(x => [x[1], x[0]]),
+    hundar:E.dogs().map(d => { const a = E.dogAges(d); return {namn:d.name, ras:E.BREEDS[d.cfg.b].n, strackaKm:r1(d.odo / 1000), langstUtKm:r1(d.maxH / 1000), sanda:d.txN.pos, utanFix:d.fixDrops,
+      basta:isFinite(a.best) ? Math.round(a.best) : null, samsta:isFinite(a.worst) ? Math.round(a.worst) : null, timbudgetPct:r1(E.airUsed(d, S.t) / 36), farskHosBasta:d.fs ? r1((d.fb || 0) / d.fs * 100) : null, farskHosSamsta:d.fs ? r1((d.fw || 0) / d.fs * 100) : null}; }),
+    jagare:E.hunters().map(h => ({namn:h.name, roll:h.kind === 'handler' ? 'förare' : 'pass', torn:!!h.tower, g4:h.has4g, sanda:h.txN.hpos + h.txN.chat + h.txN.sos, relaade:h.relayed, timbudgetPct:r1(E.airUsed(h, S.t) / 36), chatMottagen:h.chatGot, chatSent:h.chatLate})),
+    chatt:Object.values(S.msgs).map(m => ({t:Math.round(m.ts), fran:m.name, tecken:m.chars, del:m.of > 1 ? m.k + '/' + m.of : null, framme:Object.keys(m.got).length})),
+    minutvis:S.snaps, logg:S.logAll.map(l => [Math.round(l.t), l.cls || '', l.msg]), loggAvkapad:S.logCut};
+}
+function simSaveLog(){
+  const S = simE.S, d = new Date(), z = v => String(v).padStart(2, '0');
+  const name = `jaktsimulator-${S.area}-${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}.json`;
+  download(name, JSON.stringify(simLogFile()), 'application/json');
+}
+/* Ritar kartan och panelen medan sidan Jaktsimulator är öppen */
 function simFrame(now){
   if(!sim.shown){ sim.raf = 0; return; }
-  const dt = Math.min(.1, (now - sim.last) / 1000); sim.last = now;
-  if(sim.running && !sim.osmBusy){ sim.acc += sim.speed * dt / simE.DT; let n = Math.min(120, Math.floor(sim.acc)); sim.acc -= n; if(sim.acc > 120) sim.acc = 0; while(n-- > 0) simE.step(); }
   if(now - sim.lastDraw > 200){ sim.lastDraw = now; simDraw(); }
   if(now - sim.lastUi > 1000){ sim.lastUi = now; simUi(); }
   sim.raf = requestAnimationFrame(simFrame);
@@ -920,7 +964,8 @@ function simShow(on){
   if(want && !was){
     if(!simE.S.hg) simLoad(); else simRebuild();
     sim.layer.addTo(map); simFit();
-    sim.last = performance.now(); if(!sim.raf) sim.raf = requestAnimationFrame(simFrame);
+    if(!sim.tick){ sim.last = performance.now(); sim.tick = setInterval(simTick, 100); }
+    if(!sim.raf) sim.raf = requestAnimationFrame(simFrame);
   } else if(was && !want){ map.removeLayer(sim.layer); sim.mode = null; }
   if(on) simRenderPane();
 }
@@ -969,13 +1014,15 @@ function simDogChanged(el){
   pane.addEventListener('change', e => { const t = e.target;
     if(t.dataset.sk) simCtlChanged(t);
     else if(t.dataset.dog !== undefined) simDogChanged(t);
-    else if(t.id === 'simSpeed') sim.speed = +t.value;
+    else if(t.id === 'simSpeed'){ sim.speed = +t.value; sim.acc = 0; }
+    else if(t.id === 'simDur') sim.until = +t.value * 3600;
     else if(t.dataset.sim === 'cov'){ sim.showCov = t.checked; simDrawOverlays(); }
     else if(t.dataset.sim === 'ter'){ sim.showTer = t.checked; simDrawOverlays(); simUi(); } });
   pane.addEventListener('click', e => { const b = e.target.closest('button[data-sim]'); if(!b || !simAllowed()) return; const S = simE.S, a = b.dataset.sim;
     if(a === 'area') simSetArea(b.dataset.a);
-    else if(a === 'play') sim.running = !sim.running;
-    else if(a === 'reset'){ simE.reset(); simRebuild(); }
+    else if(a === 'play'){ if(!sim.running && sim.until && S.t >= sim.until){ toast('Körningen har nått sin tid. Välj en längre tid eller Starta om.'); return; } sim.running = !sim.running; sim.last = performance.now(); }
+    else if(a === 'log') simSaveLog();
+    else if(a === 'reset'){ simE.reset(); simRebuild(); sim.running = true; sim.acc = 0; sim.last = performance.now(); }
     else if(a === 'fit') simFit();
     else if(a === 'mode'){ sim.mode = sim.mode === b.dataset.m ? null : b.dataset.m; sim.pick = null; simModeSync(); if(sim.mode && !isDesktop()) setSheet('peek'); }
     else if(a === 'pins'){ simE.P.pins = {}; sim.pick = null; simE.reset(); simRebuild(); simModeSync(); }

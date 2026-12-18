@@ -2381,10 +2381,30 @@ async function inviteRevokeAll(){
     // SOS i simuleringen
     await SO.click('[data-sim="sos"]');
     check(await waitFor(() => SO.evaluate(() => /SOS nr 1/.test(document.querySelector('#simSos')?.textContent || ''))), 'jaktsimulator: SOS kan utlösas');
-    // Lämnar man sidan stannar simuleringen och kartan blir som vanligt
+    // Testkörning: 1 h simulerad tid så fort det går. Den går vidare när man lämnar sidan, och kartan blir som vanligt.
+    await SO.selectOption('#simSpeed', '0'); await SO.selectOption('#simDur', '1'); await SO.click('[data-sim="reset"]');
+    check(await SO.evaluate(() => __fk.sim.speed === 0 && __fk.sim.until === 3600 && __fk.sim.running), 'jaktsimulator: hastigheten Så fort det går och Stanna vid 1 h går att välja');
     await go(SO, 'jakt');
-    const tStop = await SO.evaluate(() => __fk.simE.S.t); await W(SO, 600);
-    check(await SO.locator('.sim-dog').count() === 0 && await SO.evaluate(t => __fk.simE.S.t === t && !__fk.sim.shown, tStop), 'jaktsimulator: stannar och försvinner från kartan när man lämnar sidan');
+    check(await SO.locator('.sim-dog').count() === 0 && await SO.evaluate(() => !__fk.sim.shown), 'jaktsimulator: försvinner från kartan när man lämnar sidan');
+    check(await waitFor(() => SO.evaluate(() => !__fk.sim.running && __fk.simE.S.t >= 3600), 60000) && await SO.evaluate(() => __fk.simE.S.t < 3601),
+      'jaktsimulator: körningen går vidare på andra sidor och stannar vid 1 h simulerad tid');
+    { const f = await SO.evaluate(() => __fk.simLogFile());
+      check(f.sekunder >= 3600 && f.stannaVid === 3600 && f.minutvis.length >= 59 && f.minutvis[0].k.length > 5 && f.logg.some(l => /Testkörningen klar vid 01:00:00/.test(l[2]))
+        && f.hundar.length === f.installningar.dogs && f.jagare.length > 0 && Array.isArray(f.matvarden) && f.installningar && !('pins' in f.installningar),
+        `jaktsimulator: loggfilen har inställningar, mätvärden varje minut, hela loggen och läget vid slutet (${f.minutvis.length} minuter, ${f.logg.length} rader)`); }
+    await go(SO, 'sim');
+    check(await waitFor(() => SO.evaluate(() => document.querySelector('#simPlay')?.textContent === 'Start' && /Klar vid 01:00:00/.test(document.querySelector('#simRunNote')?.textContent || ''))),
+      'jaktsimulator: sidan säger att körningen är klar');
+    { const [dl] = await Promise.all([SO.waitForEvent('download', {timeout:15000}), SO.click('[data-sim="log"]')]);
+      const txt = require('fs').readFileSync(await dl.path(), 'utf8'), f = JSON.parse(txt);
+      check(/^jaktsimulator-[a-z]+-\d{8}-\d{4}\.json$/.test(dl.suggestedFilename()) && f.sekunder >= 3600 && f.logg.length > 0, `jaktsimulator: Spara logg laddar ned loggen som en JSON-fil (${dl.suggestedFilename()})`); }
+    // Start och Stopp utan tidsgräns
+    await SO.selectOption('#simDur', '0'); await SO.selectOption('#simSpeed', '600'); await SO.click('#simPlay');
+    check(await waitFor(() => SO.evaluate(() => __fk.sim.running && __fk.simE.S.t > 3610)), 'jaktsimulator: Start fortsätter körningen');
+    await SO.click('#simPlay');
+    { const t1 = await SO.evaluate(() => __fk.simE.S.t); await W(SO, 500);
+      check(await SO.evaluate(t => !__fk.sim.running && __fk.simE.S.t === t, t1) && (await SO.textContent('#simPlay')) === 'Start', 'jaktsimulator: Stopp stannar körningen'); }
+    await go(SO, 'jakt');
     check(!SO.errs.length && !(await SO.evaluate(() => window.__csp)).length, `jaktsimulator: inga JS-fel eller CSP-stopp ${SO.errs.slice(0, 2)}`);
     await SO.context().close(); }
   // ---- Radera mitt konto ----
