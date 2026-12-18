@@ -283,12 +283,11 @@ modellen. Ulf har gett skriftligt tillstånd (se `TREDJEPART.md`).
 `simE` följer Ulfs version 17 december 2026 kl. 22.22 (beslut D1–D89): lagkrav per sändare, budgetvakt som går att stänga av,
 främmande hundar, andel färska positioner (90 s), relief, detaljstorlek, förvalet Fjäll med djupa dalar och flytta och låsa
 pass. Vatten från OpenStreetMap är en egen marktyp, och pass placeras på land. Ulfs påhittade sjöar och vattendrag används
-bara när OpenStreetMap inte svarar, så reglagen för dem är inte med.
+bara när OpenStreetMap inte svarar, så reglagen för dem är inte med. Området är 3 × 3 km: ägaren beslutade 2026-12-18 att inte
+ta in Ulfs större mark (upp till 30 × 30 km).
 
 ### Nästa steg (fråga ägaren först)
 - Riktig höjd från Lantmäteriets höjddata (kräver beställning på Geotorget).
-- Ulfs sida har marken upp till 30 × 30 km. Appen har kvar 3 × 3 km (ägarens beslut). Det är inte provat om Overpass klarar
-  så stora områden i en fråga.
 - Ta in Ulfs nyare versioner av modellen: jämför med `simE` i `src/sim.js`, som är version 17 december 2026 kl. 22.22.
 - Saknas jämfört med Ulfs sida: måla 4G-täckning för hand, kanalgrafen, export av scenario, att behålla master vid byte av förval.
 
