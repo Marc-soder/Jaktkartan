@@ -9,7 +9,7 @@ delarna hänger ihop. Uppdatera filen i samma PR när moduler, INJECT-ordningen,
 - `src/src.html` är sidan: HTML, CSS och huvudskriptet. Huvudskriptet är **en** IIFE (`(function(){ 'use strict'; … })();`).
 - Vid raden `/*INJECT*/` i den IIFE:n klistras filerna i listan `INJECT` in, i den här ordningen:
   `vilt.js`, `native.js`, `cloud.js`, `acct.js`, `loupe.js`, `border.js`, `overlay.js`, `tools.js`, `plan.js`, `wx.js`, `msg.js`,
-  `mesh.js`, `meshradio.js`, `lora.js`, `puck.js`, `offmap.js`, `sos.js`, `cal.js`, `hlog.js`, `docs.js`, `erase.js`, `intro.js`.
+  `mesh.js`, `meshradio.js`, `lora.js`, `puck.js`, `offmap.js`, `sos.js`, `cal.js`, `hlog.js`, `docs.js`, `erase.js`, `intro.js`, `sim.js`.
 - Allt blir ett skript med gemensam namnrymd (IIFE:ns scope, inte `window`). En funktion i en modul kan anropa vilken
   funktion som helst i en annan. Toppnivåkod körs i ordningen ovan, så en `const` från en senare fil finns inte än när en
   tidigare fil kör sin toppnivåkod. Inom funktioner spelar ordningen ingen roll. Därför anropar modulerna varandra
@@ -109,6 +109,13 @@ Format: egna viktiga funktioner → vad den använder från andra filer.
   tas bort), native (`NAT`, `natLogout`, `natRemindersClear`), offmap (`LMKEY`),
   msg (`msgKeyP`, `idbReq`). Spärrat för appens ägare och för den som äger ett lag (lämna över med Gör till ägare i cloud).
 - `intro.js` introduktionen: `introFirst`, `renderIntro` → native (`natNotifPerm`), offmap (`openOffline`), plan (`CHECK_IN`).
+- `sim.js` Jaktsimulatorn, bara för appens ägare (menyraden `#tab-sim`, sidan `#paneSim`). `simE` är Ulfs modell
+  (används med tillstånd, se `TREDJEPART.md`) i en egen closure: terräng, radio, rörelse och LoRa-protokollet i meter i ett
+  område om 3 × 3 km, och lagkravet (`law`), främmande hundar och att flytta pass (`moveNode`, låsta pass i `P.pins`). Resten ritar på appens karta (`sim.layer`) och bygger panelen: `simShow` (från `showPane`, simuleringen
+  går bara medan sidan är öppen), `simNavSync` (från `drawerOpen`), `simLoad`, `simOsmGrid` (marktyp per ruta ur Overpass-svaret),
+  `simDraw`, `simUi` → acct (`acctIsOwner`), src.html (`map`, `nav`, `setTab`, `pinSvg`, `pinGeom`, `pinLook`, `typeById`,
+  `setSheet`, `toast`). Rör inga data i molnet. Platserna i `SIM_PLACES` är allmänna skogs- och fjällområden, ingen jaktmark.
+  Nät: overpass-api.de. Tester i `tests/test2.js` (Jaktsimulatorn).
 
 Utanför INJECT: `src/sw.js` (service worker, cacharna `jk-app-<version>`, `jk-libs-v1`, `jk-tiles-v1`),
 `src/rules.js`, `src/lint.js`, `src/minify.js`.
@@ -156,7 +163,8 @@ Byter man ett namn tappar användarna sina sparade data. Lägg till nya namn i s
 - localStorage: `faltkartan.v1` (src.html, `STORE`), `faltkartan.fb`, `faltkartan.name`, `faltkartan.trail`,
   `jk.teamUid`, `jk.hc`, `jk.phonePub.<uid>`, `jk.phone.<uid>`, `jk.share4g` (cloud, svaret på frågan om positionen får delas via mobilnätet), `faltkartan.shots` (overlay), `jk.intro` (intro), `jk.lm`
   (offmap, Lantmäteriet-inloggning), `jk.natUpd`, `jk.natUpdSeen`, `jk.natRem` (native), `jk.diag` (tools),
-  `jk.meshMsgs`, `jk.meshRead` (meshradio), `jk.docsRemind` (docs), `jk.msgRead.<uid>` (msg), `jk.huntInv.<uid>` (cal).
+  `jk.meshMsgs`, `jk.meshRead` (meshradio), `jk.docsRemind` (docs), `jk.msgRead.<uid>` (msg), `jk.huntInv.<uid>` (cal),
+  `jk.sim` (sim, vald plats i simulatorn).
 - Service workerns cachar (`src/sw.js`): `jk-libs-v1`, `jk-tiles-v1`.
 - "Logga ut och rensa enheten" (`clearDevice` i cloud) sätter `jk.wipe` och laddar om. Startblocket överst i `src/src.html`
   raderar då all localStorage utom `faltkartan.fb`, alla IndexedDB-databaser ovan och `jk-tiles-v1`.
@@ -193,6 +201,7 @@ Under arbetet räcker sviten som berör ändringen. Före push: `npm run build`,
 | `src/sw.js`, start utan nät | `tests/test5.py` | `npm run test:offline` |
 | `docs.js` | `tests/test6.py` | `npm run test:docs` |
 | `mesh.js`, `meshradio.js`, `lora.js`, `puck.js` | `tests/test7.py` | `npm run test:mesh` |
+| `sim.js` | `tests/test2.js` (Jaktsimulatorn) | `npm run test:cloud` |
 | ny extern tjänst | `tests/offline.py` | alla sviter som laddar sidan |
 
 Slutraden säger `ALLA OK` (test.py: `ALLA TESTER OK`), `N FEL: …` eller `X PASS, Y FAIL` (test2.js, test8.js).

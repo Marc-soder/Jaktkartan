@@ -11,6 +11,20 @@ const tile = fs.readFileSync(path.join(__dirname, 'tile_osm.png'));
 let data = {}, clock = () => Date.now(); const ghCalls = [];
 /* Låtsad väderprognos från Open-Meteo: 24 timmar för den begärda dagen. Vinden vrider 5° i timmen från syd. */
 const fcUrls = []; let fcFail = false;
+/* Låtsad Overpass för jaktsimulatorn: skog i västra halvan av området, en myr (multipolygon i två delar, med ett hål)
+   i nordost och en sjö i skogen. Koordinaterna räknas från simulatorns förvalda plats för Småland. */
+const osmUrls = []; let osmFail = false;
+function osmBody(){
+  const c = {lat:57.0535, lng:14.555}, kx = 111320 * Math.cos(c.lat * Math.PI / 180), ll = (x, y) => ({lat:c.lat + 1500 / 111320 - y / 111320, lon:c.lng - 1500 / kx + x / kx});
+  const ring = pts => pts.map(([x, y]) => ll(x, y)), box = (x0, y0, x1, y1) => ring([[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]);
+  return JSON.stringify({elements:[
+    {type:'way', id:1, tags:{landuse:'forest', leaf_type:'needleleaved'}, geometry:box(-200, -200, 1500, 3200)},
+    {type:'way', id:2, tags:{natural:'water'}, geometry:box(400, 400, 800, 800)},
+    {type:'relation', id:3, tags:{type:'multipolygon', natural:'wetland', wetland:'bog'}, members:[
+      {type:'way', role:'outer', geometry:ring([[1800, 300], [2800, 300], [2800, 1300]])},
+      {type:'way', role:'outer', geometry:ring([[1800, 300], [1800, 1300], [2800, 1300]])},
+      {type:'way', role:'inner', geometry:box(2200, 700, 2400, 900)}]}]});
+}
 function fcBody(u){
   const day = new URL(u).searchParams.get('start_date'), hs = [...Array(24).keys()];
   return JSON.stringify({hourly:{time:hs.map(h => `${day}T${String(h).padStart(2, '0')}:00`), temperature_2m:hs.map(h => -3 + h * 0.5), precipitation:hs.map(h => h === 12 ? 1.2 : 0),
@@ -150,6 +164,7 @@ async function mkPage(browser, who, hash, opts){
     if(u.includes('api.open-meteo.com') && u.includes('hourly=')){ fcUrls.push(u); return fcFail ? r.fulfill({status:500, body:''}) : r.fulfill({status:200, contentType:'application/json', headers:{'Access-Control-Allow-Origin':'*'}, body:fcBody(u)}); }
     if(u.includes('api.open-meteo.com')) return r.fulfill({status:200, contentType:'application/json', headers:{'Access-Control-Allow-Origin':'*'}, body:JSON.stringify({current:{wind_speed_10m:3, wind_direction_10m:270, wind_gusts_10m:5}})});
     if(u.startsWith('file:') || u.includes('localhost:8765')) return r.continue();
+    if(u.includes('overpass-api.de')){ osmUrls.push(u); return osmFail ? r.fulfill({status:504, body:''}) : r.fulfill({status:200, contentType:'application/json', headers:{'Access-Control-Allow-Origin':'*'}, body:osmBody()}); }
     if(u.includes('fonts.')) return r.abort();
     return r.fulfill({status:200, contentType:'image/png', body:tile}); });
   if(native) await ctx.addInitScript(NATIVE);
@@ -239,7 +254,7 @@ async function inviteRevokeAll(){
   check((await A.innerText('#paneJakt')).toLowerCase().includes('älglaget') && await A.locator(`#paneJakt .team-row[data-g="${gid}"]`).count() === 1, 'laget visas som en rad under Jakt');
   await A.click('#btnMenu'); await W(A, 150);
   check(await A.isVisible('#drawer') && await A.locator(`#drTeams [data-team="${gid}"]`).count() === 1 && (await A.innerText('#drawer')).includes('Älglaget'), 'sidomenyn visar jaktlaget under Jakt');
-  check((await A.locator('#drawer .dr-item').allInnerTexts()).join() === 'Mitt konto,Kalender,Jakt,Vilt,Sök och filter,Data,Svampkartan,Inställningar,Introduktion', `menyns ordning: ${(await A.locator('#drawer .dr-item').allInnerTexts()).join()}`);
+  check((await A.locator('#drawer .dr-item').allInnerTexts()).join() === 'Mitt konto,Kalender,Jakt,Vilt,Sök och filter,Data,Svampkartan,Inställningar,Introduktion,Jaktsimulator', `menyns ordning (Alice är appens ägare och ser Jaktsimulator): ${(await A.locator('#drawer .dr-item').allInnerTexts()).join()}`);
   await A.click(`#drTeams [data-team="${gid}"]`); await W(A, 300);
   check(!(await A.isVisible('#drawer')) && (await A.innerText('#pTitle')) === 'Älglaget' && await A.isVisible('#subTabs') && (await A.locator('#subTabs .stab').allInnerTexts()).join() === 'JAKT,PLANERA,OMRÅDEN,MEDLEMMAR,STATISTIK', 'jaktlaget öppnas nerifrån med flikarna Jakt, Planera, Områden, Medlemmar och Statistik');
   await A.click('#sub-med'); await W(A, 200);
@@ -2280,6 +2295,91 @@ async function inviteRevokeAll(){
     check(!left.lm && !left.name && !left.phone && !left.keep && !left.wipe && !left.user && left.cfg === before && !(await rec()),
       `rensa enheten tar bort Lantmäteriets inloggning, namn, telefonnummer, lagkopian och inloggningen, men behåller Firebase-konfigurationen (${JSON.stringify(left)})`);
     check(!O.errs.length, `rensa enheten: inga JS-fel ${O.errs.slice(0, 2)}`); }
+  // ---- Jaktsimulatorn: bara för appens ägare, på appens karta, marken från OpenStreetMap ----
+  { const simRunning = (P, ms) => P.evaluate(() => __fk.simE.S.t).then(t0 => waitFor(() => P.evaluate(t => __fk.simE.S.t > t, t0), ms || 5000));
+    await M.click('#btnMenu'); await W(M, 100);
+    check(await M.locator('#tab-sim').isHidden(), 'jaktsimulator: menyraden syns inte för en vanlig användare');
+    await M.click('#drawerClose'); await M.evaluate(() => __fk.setTab('sim'));
+    check((await M.innerText('#paneSim')).includes('bara för appens ägare') && await M.locator('.sim-dog').count() === 0 && await M.evaluate(() => !__fk.sim.shown), 'jaktsimulator: en vanlig användare som går dit direkt får ingen simulering');
+    await M.evaluate(() => __fk.setTab('jakt'));
+    const SO = await mkPage(browser, 'alice'); await go(SO, 'konto'); await SO.click('[data-j="login-google"]');
+    await waitFor(() => SO.evaluate(() => __fk.cloud.owner === 'alice' && !!__fk.cloud.user && __fk.cloud.user.uid === 'alice'));
+    await SO.evaluate(() => localStorage.removeItem('jk.sim'));
+    await SO.click('#btnMenu'); await waitFor(() => SO.locator('#tab-sim').isVisible());
+    check(await SO.locator('#tab-sim').isVisible(), 'jaktsimulator: menyraden syns för appens ägare');
+    osmUrls.length = 0; await SO.click('#tab-sim');
+    check(await waitFor(() => SO.evaluate(() => /Mark från OpenStreetMap \(3 ytor\)/.test(document.querySelector('#simOsm')?.textContent || ''))) && (await SO.innerText('#pTitle')) === 'Jaktsimulator', 'jaktsimulator: öppnas från menyn och hämtar marken från OpenStreetMap');
+    { const q = decodeURIComponent((osmUrls[0] || '').split('data=')[1] || ''), m = q.match(/\(([0-9.]+),([0-9.]+),([0-9.]+),([0-9.]+)\)/);
+      check(osmUrls.length === 1 && m && Math.abs((+m[1] + +m[3]) / 2 - 57.0535) < 1e-3 && Math.abs((+m[2] + +m[4]) / 2 - 14.555) < 1e-3 && Math.abs((+m[3] - +m[1]) * 111320 - 3000) < 5, 'jaktsimulator: Overpass frågas om området 3 × 3 km runt platsen'); }
+    { const c = await SO.evaluate(() => { const E = __fk.simE, at = (x, y) => E.S.cg[Math.floor(y / E.CS) * E.NG + Math.floor(x / E.CS)];
+        return {spruce:E.S.cover[E.SPRUCE], bog:at(2000, 500), hole:at(2300, 800), lake:at(600, 600), forest:at(1000, 2000), open:at(2500, 2500), bogFrac:E.S.cover[E.BOG]}; });
+      check(c.spruce > .47 && c.spruce < .49 && c.forest === 1 && c.lake === 6 && c.bog === 3 && c.hole === 0 && c.open === 0 && Math.abs(c.bogFrac - (1e6 - 4e4) / 9e6) < .01,
+        `jaktsimulator: skog, sjö, myr i två delar och hålet i myren hamnar rätt i modellen ${JSON.stringify(c)}`); }
+    check(await simRunning(SO), 'jaktsimulator: simuleringen går');
+    await SO.selectOption('#simSpeed', '600');
+    check(await waitFor(() => SO.evaluate(() => document.querySelectorAll('.sim-dog').length === 2 && document.querySelectorAll('.pin-icon .pin-label').length >= 1)),
+      'jaktsimulator: hundar och utplacerade pass ritas på kartan med appens markörer');
+    check(await SO.evaluate(() => { const E = __fk.simE, d = E.dogs()[0], m = Object.values(__fk.sim.mk).length, ll = __fk.simLL(d.x, d.y), p = __fk.simXY({lat:ll[0], lng:ll[1]});
+      return m === E.S.nodes.filter(n => n.kind !== 'xdog' || n.xa).length && Math.abs(p.x - d.x) < .01 && Math.abs(p.y - d.y) < .01; }), 'jaktsimulator: en markör per nod, och omräkningen mellan kartan och modellen stämmer');
+    check(await waitFor(() => SO.evaluate(() => __fk.simE.S.t > 600 && /[1-9]/.test(document.querySelector('#simKpi')?.textContent || '') && document.querySelectorAll('#simDogs tbody tr').length === 2), 8000), 'jaktsimulator: mätvärden och hundtabellen fylls i');
+    await SO.evaluate(() => { const e = document.querySelector('#sim-dogs'); e.value = '4'; e.dispatchEvent(new Event('change', {bubbles:true})); });
+    check(await waitFor(() => SO.evaluate(() => __fk.simE.dogs().length === 4 && document.querySelectorAll('.sim-dog').length === 4 && document.querySelectorAll('#simDogCfg tbody tr').length === 4)), 'jaktsimulator: fler hundar startar om med fyra hundar på kartan');
+    // Lagkravet visas överst, och budgetvakten kan stängas av
+    check(await waitFor(() => SO.evaluate(() => { const b = document.querySelector('#simLaw'); return !!b && /Inom lagen/.test(b.textContent) && /PTSFS 2025:1, 146 §/.test(b.textContent) && /Budgetvakt: på/.test(b.textContent); })),
+      'jaktsimulator: rutan med lagkravet visar sändtid, effekt och budgetvakt');
+    await SO.evaluate(() => { const e = document.querySelector('#sim-guard'); e.checked = false; e.dispatchEvent(new Event('change', {bubbles:true})); });
+    check(await waitFor(() => SO.evaluate(() => __fk.simE.P.guard === false && /Budgetvakt: AV/.test(document.querySelector('#simLaw').textContent))), 'jaktsimulator: budgetvakten går att stänga av');
+    await SO.evaluate(() => { const e = document.querySelector('#sim-guard'); e.checked = true; e.dispatchEvent(new Event('change', {bubbles:true})); });
+    check(await waitFor(() => SO.evaluate(() => document.querySelectorAll('#simDogs thead th').length === 13 && /Färsk hos sämsta/.test(document.querySelector('#simDogs').textContent) && /Hundposition färsk/.test(document.querySelector('#simHun').textContent))),
+      'jaktsimulator: tabellerna visar andelen färska positioner');
+    // Passen hamnar på land, aldrig i sjön (provas med 20 pass och tio slumptal)
+    check(await SO.evaluate(() => { const E = __fk.simE, at = q => E.S.cg[Math.floor(q.y / E.CS) * E.NG + Math.floor(q.x / E.CS)], P = E.P, keep = [P.hun, P.seed]; let wet = 0, n = 0;
+      for(let sd = 1; sd <= 10; sd++){ P.hun = 20; P.seed = sd; E.reset(); E.S.nodes.filter(q => q.kind === 'post').forEach(q => { n++; if(at(q) === E.WATER) wet++; }); Object.values(E.S.hunt.stands).forEach(q => { n++; if(at(q) === E.WATER) wet++; }); }
+      [P.hun, P.seed] = keep; E.reset(); return n >= 400 && wet === 0; }), 'jaktsimulator: passen placeras på land, aldrig i sjön');
+    // Främmande hundar korsar marken och ritas med frågetecken
+    await SO.evaluate(() => { const e = document.querySelector('#sim-xdog'); e.value = '20'; e.dispatchEvent(new Event('change', {bubbles:true})); });
+    check(await waitFor(() => SO.evaluate(() => __fk.simE.P.xdog === 20 && __fk.simE.S.stats.xpass > 0 && document.querySelectorAll('.sim-xdog').length > 0), 8000), 'jaktsimulator: främmande hundar passerar marken och syns på kartan');
+    check(await waitFor(() => SO.evaluate(() => __fk.simE.S.stats.xpos.sent > 0 && /Främmande hundar som passerat marken/.test(document.querySelector('#simKpi').textContent)), 8000), 'jaktsimulator: främmande hundar sänder och räknas i mätvärdena');
+    // Flytta ett pass: tryck nära passet och sedan dit det ska. Passet låses där också efter omstart, tills Släpp pass.
+    await SO.click('[data-sim="mode"][data-m="pin"]');
+    { const nm = await SO.evaluate(() => { const E = __fk.simE, p = E.S.nodes.find(q => q.kind === 'post'), a = __fk.simLL(p.x + 10, p.y + 10), b = __fk.simLL(1234, 1777);
+        __fk.map.fire('click', {latlng:{lat:a[0], lng:a[1]}}); __fk.map.fire('click', {latlng:{lat:b[0], lng:b[1]}}); return p.name; });
+      const ok = q => q && Math.abs(q.x - 1234) < .5 && Math.abs(q.y - 1777) < .5;
+      check(await SO.evaluate(nm => { const E = __fk.simE, p = E.S.nodes.find(q => q.name === nm), pin = E.P.pins[nm]; return !!pin && Math.abs(pin.x - 1234) < .5 && Math.abs(pin.y - 1777) < .5 && p.pinned && Math.abs(p.x - 1234) < .5; }, nm), 'jaktsimulator: ett pass flyttas med två tryck och låses där');
+      await SO.click('[data-sim="reset"]');
+      check(ok(await SO.evaluate(nm => { const p = __fk.simE.S.nodes.find(q => q.name === nm); return {x:p.x, y:p.y}; }, nm)), 'jaktsimulator: det låsta passet står kvar efter omstart');
+      await SO.click('[data-sim="pins"]');
+      check(await SO.evaluate(() => Object.keys(__fk.simE.P.pins).length === 0 && !__fk.simE.S.nodes.some(q => q.pinned)), 'jaktsimulator: Släpp pass tar bort låsningen'); }
+    await SO.click('[data-sim="mode"][data-m="pin"]');
+    // Marken: reliefen bygger om höjden men behåller marken från OpenStreetMap och masterna
+    { const before = await SO.evaluate(() => ({span:__fk.simE.S.terr.span, masts:__fk.simE.S.masts.length, osm:__fk.simE.S.osm === null ? 0 : 1}));
+      await SO.evaluate(() => { const e = document.querySelector('#sim-relief'); e.value = '200'; e.dispatchEvent(new Event('change', {bubbles:true})); });
+      check(await waitFor(() => SO.evaluate(b => { const S = __fk.simE.S; return Math.abs(S.terr.span / b.span - 2) < .05 && S.masts.length === b.masts && (S.osm === null ? 0 : 1) === b.osm && /höjdskillnad/.test(document.querySelector('#simTerr').textContent); }, before)),
+        `jaktsimulator: reliefen dubblar höjdskillnaderna och behåller marken och masterna ${JSON.stringify(before)}`);
+      await SO.evaluate(() => { const e = document.querySelector('#sim-relief'); e.value = '100'; e.dispatchEvent(new Event('change', {bubbles:true})); }); }
+    check(await SO.locator('#sim-valDepth').count() === 0, 'jaktsimulator: dalarnas reglage syns bara för förvalet med djupa dalar');
+    // Ny plats: tryck på Flytta området och sedan på kartan
+    osmUrls.length = 0; await SO.click('[data-sim="mode"][data-m="move"]');
+    const mapBox = await SO.locator('#map').boundingBox(); await SO.mouse.click(mapBox.x + mapBox.width * .62, mapBox.y + mapBox.height * .45);
+    check(await waitFor(() => osmUrls.length === 1) && await SO.evaluate(() => { const a = JSON.parse(localStorage.getItem('jk.sim')); return a.area === 'smaland' && Array.isArray(a.at.smaland) && Math.abs(a.at.smaland[0] - 57.0535) > 1e-4; }), 'jaktsimulator: området flyttas dit man trycker och platsen sparas på enheten');
+    // OpenStreetMap svarar inte: modellens påhittade skog och simuleringen går ändå
+    osmFail = true; await SO.click('[data-sim="osm"]');
+    check(await waitFor(() => SO.evaluate(() => /kunde inte hämtas/.test(document.querySelector('#simOsm')?.textContent || ''))) && await simRunning(SO) && await SO.evaluate(() => __fk.simE.S.osm === null && __fk.simE.S.cover[__fk.simE.WATER] > 0), 'jaktsimulator: utan svar från OpenStreetMap används påhittad skog med sjöar och vattendrag, och simuleringen går');
+    osmFail = false;
+    await SO.click('[data-sim="area"][data-a="fjall"]');
+    check(await waitFor(() => SO.evaluate(() => __fk.simE.S.area === 'fjall' && __fk.map.getBounds().contains([67.9035, 18.555]))), 'jaktsimulator: en annan förvald plats visas på kartan');
+    await SO.click('[data-sim="area"][data-a="dalar"]');
+    check(await waitFor(() => SO.evaluate(() => __fk.simE.S.area === 'dalar' && __fk.map.getBounds().contains([67.2, 17.7]) && !!document.querySelector('#sim-valDepth') && __fk.simE.S.terr.span > 100)),
+      'jaktsimulator: förvalet Fjäll, djupa dalar har djupa dalar och egna reglage');
+    // SOS i simuleringen
+    await SO.click('[data-sim="sos"]');
+    check(await waitFor(() => SO.evaluate(() => /SOS nr 1/.test(document.querySelector('#simSos')?.textContent || ''))), 'jaktsimulator: SOS kan utlösas');
+    // Lämnar man sidan stannar simuleringen och kartan blir som vanligt
+    await go(SO, 'jakt');
+    const tStop = await SO.evaluate(() => __fk.simE.S.t); await W(SO, 600);
+    check(await SO.locator('.sim-dog').count() === 0 && await SO.evaluate(t => __fk.simE.S.t === t && !__fk.sim.shown, tStop), 'jaktsimulator: stannar och försvinner från kartan när man lämnar sidan');
+    check(!SO.errs.length && !(await SO.evaluate(() => window.__csp)).length, `jaktsimulator: inga JS-fel eller CSP-stopp ${SO.errs.slice(0, 2)}`);
+    await SO.context().close(); }
   // ---- Radera mitt konto ----
   { const t0 = Date.now(), DEL = 'Raderad användare', X = 'gdel';
     data.groups[X] = {meta:{name:'Raderlaget', owner:'olle', created:1}, members:{olle:{role:'admin', name:'Olle'}, ada:{role:'admin', name:'Ada'}, kalle:{role:'editor', name:'Kalle'}},
