@@ -16,7 +16,7 @@ och verktyg kommer från andra och används enligt sina licenser. Licenstexterna
 
 | Del | Var | Villkor |
 |---|---|---|
-| Jaktsimulatorns modell (terräng, radio, rörelse och LoRa-protokollet), från Ulfs "Hayabusa jaktsimulator" version 17 december 2026 | `simE` i `src/sim.js` | Används och ändras med Ulfs skriftliga tillstånd (december 2026) |
+| Jaktsimulatorns modell (terräng, radio, rörelse och LoRa-protokollet), från Ulfs "Hayabusa jaktsimulator" version 17 december 2026 kl. 22.22 | `simE` i `src/sim.js` | Används och ändras med Ulfs skriftliga tillstånd (december 2026) |
 
 ## Följer med Android-appen
 

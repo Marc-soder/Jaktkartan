@@ -1,19 +1,21 @@
 /* ---------- Jaktsimulatorn (bara för appens ägare) ----------
-   Modellen är Ulfs "Hayabusa jaktsimulator" (version 17 december 2026, beslut D1–D89) och används med hans tillstånd,
+   Modellen är Ulfs "Hayabusa jaktsimulator" (version 17 december 2026 kl. 22.22, beslut D1–D89) och används med hans tillstånd,
    se TREDJEPART.md. Den simulerar en jakt på ett område om 3 × 3 km: hundar, hundförare, passkyttar, bilar och repeatrar
    rör sig, och hundpejlens LoRa-protokoll körs mot en förenklad radiomodell (sändtid, kollisioner, budget, vidaresändning,
    chat och SOS). Den testar logik och belastning, inte verklig räckvidd.
    Ändringar mot Ulfs sida: simuleringen ritas på appens karta med appens markörer, området ligger på en riktig plats och
-   marktypen (skog, hygge, myr, berg, öppen mark) hämtas från OpenStreetMap för platsen. Höjden är modellens påhittade.
+   marktypen (skog, hygge, myr, berg, vatten, öppen mark) hämtas från OpenStreetMap för platsen. Höjden är modellens påhittade.
+   Området är 3 × 3 km (Ulfs sida går upp till 30 × 30 km). Ulfs påhittade sjöar och vattendrag används bara när
+   OpenStreetMap inte svarar.
    Ingen import av scenarier (Ulfs import kunde köra inklistrad kod), inga Google-typsnitt. Rör inga data i molnet.
    Allt i modellen räknas i meter i området: x österut och y söderut från områdets nordvästra hörn. */
 const simE = (() => {
 'use strict';
 const NG = 150, CS = 20, SIZE = 3000, DT = 0.5;
-const OPEN = 0, SPRUCE = 1, CLEAR = 2, BOG = 3, ROCK = 4, MIXED = 5;
+const OPEN = 0, SPRUCE = 1, CLEAR = 2, BOG = 3, ROCK = 4, MIXED = 5, WATER = 6;
 const COVER = [
   {n:'Öppen mark', c:[212,222,160], a:0.004}, {n:'Granskog', c:[62,98,72], a:0.03}, {n:'Hygge', c:[196,170,112], a:0.008},
-  {n:'Mosse', c:[138,170,172], a:0.0}, {n:'Hed och berg', c:[170,164,154], a:0.0}, {n:'Blandskog', c:[122,158,92], a:0.018}];
+  {n:'Mosse', c:[138,170,172], a:0.0}, {n:'Hed och berg', c:[170,164,154], a:0.0}, {n:'Blandskog', c:[122,158,92], a:0.018}, {n:'Vatten', c:[28,104,214], a:0.0}];
 
 /* ---------- slump och brus ---------- */
 let rs = 1;
@@ -27,29 +29,39 @@ const ctr = (v, k) => Math.min(1, Math.max(0, (v - .5) * k + .5));
 
 /* ---------- områden: höjd (h) och påhittad marktyp (c, används utanför området och när OpenStreetMap inte svarar) ---------- */
 const AREAS = {
- skane:{label:'Skåne', sub:'Öppen slätt, svagt böljande',
+ skane:{label:'Skåne', sub:'Öppen slätt, svagt böljande', base:35,
   h:(x, y) => 35 + 9 * (fbm(x / 1700, y / 1700, 11, 3) * 2 - 1) + 2.5 * (fbm(x / 260, y / 260, 12, 2) * 2 - 1),
   c:(x, y) => { const g = ctr(fbm(x / 240, y / 240, 51, 3), 3); if(g > .80) return MIXED; if(ctr(fbm(x / 600, y / 600, 52, 2), 3) > .86 && g > .55) return SPRUCE; return OPEN; },
   masts:[{x:-700, y:900, h:45}, {x:3600, y:2300, h:45}]},
- smaland:{label:'Småland', sub:'Granskog, hyggen och mossar',
+ smaland:{label:'Småland', sub:'Granskog, hyggen och mossar', base:190,
   h:(x, y) => 190 + 34 * (fbm(x / 800, y / 800, 23, 4) * 2 - 1) + 7 * (fbm(x / 170, y / 170, 24, 2) * 2 - 1),
   c:(x, y) => { const f = ctr(fbm(x / 520, y / 520, 61, 3), 3), b = ctr(fbm(x / 210, y / 210, 63, 3), 3); if(b > .93) return BOG; if(f < .18) return OPEN; if(f < .28) return MIXED; return hash2(Math.floor(x / 170), Math.floor(y / 170), 62) < .22 ? CLEAR : SPRUCE; },
   masts:[{x:-900, y:2400, h:40}]},
- jamtland:{label:'Jämtland', sub:'Skog och berg blandat',
+ jamtland:{label:'Jämtland', sub:'Skog och berg blandat', base:480,
   h:(x, y) => { const r = 1 - Math.abs(fbm(x / 1300, y / 1300, 37, 4) * 2 - 1); return 430 + 330 * (r * r - .5) + 25 * (fbm(x / 260, y / 260, 38, 2) * 2 - 1); },
   c:(x, y, h) => { if(h > 590) return ROCK; if(h > 535) return fbm(x / 200, y / 200, 71, 2) > .5 ? MIXED : ROCK; const b = ctr(fbm(x / 230, y / 230, 73, 3), 3); if(b > .92 && h < 470) return BOG; return hash2(Math.floor(x / 190), Math.floor(y / 190), 72) < .12 ? CLEAR : SPRUCE; },
   masts:[{x:-300, y:1500, h:45}]},
- fjall:{label:'Fjäll', sub:'Över trädgränsen',
+ fjall:{label:'Fjäll', sub:'Över trädgränsen', base:1050,
   h:(x, y) => { const r = 1 - Math.abs(fbm(x / 1500, y / 1500, 41, 4) * 2 - 1); return 980 + 520 * (r * r * r - .4) + 30 * (fbm(x / 300, y / 300, 42, 2) * 2 - 1); },
   c:(x, y, h) => { if(h < 880) return fbm(x / 200, y / 200, 81, 2) > .55 ? MIXED : BOG; if(h < 960) return ctr(fbm(x / 230, y / 230, 83, 3), 3) > .7 ? BOG : OPEN; return ctr(fbm(x / 180, y / 180, 82, 3), 3) > .45 ? ROCK : OPEN; },
+  masts:[{x:-1500, y:1500, h:45}]},
+ dalar:{label:'Fjäll, djupa dalar', sub:'Grenade dalgångar i radioskugga', base:1000,
+  h:(x, y) => { const D = P.valDepth, w = Math.max(.02, P.valW / 100), br = P.valBr / 100,
+    wx = x + 700 * (fbm(x / 3500, y / 3500, 91, 3) * 2 - 1), wy = y + 700 * (fbm(x / 3500 + 9, y / 3500 + 4, 92, 3) * 2 - 1),
+    a = Math.abs(fbm(wx / 9000, wy / 9000, 93, 3) * 2 - 1), b = Math.abs(fbm(wx / 4000, wy / 4000, 94, 3) * 2 - 1), c = Math.abs(fbm(wx / 1800, wy / 1800, 95, 2) * 2 - 1),
+    v1 = Math.exp(-((a / w) ** 2)), v2 = br * Math.exp(-((a / (w * 4)) ** 2)) * Math.exp(-((b / (w * 1.2)) ** 2)), v3 = br * br * Math.exp(-((a / (w * 6)) ** 2)) * Math.exp(-((c / (w * 1.2)) ** 2)),
+    v = 1 - (1 - v1) * (1 - .9 * v2) * (1 - .8 * v3);
+    return 1000 + 110 * (fbm(x / 2200, y / 2200, 96, 3) * 2 - 1) + 22 * (fbm(x / 300, y / 300, 97, 2) * 2 - 1) - D * v * (0.85 + .3 * fbm(x / 5000, y / 5000, 98, 2)); },
+  c:(x, y, h) => { if(h < 720) return fbm(x / 220, y / 220, 84, 2) > .45 ? SPRUCE : MIXED; if(h < 840) return ctr(fbm(x / 230, y / 230, 85, 3), 3) > .72 ? BOG : MIXED; if(h < 930) return OPEN; return ctr(fbm(x / 180, y / 180, 86, 3), 3) > .5 ? ROCK : OPEN; },
   masts:[{x:-1500, y:1500, h:45}]}
 };
 
 /* ---------- tillstånd ---------- */
-const P = {dogs:2, hun:4, prof:'R', seed:7, chat:300, wx:'torr', wxk:70, hunt:true, sat:6, drev:45, satR:300, tower:30, towerH:4.5, bg:3, dogCfg:[], tx:20, dg:-4, hop:2, thr:-112, relay:true, cad:true,
-  budgetDog:.06, budgetHun:.10, carKm:4, detour:1.8, carRepPct:50, postRepPct:10, carpool:30, teams:0, teamMem:8, teamDogs:2, satDiv:'0', satOv:20, corner:50, carGain:5, repGain:3, postWalk:20};
+const P = {dogs:2, hun:4, prof:'R', seed:7, chat:300, wx:'torr', wxk:70, hunt:true, sat:6, drev:45, satR:300, tower:30, towerH:4.5, bg:3, dogCfg:[], tx:20, dg:-4, hop:2, thr:-112, relay:true, guard:true, cad:true,
+  budgetDog:.06, budgetHun:.10, carKm:4, detour:1.8, carRepPct:50, postRepPct:10, carpool:30, teams:0, xdog:2, teamMem:8, teamDogs:2, satDiv:'0', satOv:20, corner:50, carGain:5, repGain:3, postWalk:20,
+  relief:100, feat:100, valDepth:450, valW:7, valBr:70, lakes:3, lakeSz:100, rivers:50, pins:{}};
 const S = {area:'smaland', t:0, masts:[], hg:null, cg:null, rsrp:null, ov:null, nodes:[], active:[], recent:[], hist:[], ev:[], txid:0, mid:0, msgs:{}, cloud:{}, log:[],
-  stats:null, lost:{}, ext:[], reps:[], H:[], D:[], R:[], cover:[0, 0, 0, 0, 0, 0], osm:null, gen:0};
+  stats:null, lost:{}, ext:[], reps:[], H:[], D:[], R:[], cover:[0, 0, 0, 0, 0, 0, 0], osm:null, gen:0, law:{cur:0, who:'', peak:0, peakWho:'', peakT:0}, terr:null, lakeList:[], riverCells:0};
 const WX = {
   torr:{n:'Torrt', forest:1, body:0, cov:0, gnss:1, walk:1, dog:{tax:1, stovare:1, jamt:1}, t:'Normala förhållanden.'},
   regn:{n:'Regn', forest:1.25, body:1, cov:2, gnss:1.2, walk:.95, dog:{tax:.9, stovare:.95, jamt:.95}, t:'Blött lövverk och barr dämpar mer.'},
@@ -70,12 +82,77 @@ function pickMode(n, t, hunt){ const B = BREEDS[n.cfg.b], m = dsp(n), r = rnd();
   else { n.mode = 'rest'; n.spd = 0; n.until = t + (hunt ? 20 + rnd() * 70 : 60 + rnd() * 420); } }
 
 /* ---------- terräng ---------- */
-/* osm: marktyp per ruta (NG × NG) från OpenStreetMap, eller null för modellens påhittade */
+/* osm: marktyp per ruta (NG × NG) från OpenStreetMap, eller null för modellens påhittade.
+   Relief skalar höjdskillnaderna och detaljstorlek avståndet i sidled mellan kullar och dalar (Ulfs reglage). */
 function buildTerrain(osm){
-  const A = AREAS[S.area]; S.hg = new Float32Array(NG * NG); S.cg = new Uint8Array(NG * NG); S.osm = osm || null;
-  for(let j = 0; j < NG; j++) for(let i = 0; i < NG; i++){ const x = (i + .5) * CS, y = (j + .5) * CS, h = A.h(x, y), k = j * NG + i; S.hg[k] = h; S.cg[k] = osm ? osm[k] : A.c(x, y, h); }
-  const cnt = [0, 0, 0, 0, 0, 0]; for(let i = 0; i < S.cg.length; i++) cnt[S.cg[i]]++; S.cover = cnt.map(v => v / S.cg.length);
+  const A = AREAS[S.area], fk = Math.max(.2, P.feat / 100), rl = P.relief / 100, bs = A.base; S.hg = new Float32Array(NG * NG); S.cg = new Uint8Array(NG * NG); S.osm = osm || null;
+  for(let j = 0; j < NG; j++) for(let i = 0; i < NG; i++){ const x = (i + .5) * CS, y = (j + .5) * CS, h = bs + rl * (A.h(x / fk, y / fk) - bs), k = j * NG + i; S.hg[k] = h; S.cg[k] = osm ? osm[k] : A.c(x / fk, y / fk, h); }
+  S.lakeList = []; S.riverCells = 0; if(!osm) waterGen();
+  const cnt = [0, 0, 0, 0, 0, 0, 0]; for(let i = 0; i < S.cg.length; i++) cnt[S.cg[i]]++; S.cover = cnt.map(v => v / S.cg.length);
   let mn = 1e9, mx = -1e9; for(const v of S.hg){ if(v < mn) mn = v; if(v > mx) mx = v; } S.hmin = mn; S.hmax = mx;
+  S.terr = terrStats(A);
+}
+/* Ulfs påhittade vatten (bara utan OpenStreetMap): sjöar i lågpunkter och vattendrag som följer markens lutning */
+function waterGen(){
+  const hg = S.hg, cg = S.cg, N = NG * NG, sd = P.seed | 0;
+  const nL = Math.max(0, Math.round(P.lakes)), szf = P.lakeSz / 100, scl = Math.pow(SIZE / 3000, .6);
+  /* Kandidaterna rangordnas efter höjd (de lägsta 30 % av marken) och fördjupning mot omgivningen. Vattenytan läggs strax
+     över det lägsta stället, och bara rutor under ytan blir vatten, så en sjö fyller bassängen och skär aldrig ner en kulle. */
+  const srt = Float32Array.from(hg).sort(), q = v => { let lo = 0, hi = srt.length; while(lo < hi){ const m = (lo + hi) >> 1; if(srt[m] < v) lo = m + 1; else hi = m; } return lo / srt.length; };
+  for(let L = 0; L < nL; L++){
+    const u = hash2(L, sd, 201), r = (70 + 330 * u * u) * szf * scl; let best = null, bs = 1e18;
+    for(let c = 0; c < 40; c++){ const cx = SIZE * (.06 + .88 * hash2(L, c + sd * 7, 202)), cy = SIZE * (.06 + .88 * hash2(L, c + sd * 7, 203));
+      if(S.lakeList.some(o => Math.hypot(o.x - cx, o.y - cy) < (o.r + r) * 1.3)) continue;
+      const hc = hGround(cx, cy); let ring = 0; for(let a = 0; a < 8; a++){ const aa = a * .785; ring += hGround(cx + Math.cos(aa) * r * 1.8, cy + Math.sin(aa) * r * 1.8); } ring /= 8;
+      const pc = q(hc); if(pc > .3) continue;
+      const sc = pc * 3 - (ring - hc) / Math.max(5, srt[srt.length - 1] - srt[0]) * 2; if(sc < bs){ bs = sc; best = {cx, cy}; } }
+    if(!best) continue;
+    const inShape = []; let lo = 1e9;
+    for(let j = 0; j < NG; j++) for(let i = 0; i < NG; i++){ const x = (i + .5) * CS, y = (j + .5) * CS, d = Math.hypot(x - best.cx, y - best.cy); if(d > r * 1.6) continue;
+      const lim = r * (.55 + .9 * fbm(x / (r * .9 + 1) + L * 3.1, y / (r * .9 + 1) + sd * .13, 210 + L, 2)); if(d < lim){ inShape.push(j * NG + i); if(hg[j * NG + i] < lo) lo = hg[j * NG + i]; } }
+    if(!inShape.length) continue;
+    const vs = inShape.map(k => hg[k]).sort((a, b) => a - b), med = vs[vs.length >> 1], lvl = lo + Math.min(25, Math.max(1.5, (med - lo) * .6 + 1));
+    let n = 0; inShape.forEach(k => { if(hg[k] <= lvl){ hg[k] = lvl; cg[k] = WATER; n++; } });
+    if(n) S.lakeList.push({x:best.cx, y:best.cy, r:Math.round(r), lvl:Math.round(lvl), n});
+  }
+  const nR = P.rivers; if(nR <= 0) return;
+  /* Fördjupningar fylls så att varje ruta har en väg ut, sedan rinner vattnet till den lägsta grannen (D8) */
+  const f = new Float32Array(N), done = new Uint8Array(N), heap = [];
+  const push = k => { heap.push(k); let c = heap.length - 1; while(c > 0){ const p = (c - 1) >> 1; if(f[heap[p]] <= f[heap[c]]) break; [heap[p], heap[c]] = [heap[c], heap[p]]; c = p; } };
+  const pop = () => { const t = heap[0], l = heap.pop(); if(heap.length){ heap[0] = l; let c = 0; for(;;){ const a = 2 * c + 1, b = a + 1; let m = c; if(a < heap.length && f[heap[a]] < f[heap[m]]) m = a; if(b < heap.length && f[heap[b]] < f[heap[m]]) m = b; if(m === c) break; [heap[m], heap[c]] = [heap[c], heap[m]]; c = m; } } return t; };
+  for(let j = 0; j < NG; j++) for(let i = 0; i < NG; i++) if(i === 0 || j === 0 || i === NG - 1 || j === NG - 1){ const k = j * NG + i; f[k] = hg[k]; done[k] = 1; push(k); }
+  const D8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+  while(heap.length){ const k = pop(), i = k % NG, j = (k / NG) | 0;
+    for(const [d0, d1] of D8){ const a = i + d0, b = j + d1; if(a < 0 || b < 0 || a >= NG || b >= NG) continue; const q2 = b * NG + a; if(done[q2]) continue; done[q2] = 1; f[q2] = Math.max(hg[q2], f[k] + 1e-3); push(q2); } }
+  const order = Array.from({length:N}, (_, k) => k).sort((a, b) => f[b] - f[a]), acc = new Float32Array(N).fill(1);
+  for(const k of order){ const i = k % NG, j = (k / NG) | 0; if(i === 0 || j === 0 || i === NG - 1 || j === NG - 1) continue; let bq = -1, bf = f[k];
+    for(const [d0, d1] of D8){ const q2 = (j + d1) * NG + (i + d0); if(f[q2] < bf){ bf = f[q2]; bq = q2; } } if(bq >= 0) acc[bq] += acc[k]; }
+  const thr = Math.max(10, Math.round(N * .014 * 100 / Math.max(10, nR))); let rc = 0;
+  for(let k = 0; k < N; k++) if(acc[k] >= thr && cg[k] !== WATER){ cg[k] = WATER; rc++; }
+  S.riverCells = rc;
+}
+/* Mått i meter på marken, för texten under reglagen */
+function terrStats(A){
+  const hg = S.hg, pct = (arr, q) => arr[Math.min(arr.length - 1, Math.floor(arr.length * q))];
+  const sorted = Array.from(hg).sort((a, b) => a - b), p10 = pct(sorted, .1), p90 = pct(sorted, .9), span = p90 - p10;
+  const base = []; for(let j = 0; j < 60; j++) for(let i = 0; i < 60; i++) base.push(A.h((i + .5) * SIZE / 60, (j + .5) * SIZE / 60)); base.sort((a, b) => a - b);
+  const bspan = pct(base, .9) - pct(base, .1);
+  const sl = []; for(let j = 1; j < NG - 1; j += 2) for(let i = 1; i < NG - 1; i += 2){ const dx = (hg[j * NG + i + 1] - hg[j * NG + i - 1]) / (2 * CS), dy = (hg[(j + 1) * NG + i] - hg[(j - 1) * NG + i]) / (2 * CS); sl.push(Math.atan(Math.hypot(dx, dy)) * 57.3); }
+  sl.sort((a, b) => a - b);
+  /* krön till krön i sidled: lokala toppar längs rader, med minst 15 % av spannet som utsticksvärde */
+  let cr = 0, rows = 0; const pr = Math.max(.5, span * .15);
+  for(let j = 0; j < NG; j += 3){ rows++; let lastMin = hg[j * NG], lastMax = hg[j * NG], up = true;
+    for(let i = 1; i < NG; i++){ const v = hg[j * NG + i];
+      if(up){ if(v > lastMax) lastMax = v; else if(lastMax - v > pr){ cr++; up = false; lastMin = v; } } else { if(v < lastMin) lastMin = v; else if(v - lastMin > pr){ up = true; lastMax = v; } } } }
+  return {span, bspan, slMean:sl.reduce((a, b) => a + b, 0) / sl.length, slHi:pct(sl, .95), wl:cr > 0 ? SIZE * rows / cr : SIZE, hmin:sorted[0], hmax:sorted[sorted.length - 1]};
+}
+/* Närmaste ruta som inte är vatten (pass, förare och uppställning placeras på land) */
+function nearestLand(x, y){
+  const ci = Math.min(NG - 1, Math.max(0, (x / CS) | 0)), cj = Math.min(NG - 1, Math.max(0, (y / CS) | 0));
+  if(S.cg[cj * NG + ci] !== WATER) return {x, y};
+  for(let r = 1; r < NG; r++){ for(let j = cj - r; j <= cj + r; j++) for(let i = ci - r; i <= ci + r; i++){ if(i < 0 || j < 0 || i >= NG || j >= NG) continue; if(Math.max(Math.abs(i - ci), Math.abs(j - cj)) !== r) continue;
+    if(S.cg[j * NG + i] !== WATER) return {x:(i + .5) * CS, y:(j + .5) * CS}; } }
+  return {x, y};
 }
 function inside(x, y){ return x >= 0 && y >= 0 && x < SIZE && y < SIZE; }
 function hGround(x, y){
@@ -122,30 +199,31 @@ function pathLoss(a, b){ const k = a.id * 1024 + b.id, ca = ((a.y / CS) | 0) * N
 function fade(a, b, t){ const i = Math.min(a.id, b.id), j = Math.max(a.id, b.id), k = Math.floor(t / 20), u1 = hash2(i * 97 + j, k, 5), u2 = hash2(i * 31 + j * 7, k, 9);
   return 4 * Math.sqrt(-2 * Math.log(1 - u1)) * Math.cos(6.283185307 * u2); }
 function fastFade(a, b, id){ const u1 = hash2(a.id * 53 + b.id, id, 13), u2 = hash2(a.id * 7 + b.id * 5, id, 19); return 2.5 * Math.sqrt(-2 * Math.log(1 - u1)) * Math.cos(6.283185307 * u2); }
-function bodyLoss(n){ return n.kind === 'dog' ? (n.mode === 'rest' || n.mode === 'stand' || n.mode === 'follow' ? 4 : 1.5) + wxa('body') : n.bl; }
+function bodyLoss(n){ return n.kind === 'dog' || n.kind === 'xdog' ? (n.mode === 'rest' || n.mode === 'stand' || n.mode === 'follow' ? 4 : 1.5) + wxa('body') : n.bl; }
 function rssiAt(a, b, t, id){ const gt = gainOf(a), gr = gainOf(b); return P.tx + gt + gr - pathLoss(a, b) - fade(a, b, t) - (id ? fastFade(a, b, id) : 0) - bodyLoss(a) - bodyLoss(b); }
 
 /* ---------- noder ---------- */
 const hunters = () => S.H, dogs = () => S.D, radios = () => S.R.filter(n => n.kind !== 'car' || n.isRep), isPh = n => n.kind === 'handler' || n.kind === 'post';
-const gainOf = n => n.kind === 'dog' ? P.dg : n.kind === 'car' ? P.carGain : n.kind === 'rep' ? P.repGain : 2;
+const gainOf = n => n.kind === 'dog' || n.kind === 'xdog' ? P.dg : n.kind === 'car' ? P.carGain : n.kind === 'rep' ? P.repGain : 2;
 const chatScale = () => Math.max(1, S.H.length / 6);
-function mkNode(kind, name, x, y){ return {id:S.nodes.length + 1, kind, name, x, y, hdg:rnd() * 6.28, mode:'search', until:0, spd:1, last:{x, y, t:-999}, statStep:0, queue:[], cur:null, air:[], txN:{pos:0, hpos:0, chat:0, sos:0, relay:0}, dropped:0,
+function mkNode(kind, name, x, y){ return {id:S.nodes.length + 1, kind, name, x, y, hdg:rnd() * 6.28, mode:'search', until:0, spd:1, last:{x, y, t:-999}, statStep:0, queue:[], cur:null, air:[], txN:{pos:0, hpos:0, chat:0, sos:0, relay:0, xpos:0}, dropped:0,
   ah:1.6, bl:2.5, clear:0, tower:false, fixLost:0, fixDrops:0, backoff:0, has4g:true, seen:new Map(), cancel:new Set(), know:[], trail:[], seq:0, tgt:null, tgtUntil:0, chatGot:0, chatLate:0, maxChatTs:-1, chatLog:new Set(), relayed:0, lastPosT:-999, cadHits:0}; }
 const ELEV = {skane:.25, smaland:.15, jamtland:.3, fjall:.6};
 function buildExt(){ let a = (P.seed * 7919 + 13) | 0; const er = () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   S.ext = []; for(let i = 0; i < P.teams; i++){ const d = 20 * Math.sqrt(er()), m = Math.max(1, Math.round(P.teamMem * (.6 + .8 * er()))), dg = P.teamDogs > 0 ? Math.max(0, Math.round(P.teamDogs * (.5 + er()))) : 0, bonus = er() < (ELEV[S.area] || .2) ? 5 + er() * 25 : 0, sh = (er() + er() + er() - 1.5) * 8;
     S.ext.push({d, rssi:P.tx + P.dg + 2 - (124 + 38 * Math.log10(Math.max(1, d))) + bonus + sh, m, dg, rate:m * (1 / 90 + 1 / 300) + dg / 25}); } }
-function extRates(){ const t = S.t, hs = S.H, ds = S.D; let rH = 1 / 90 + 1 / 300, rD = 1 / 25; if(t >= 300 && hs.length && ds.length){ rH = hs.reduce((a, x) => a + x.txN.hpos + x.txN.chat + x.txN.sos, 0) / (hs.length * t); rD = ds.reduce((a, x) => a + x.txN.pos, 0) / (ds.length * t); } S.ext.forEach(e => { e.rate = e.m * rH + e.dg * rD; }); }
+function extRates(){ const t = S.t, hs = S.H, ds = S.D; let rH = 1 / 90 + 1 / 300, rD = 1 / 25; if(t >= 300 && hs.length && ds.length){ rH = hs.reduce((a, x) => a + x.txN.hpos + x.txN.chat + x.txN.sos, 0) / (hs.length * t); rD = ds.reduce((a, x) => a + x.txN.pos, 0) / (ds.length * t); } S.rH = rH; S.rD = rD; S.ext.forEach(e => { e.rate = e.m * rH + e.dg * rD; }); }
 function reset(){
   rs = P.seed * 9973 + 1; plCache.clear(); Object.keys(toaCache).forEach(k => delete toaCache[k]);
-  S.hunt = null; S.t = 0; S.nodes = []; S.active = []; S.recent = []; S.hist = []; S.ev = []; S.txid = 0; S.mid = 0; S.msgs = {}; S.cloud = {}; S.log = []; S.lost = {}; S.sos = null; S.sosNum = 0; S.gen++;
-  S.stats = {pos:{sent:0, heard:0, col:0, hd:0}, hpos:{sent:0, heard:0, col:0, hd:0}, chat:{sent:0, heard:0, col:0, hd:0}, sos:{sent:0, heard:0, col:0, hd:0}, noHear:0, chatDone:0, chatMsgs:0, rxOK:0, rxHd:0, rxCol:0, replyFirst:0, rxBg:0, carTrips:0, rxExt:0};
-  const hx = 600 + rnd() * 1800, hy = 600 + rnd() * 1800;
+  S.hunt = null; S.t = 0; S.nodes = []; S.active = []; S.recent = []; S.hist = []; S.ev = []; S.txid = 0; S.mid = 0; S.msgs = {}; S.cloud = {}; S.log = []; S.lost = {}; S.sos = null; S.sosNum = 0; S.gen++; S.law = {cur:0, who:'', peak:0, peakWho:'', peakT:0};
+  S.stats = {pos:{sent:0, heard:0, col:0, hd:0}, hpos:{sent:0, heard:0, col:0, hd:0}, chat:{sent:0, heard:0, col:0, hd:0}, sos:{sent:0, heard:0, col:0, hd:0}, xpos:{sent:0}, xpass:0, rxX:0, noHear:0, chatDone:0, chatMsgs:0, rxOK:0, rxHd:0, rxCol:0, replyFirst:0, rxBg:0, carTrips:0, rxExt:0};
+  const hl0 = nearestLand(600 + rnd() * 1800, 600 + rnd() * 1800), hx = hl0.x, hy = hl0.y;
   const hs = []; ensureCfg();
   for(let i = 0; i < P.dogs; i++){ const hh = mkNode('handler', 'Hundförare ' + (i + 1), hx + gauss() * 30, hy + gauss() * 30); hh.ah = 1.7; hs.push(hh); }
   for(let i = 1; i <= P.hun; i++){ let best = null, bh = -1e9; for(let c = 0; c < 14; c++){ const x = 250 + rnd() * 2500, y = 250 + rnd() * 2500;
       if(hs.some(o => Math.hypot(o.x - x, o.y - y) < 500)) continue; const h = hGround(x, y) + (coverXY(x, y) === SPRUCE ? -3 : 0); if(h > bh){ bh = h; best = {x, y}; } }
-    if(!best) best = {x:250 + rnd() * 2500, y:250 + rnd() * 2500}; hs.push(mkNode('post', 'Pass ' + i, best.x, best.y)); }
+    if(!best) best = {x:250 + rnd() * 2500, y:250 + rnd() * 2500}; best = nearestLand(best.x, best.y);
+    const pn = mkNode('post', 'Pass ' + i, best.x, best.y), pin = P.pins && P.pins[pn.name]; if(pin){ pn.x = pin.x; pn.y = pin.y; pn.pinned = true; pn.walker = false; pn.holdUntil = Infinity; } hs.push(pn); }
   hs.forEach(h => S.nodes.push(h));
   { const pl = S.nodes.filter(n => n.kind === 'post'), nt = Math.round(P.tower / 100 * pl.length), ix = pl.map((_, i) => i).sort(() => rnd() - .5); ix.slice(0, nt).forEach(i => { pl[i].tower = true; pl[i].ah = P.towerH; pl[i].clear = 40; pl[i].bl = .5; }); }
   for(let i = 0; i < P.dogs; i++){ const a = rnd() * 6.28, r = 60 + rnd() * 160; const d = mkNode('dog', 'Hund ' + (i + 1), Math.min(2950, Math.max(50, hs[i].x + Math.cos(a) * r)), Math.min(2950, Math.max(50, hs[i].y + Math.sin(a) * r)));
@@ -158,8 +236,10 @@ function reset(){
     grp.slice(0, kp).forEach(g => { const p = g[0], a = rnd() * 6.28, d = 70 + rnd() * 60, c = mkNode('car', 'Passbil ' + g.map(q => q.name.replace('Pass ', '')).join('+'), clampA(p.x + Math.cos(a) * d), clampA(p.y + Math.sin(a) * d));
       c.ah = 2.1; c.bl = .5; c.clear = 6; c.owner = p; c.isRep = true; c.ang = a; c.off = d; g.forEach(q => { q.car = c; }); S.nodes.push(c); }); }
   S.reps.forEach((r, i) => { const c = mkNode('rep', 'Flaggstång ' + (i + 1), r.x, r.y); c.ah = 8; c.bl = .5; c.clear = 35; c.ri = i; S.nodes.push(c); });
+  for(let i = 0; i < 12; i++){ const c = mkNode('xdog', 'Främmande hund ' + (i + 1), -1e5, -1e5); c.ah = .4; c.xa = false; S.nodes.push(c); }
   S.nodes.forEach((n, i) => { n.id = i + 1; });
-  buildExt(); S.H = S.nodes.filter(isPh); S.D = S.nodes.filter(n => n.kind === 'dog'); S.R = S.nodes.filter(n => n.kind !== 'dog');
+  S.xnext = P.xdog > 0 ? -Math.log(1 - rnd()) * 3600 / P.xdog : 1e12;
+  buildExt(); S.H = S.nodes.filter(isPh); S.D = S.nodes.filter(n => n.kind === 'dog'); S.R = S.nodes.filter(n => n.kind !== 'dog' && n.kind !== 'xdog');
   hunters().forEach(h => { h.know = dogs().map(() => null); h.has4g = has4gT(h, 0); h.nextBeacon = rnd() * 180; h.nextChat = rnd() * P.chat * chatScale(); });
   dogs().forEach(d => { d.until = rnd() * 60; });
   S.hunt = {on:P.hunt, n:0, phase:'transport', until:0, c:null, r:300, dir:0, start:null, end:null, stands:{}}; if(P.hunt) newSat(true);
@@ -198,8 +278,9 @@ function newSat(first){
   posts.forEach(p => { const q = rnd(); let u, v, nu, nv;
     if(q < .5){ u = L; v = (rnd() * 2 - 1) * W; nu = 1; nv = 0; } else if(q < .7){ u = (rnd() * 2 - 1) * L; v = W; nu = 0; nv = 1; } else if(q < .9){ u = (rnd() * 2 - 1) * L; v = -W; nu = 0; nv = -1; } else { u = -L; v = (rnd() * 2 - 1) * W; nu = -1; nv = 0; }
     const w = rnd(); let o; if(w < .2) o = -(30 + rnd() * 90); else if(w < .7) o = (rnd() * 2 - 1) * 30; else o = 80 + rnd() * 220;
-    u += nu * o; v += nv * o; const dx = Math.cos(H.dir), dy = Math.sin(H.dir); H.stands[p.id] = {x:clampA(H.c.x + dx * u - dy * v), y:clampA(H.c.y + dy * u + dx * v)}; });
-  posts.forEach(p => { const was0 = p.holdUntil, far = Math.max(Math.abs(p.x - H.c.x) - H.rx, Math.abs(p.y - H.c.y) - H.ry) > 500, was = (was0 !== undefined && far) ? -1 : was0;
+    u += nu * o; v += nv * o; const dx = Math.cos(H.dir), dy = Math.sin(H.dir); H.stands[p.id] = nearestLand(clampA(H.c.x + dx * u - dy * v), clampA(H.c.y + dy * u + dx * v)); });
+  posts.forEach(p => { if(p.pinned) H.stands[p.id] = {x:p.x, y:p.y}; });
+  posts.forEach(p => { if(p.pinned) return; const was0 = p.holdUntil, far = Math.max(Math.abs(p.x - H.c.x) - H.rx, Math.abs(p.y - H.c.y) - H.ry) > 500, was = (was0 !== undefined && far) ? -1 : was0;
     if(was === undefined || S.t >= was){ p.holdUntil = S.t + 3600 * (1 + rnd() * 5); if(p.walker === undefined) p.walker = rnd() * 100 < P.postWalk; if(!p.walker){ p.x = H.stands[p.id].x; p.y = H.stands[p.id].y; } } else H.stands[p.id] = {x:p.x, y:p.y};
     if(p.car && p.car.owner === p && (was === undefined || S.t >= was)){ p.car.ang = rnd() * 6.28; p.car.off = 70 + rnd() * 60; p.car.x = clampA(H.stands[p.id].x + Math.cos(p.car.ang) * p.car.off); p.car.y = clampA(H.stands[p.id].y + Math.sin(p.car.ang) * p.car.off); } });
   S.nodes.filter(n => n.kind === 'handler').forEach(h => { h.cs = 'idle'; h.carCool = 0; if(h.dog) h.dog.carried = false; if(h.car){ h.car.x = clampA(h.start.x + 14); h.car.y = clampA(h.start.y + 10); h.home = {x:h.car.x, y:h.car.y}; } });
@@ -306,6 +387,27 @@ function sosStart(n){ if(S.sos && S.sos.off === null){ addLog('En SOS pågår re
   addLog('SOS från ' + n.name + ' (nr ' + num + '), repeteras var 30 s tills Sett', 'bad'); }
 function sosEnd(){ const s = S.sos; if(!s || s.off !== null) return; s.off = S.t; hunters().forEach(h => { h.sos = null; });
   addLog('Sett: SOS nr ' + s.num + ' avslutad efter ' + Math.round(S.t - s.t0) + ' s, framme hos ' + Object.keys(s.got).length + ' av ' + (hunters().length - 1) + ' övriga', ''); }
+/* Lagkrav 869,40–869,65 MHz: högst 500 mW e.r.p. och högst 10 % sändtid per sändare och timme (PTSFS 2025:1, 146 §; ERC/REC 70-03) */
+const FRESH_S = 90, LAW_DUTY = 10, LAW_ERP_DBM = 10 * Math.log10(500);
+function sampleFresh(){ const ds = dogs(); for(const d of ds){ const a = dogAges(d); d.fs = (d.fs || 0) + 1; if(a.best < FRESH_S) d.fb = (d.fb || 0) + 1; if(a.worst < FRESH_S) d.fw = (d.fw || 0) + 1; }
+  if(ds.length) for(const h of hunters()){ let f = 0; for(const d of ds){ const k = h.know[d.idx]; if(k && S.t - k.t < FRESH_S) f++; } h.fs = (h.fs || 0) + 1; h.ff = (h.ff || 0) + f / ds.length; } }
+const txNodes = () => S.nodes.filter(n => n.kind === 'dog' || isPh(n) || n.kind === 'rep' || (n.kind === 'car' && n.isRep));
+const erpDbm = n => P.tx + gainOf(n) - 2.15;
+function lawScan(){ let mx = 0, who = null; for(const n of txNodes()){ const u = airUsed(n, S.t) / 3600 * 100; if(u > mx){ mx = u; who = n; } }
+  const L = S.law; L.cur = mx; L.who = who ? who.name : ''; if(mx > L.peak){ L.peak = mx; L.peakWho = who ? who.name : ''; L.peakT = S.t; } }
+/* Främmande hundar (grannlag och okända) korsar marken. De sänder som våra hundar men med annan jakt-id (D22), så de tar
+   sändtid och ger kollisioner men läses och vidaresänds inte. */
+function xdogSpawn(n, t){ const sd = (rnd() * 4) | 0, a = rnd() * SIZE, b = rnd() * SIZE; let x, y, tx, ty;
+  if(sd === 0){ x = -150; y = a; tx = SIZE + 150; ty = b; } else if(sd === 1){ x = SIZE + 150; y = a; tx = -150; ty = b; } else if(sd === 2){ x = a; y = -150; tx = b; ty = SIZE + 150; } else { x = a; y = SIZE + 150; tx = b; ty = -150; }
+  n.x = x; n.y = y; n.xt = {x:tx, y:ty}; n.hdg = Math.atan2(ty - y, tx - x); n.spd = 2 + rnd() * 1.6; n.xa = true; n.xnext = t + rnd() * 10; n.mode = 'run'; n.queue = []; n.cur = null; S.stats.xpass++;
+  addLog('Främmande hund kommer in från ' + ['väst', 'öst', 'norr', 'söder'][sd] + ' och passerar marken', ''); }
+function xdogs(t){
+  if(P.xdog > 0 && t >= S.xnext){ S.xnext = t - Math.log(1 - rnd()) * 3600 / P.xdog; const n = S.nodes.find(q => q.kind === 'xdog' && !q.xa); if(n) xdogSpawn(n, t); }
+  for(const n of S.nodes){ if(n.kind !== 'xdog' || !n.xa) continue;
+    const want = Math.atan2(n.xt.y - n.y, n.xt.x - n.x); let df = want - n.hdg; df = Math.atan2(Math.sin(df), Math.cos(df)); n.hdg += df * .1 + gauss() * .12 * Math.sqrt(DT);
+    n.x += Math.cos(n.hdg) * n.spd * DT; n.y += Math.sin(n.hdg) * n.spd * DT;
+    if(Math.hypot(n.xt.x - n.x, n.xt.y - n.y) < 200){ n.xa = false; n.x = n.y = -1e5; n.queue = []; n.cur = null; continue; }
+    if(t >= n.xnext){ n.xnext = t + floorDog() + rnd() * 8; enq(n, {prio:3, type:'xpos', maxAge:30, payload:{}}); } } }
 function hunterLogic(n, t){
   const d = Math.hypot(n.x - n.last.x, n.y - n.last.y), since = t - n.last.t, fl = hunters().length * 6;
   if(!n.queue.some(q => q.type === 'hpos' && !q.payload.relay)){
@@ -349,7 +451,7 @@ function tryStart(n, t){
   n.queue = n.queue.filter(q => !(q.maxAge && t - q.born > q.maxAge));
   if(!n.queue.length) return;
   n.queue.sort((a, b) => b.prio - a.prio || a.born - b.born);
-  const q = n.queue[0], bytes = pktBytes(q), dur = toa(bytes), cap = (n.kind === 'dog' ? P.budgetDog : P.budgetHun) * 3600;
+  const q = n.queue[0], bytes = pktBytes(q), dur = toa(bytes), cap = P.guard === false ? 1e9 : (n.kind === 'dog' ? P.budgetDog : P.budgetHun) * 3600;
   if(airUsed(n, t) + dur > cap){ n.queue.shift(); n.dropped++; return; }
   if(P.cad && channelBusyAt(n, t)){ n.backoff = t + .15 + rnd() * .6; n.cadHits++; return; }
   n.queue.shift();
@@ -362,17 +464,18 @@ function tryStart(n, t){
 const anyNoCov = () => hunters().some(h => !h.has4g);
 function knowUpd(h, d, p, via){ const k = h.know[d]; if(!k || p.t > k.t) h.know[d] = {t:p.t, via, x:p.x, y:p.y}; }
 function finish(tx){
+  if(tx.type === 'xpos'){ S.stats.xpos.sent++; return; }
   const st = S.stats[tx.type]; st.sent++;
   const ovl = S.recent.filter(o => o !== tx && o.t0 < tx.t1 && o.t1 > tx.t0);
   for(const r of radios()){ if(r === tx.node) continue;
     const rssi = rssiAt(tx.node, r, tx.t0, tx.id); if(rssi < sens()){ tx.weak++; continue; }
-    const ph = isPh(r); let hd = false, col = false, extHit = false;
+    const ph = isPh(r); let hd = false, col = false, extHit = false, xHit = false;
     for(const o of ovl){
       if(o.node === r){ hd = true; break; }
-      const ri = rssiAt(o.node, r, o.t0, o.id); if(ri > sens() - 3 && rssi - ri < 6) col = true; }
+      const ri = rssiAt(o.node, r, o.t0, o.id); if(ri > sens() - 3 && rssi - ri < 6){ col = true; if(o.type === 'xpos') xHit = true; } }
     if(!hd && !col && S.ext.length){ const dur = tx.t1 - tx.t0; for(const e of S.ext){ if(e.rssi < sens() - 3) continue; const er = e.rssi + (rnd() * 6 - 3); if(rssi - er < 6 && rnd() < 1 - Math.exp(-e.rate * (dur + .6))){ col = true; extHit = true; break; } } }
     if(hd){ tx.hd++; if(ph){ st.hd++; S.stats.rxHd++; } continue; }
-    if(col){ tx.col++; if(ph){ st.col++; S.stats.rxCol++; if(extHit) S.stats.rxExt++; } continue; }
+    if(col){ tx.col++; if(ph){ st.col++; S.stats.rxCol++; if(extHit) S.stats.rxExt++; if(xHit) S.stats.rxX++; } continue; }
     if(rnd() * 100 < P.bg){ tx.weak++; if(ph) S.stats.rxBg++; continue; }
     tx.rx++; if(ph){ tx.rxPh = (tx.rxPh || 0) + 1; S.stats.rxOK++; } deliver(tx, r, rssi); }
   if(tx.rxPh > 0) st.heard++; else if(tx.type === 'pos' && !tx.payload.relay) S.stats.noHear++;
@@ -418,6 +521,9 @@ function step(){
     if(((t * 2) | 0) % 20 === 0 && n.kind === 'dog'){ n.trail.push([n.x, n.y]); if(n.trail.length > 80) n.trail.shift(); }
   }
   huntStep(t);
+  if(((t * 2) | 0) % 60 === 0) lawScan();
+  if(t >= 120 && ((t * 2) | 0) % 10 === 0) sampleFresh();
+  xdogs(t);
   if(S.ext.length && ((t * 2) | 0) % 20 === 0) extRates();
   for(let i = S.ev.length - 1; i >= 0; i--){ if(S.ev[i].t <= t + DT){ const e = S.ev[i]; S.ev.splice(i, 1); e.fn(); } }
   for(const n of S.nodes) tryStart(n, t);
@@ -435,34 +541,51 @@ function watch(){
     if(a.best > 120 && !S.lost[d.idx] && S.t > 150){ S.lost[d.idx] = true; addLog(d.name + ': ingen jägare har position, senaste är över 2 min gammal', 'bad'); }
     if(a.best < 60 && S.lost[d.idx]){ S.lost[d.idx] = false; addLog(d.name + ': position igen', ''); } }
 }
+/* Färgkod för andelar: grön 98 % eller mer, gul 50–98 %, röd under 50 % */
+const qc = p => p >= 98 ? 'st-good' : p >= 50 ? 'st-warn' : 'st-bad';
 /* Mätvärdena: [värde, förklaring, klass] */
 function kpis(){
   const ds = dogs(), hs = hunters(), s = S.stats; let fresh = 0, freshW = 0;
-  ds.forEach(d => { const a = dogAges(d); if(a.best < 60) fresh++; if(a.worst < 60) freshW++; });
+  ds.forEach(d => { const a = dogAges(d); if(a.best < FRESH_S) fresh++; if(a.worst < FRESH_S) freshW++; });
   const busy = busyFrac(300) * 100, noCov = hs.filter(h => !h.has4g).length;
   const maxUse = Math.max(0, ...ds.map(d => airUsed(d, S.t) / 3600 * 100)), maxAll = Math.max(0, ...radios().map(d => airUsed(d, S.t) / 3600 * 100));
   let done = 0, tot2 = 0; for(const k in S.msgs){ const m = S.msgs[k]; if(S.t - m.ts > 120){ tot2++; const ok = hs.filter(h => m.got[h.id] !== undefined && m.got[h.id] - m.ts <= 120).length; done += ok / Math.max(1, hs.length); } }
   const late = hs.reduce((a, h) => a + h.chatLate, 0), heard = S.ext.filter(e => e.rssi >= sens() - 3);
   let sosK = '–'; const so = S.sos; if(so){ const others = hs.filter(h => h.id !== so.who); sosK = others.filter(h => so.got[h.id] !== undefined).length + ' / ' + others.length; }
-  const pc = v => v.toFixed(1).replace('.', ',') + ' %';
+  const pc = v => v.toFixed(1).replace('.', ',') + ' %', rx = Math.max(1, s.rxOK + s.rxCol + s.rxHd), lost = (s.rxCol + s.rxHd) / rx * 100;
   return [[pc(busy), 'Kanal upptagen, senaste 5 min, summa av alla sändare (ingen laglig gräns för totalen)', busy >= 10 ? 'st-warn' : ''],
-    [freshW + ' / ' + ds.length, 'Hundar med position yngre än 60 s hos sämsta jägare (värsta fallet)'], [fresh + ' / ' + ds.length, 'Hundar med position yngre än 60 s hos bästa jägare'],
-    [noCov + ' / ' + hs.length, 'Jägare utan 4G'], [pc((s.rxCol + s.rxHd) / Math.max(1, s.rxOK + s.rxCol + s.rxHd) * 100), 'Mottagningar förlorade, kollision eller sändande puck'],
+    [freshW + ' / ' + ds.length, 'Hundar med position yngre än 90 s hos sämsta jägare (värsta fallet)', ds.length ? qc(freshW / ds.length * 100) : ''], [fresh + ' / ' + ds.length, 'Hundar med position yngre än 90 s hos bästa jägare', ds.length ? qc(fresh / ds.length * 100) : ''],
+    [noCov + ' / ' + hs.length, 'Jägare utan 4G'], [pc(lost), 'Mottagningar förlorade, kollision eller sändande puck', qc(100 - lost)],
     [pc(maxUse), 'Högsta hundbudget, tak 6 %'], [pc(maxAll), 'Högsta sändartid per enhet senaste timmen, lagkrav 10 %', maxAll > 10 ? 'st-bad' : maxAll > 9 ? 'st-warn' : ''],
-    [String(s.noHear), 'Hundpaket som ingen hörde'], [tot2 ? Math.round(done / tot2 * 100) + ' %' : '–', 'Chat framme hos alla inom 2 min'], [String(late), 'Chat som kom sent'],
+    [String(s.noHear), 'Hundpaket som ingen hörde', qc(100 - s.noHear / Math.max(1, s.pos.sent) * 100)], [tot2 ? Math.round(done / tot2 * 100) + ' %' : '–', 'Chat framme hos alla inom 2 min', tot2 ? qc(done / tot2 * 100) : ''], [String(late), 'Chat som kom sent'],
     [String(s.replyFirst), 'Svar som kom före frågan'], [String(s.carTrips), 'Bilturer efter hund'],
     [P.teams ? heard.length + ' / ' + P.teams : '–', 'Andra lag inom 2 mil som hörs hos oss' + (P.teams ? ', belastning ca ' + pc(heard.reduce((a, e) => a + e.rate * .6, 0) * 100) + ', ' + pc(s.rxExt / Math.max(1, s.rxOK + s.rxCol + s.rxHd) * 100) + ' av mottagningarna förlorade på grund av dem' : '')],
-    [String(S.R.filter(n => n.kind === 'rep' || (n.kind === 'car' && n.isRep)).reduce((a, n) => a + n.relayed, 0)), 'Paket reläade av repeatrar'], [sosK, 'SOS (D86): framme hos övriga jägare']];
+    [String(S.R.filter(n => n.kind === 'rep' || (n.kind === 'car' && n.isRep)).reduce((a, n) => a + n.relayed, 0)), 'Paket reläade av repeatrar'], [sosK, 'SOS (D86): framme hos övriga jägare'],
+    [String(s.xpass), 'Främmande hundar som passerat marken'], [pc(s.rxX / rx * 100), 'Mottagningar förlorade på grund av främmande hundar', qc(100 - s.rxX / rx * 100)]];
 }
-function setArea(k, osm){ S.area = k; S.ov = new Int8Array(NG * NG); buildTerrain(osm); computeCoverage(); plCache.clear(); reset(); }
+/* Lagkravet för rutan överst i panelen: klass (ok, warn, bad), rubrik och raderna i siffror */
+function law(){
+  const L = S.law, dropped = S.nodes.reduce((a, n) => a + n.dropped, 0); let erpMax = -99, erpWho = '';
+  for(const n of txNodes()){ const e = erpDbm(n); if(e > erpMax){ erpMax = e; erpWho = n.name; } }
+  const dutyBad = L.peak > LAW_DUTY + .001, erpBad = erpMax > LAW_ERP_DBM + .001, near = L.cur >= 9 || L.peak >= 9 || (P.guard !== false && dropped > 0);
+  const other = P.teams ? Math.max((S.rH || 1 / 90 + 1 / 300) * toa(30), (S.rD || 1 / 25) * toa(24)) * 100 : null;
+  return {cls:dutyBad || erpBad ? 'bad' : near ? 'warn' : 'ok', head:dutyBad ? 'Utanför lagens gräns: sändtiden över 10 % per timme' : erpBad ? 'Utanför lagens gräns: sändeffekten över 500 mW e.r.p.' : near ? 'Inom lagen, men nära gränsen' : 'Inom lagen',
+    cur:L.cur, who:L.who, peak:L.peak, peakWho:L.peakWho, peakT:L.peakT, dutyBad, erpMax, erpBad, erpWho, guard:P.guard !== false, dropped, busy:busyFrac(300) * 100, other}; }
+/* Flyttar ett pass (låses där), en jägare eller en repeater, som när man drar dem på Ulfs karta */
+function moveNode(n, x, y){
+  n.x = Math.min(SIZE - 40, Math.max(40, x)); n.y = Math.min(SIZE - 40, Math.max(40, y)); n.dragged = true; plCache.clear();
+  if(n.kind === 'post'){ (P.pins = P.pins || {})[n.name] = {x:n.x, y:n.y}; n.pinned = true; n.walker = false; n.holdUntil = Infinity; if(S.hunt && S.hunt.stands) S.hunt.stands[n.id] = {x:n.x, y:n.y};
+    if(n.car && n.car.owner === n){ n.car.x = Math.min(SIZE - 40, Math.max(40, n.x + Math.cos(n.car.ang || 0) * (n.car.off || 80))); n.car.y = Math.min(SIZE - 40, Math.max(40, n.y + Math.sin(n.car.ang || 0) * (n.car.off || 80))); } }
+  if(n.kind === 'rep' && S.reps[n.ri]){ S.reps[n.ri].x = n.x; S.reps[n.ri].y = n.y; } }
+function setArea(k, osm, keep){ const old = S.ov; S.area = k; S.ov = keep && old && old.length === NG * NG ? old : new Int8Array(NG * NG); buildTerrain(osm); computeCoverage(); plCache.clear(); reset(); }
 function recalcCov(){ computeCoverage(); plCache.clear(); }
-return {NG, CS, SIZE, DT, COVER, AREAS, BREEDS, WX, SATDIV, P, S, OPEN, SPRUCE, CLEAR, BOG, ROCK, MIXED, ensureCfg, setArea, reset, step, recalcCov, covAt, inside,
-  hunters, dogs, dogAges, airUsed, watch, kpis, sosStart, sosEnd, clearPl:() => plCache.clear(), wxm, wxa};
+return {NG, CS, SIZE, DT, COVER, AREAS, BREEDS, WX, SATDIV, P, S, OPEN, SPRUCE, CLEAR, BOG, ROCK, MIXED, WATER, FRESH_S, ensureCfg, setArea, reset, step, recalcCov, covAt, inside,
+  hunters, dogs, dogAges, airUsed, watch, kpis, law, qc, moveNode, sosStart, sosEnd, clearPl:() => plCache.clear(), wxm, wxa};
 })();
 
 /* ---------- Simulatorn i appen: plats, OpenStreetMap, karta och panel ---------- */
 /* Förvalda platser (mitten av området). Allmänna skogs- och fjällområden, inte någons jaktmark. */
-const SIM_PLACES = {skane:{lat:55.4335, lng:13.3035}, smaland:{lat:57.0535, lng:14.555}, jamtland:{lat:63.1, lng:13.62}, fjall:{lat:67.9035, lng:18.555}};
+const SIM_PLACES = {skane:{lat:55.4335, lng:13.3035}, smaland:{lat:57.0535, lng:14.555}, jamtland:{lat:63.1, lng:13.62}, fjall:{lat:67.9035, lng:18.555}, dalar:{lat:67.2, lng:17.7}};
 const SIM_KEY = 'jk.sim';   // {area, at:{område:[lat, lng]}} bara på enheten
 const SIM_HALF = 1500;   // halva sidan i meter
 const sim = {shown:false, running:true, speed:60, acc:0, last:0, lastDraw:0, lastUi:0, raf:0, mode:null, area:'smaland', at:{}, osmNote:'', osmBusy:false, osmCache:{},
@@ -478,11 +601,12 @@ const simBounds = () => L.latLngBounds([simLL(0, simE.SIZE), simLL(simE.SIZE, 0)
 const simFit = () => map.fitBounds(simBounds(), {paddingTopLeft:[30, 30], paddingBottomRight:[70, bottomPad() + 30]});
 const simAllowed = () => typeof acctIsOwner === 'function' && acctIsOwner();
 
-/* Marktypen från OpenStreetMap: skog (barr eller löv/bland), buskmark som hygge, myr, hed och berg. Vatten och resten är öppen mark.
+/* Marktypen från OpenStreetMap: skog (barr eller löv/bland), buskmark som hygge, myr, hed och berg, vatten. Glaciär och resten är öppen mark.
    Ytor ritas i ordning så att myr och vatten inne i en skog vinner. Sumpskog (wetland=swamp) räknas som skog. */
 function simOsmClass(t){
   const E = simE;
-  if(t.natural === 'water' || t.natural === 'glacier') return [5, E.OPEN];
+  if(t.natural === 'water') return [5, E.WATER];
+  if(t.natural === 'glacier') return [5, E.OPEN];
   if(t.natural === 'wetland') return t.wetland === 'swamp' ? null : [4, E.BOG];
   if(/^(bare_rock|scree|heath|fell)$/.test(t.natural || '')) return [3, E.ROCK];
   if(t.natural === 'scrub') return [2, E.CLEAR];
@@ -538,7 +662,7 @@ function simOsmFetch(){
 function simLoad(){
   const gen = (sim.loadGen = (sim.loadGen || 0) + 1);
   sim.osmBusy = true; sim.osmNote = 'Hämtar skog och mark från OpenStreetMap …';
-  simE.S.masts = simE.AREAS[sim.area].masts.map(m => Object.assign({}, m)); simE.S.reps = [];
+  simE.S.masts = simE.AREAS[sim.area].masts.map(m => Object.assign({}, m)); simE.S.reps = []; simE.P.pins = {}; sim.pick = null;
   simE.setArea(sim.area, null); simRebuild();
   simOsmFetch().then(g => {
     if(gen !== sim.loadGen) return;
@@ -556,13 +680,15 @@ function simIcon(n){
   if(n.kind === 'dog'){ const no = n.idx + 1; return {cls:'pos-icon sim-dog', html:`<span class="pos-dot" style="background:${simDogColor(n.idx)}">🐕${no}</span><span class="pos-name">${simTxt(n.name)} · ${simTxt(simE.BREEDS[n.cfg.b].n)}</span>`, z:700}; }
   if(n.kind === 'car') return {cls:'sim-car' + (n.isRep ? ' rep' : ''), html:`<span>🚙</span>`, z:100, sz:22};
   if(n.kind === 'rep') return {cls:'sim-car rep', html:`<span>📡</span>`, z:100, sz:22};
+  if(n.kind === 'xdog') return {cls:'pos-icon sim-xdog', html:`<span class="pos-dot" style="background:#e64980">?</span>`, z:650, sz:24};
   const handler = n.kind === 'handler', ini = handler ? 'H' + (n.dog ? n.dog.idx + 1 : '') : 'P' + n.name.replace('Pass ', '');
   // Passkyttarna står vid passens nålar (som har namnet), så de får bara en bokstav och nummer. Röd ring = utan 4G.
   return {cls:'pos-icon' + (n.has4g ? '' : ' sim-no4g'), html:`<span class="pos-dot" style="background:${handler ? '#1a73e8' : '#c2410c'}">${simTxt(ini)}</span>${handler ? `<span class="pos-name">${simTxt(n.name)}${n.has4g ? '' : ' · utan 4G'}</span>` : ''}`, z:600};
 }
 function simMarker(n){
-  const ic = simIcon(n), sz = ic.sz || 32, sig = ic.cls + ic.html;
   let m = sim.mk[n.id];
+  if(n.kind === 'xdog' && !n.xa){ if(m){ sim.layer.removeLayer(m); delete sim.mk[n.id]; } return; }   // främmande hund utanför marken
+  const ic = simIcon(n), sz = ic.sz || 32, sig = ic.cls + ic.html;
   if(!m){ m = L.marker(simLL(n.x, n.y), {icon:L.divIcon({className:ic.cls, html:ic.html, iconSize:[sz, sz], iconAnchor:[sz / 2, sz / 2]}), zIndexOffset:ic.z, keyboard:false, interactive:false}).addTo(sim.layer); sim.mk[n.id] = m; m._sig = sig; return; }
   m.setLatLng(simLL(n.x, n.y));
   if(m._sig !== sig){ m.setIcon(L.divIcon({className:ic.cls, html:ic.html, iconSize:[sz, sz], iconAnchor:[sz / 2, sz / 2]})); m._sig = sig; }
@@ -627,6 +753,8 @@ function simDraw(){
 const simPct = v => v + ' %';
 /* Reglagen: [nyckel, etikett, typ (r reglage, c kryssruta, s val, n tal), min, max, steg, format, startar om] */
 const SIM_GROUPS = [
+  ['Marken', [['relief', 'Reliefhöjd (höjdskillnader i marken)', 'r', 20, 300, 10, simPct, 1, 'ter'], ['feat', 'Detaljstorlek (hur stora kullar och dalar är)', 'r', 30, 300, 10, simPct, 1, 'ter'],
+    ['valDepth', 'Dalarnas djup', 'r', 100, 900, 50, v => v + ' m', 1, 'ter', 'dalar'], ['valW', 'Dalarnas bredd', 'r', 3, 20, 1, simPct, 1, 'ter', 'dalar'], ['valBr', 'Förgrening, sidodalar', 'r', 0, 100, 10, simPct, 1, 'ter', 'dalar']], 'ter'],
   ['Hundarna', [['dogs', 'Hundar', 'r', 1, 15, 1, null, 1]], 'dogs'],
   ['Jaktlaget och jakten', [['hunt', 'Gå en jakt med såtar (av = fri rörelse)', 'c', 0, 0, 0, null, 1],
     ['satDiv', 'Indelning av marken i såtar', 's', [['0', 'Små såtar som flyttar sig'], ['1', '1: hela marken'], ['2ns', '2: norr och söder'], ['2ew', '2: väst och öst'], ['3ew', '3: väst, mitten och öst'], ['3ns', '3: norr, mitten och söder'], ['4', '4: fyra kvadranter']], 0, 0, null, 1],
@@ -640,13 +768,16 @@ const SIM_GROUPS = [
     ['chat', 'Chat, ett meddelande per jägare var', 'r', 60, 900, 30, v => v + ' s']], 'hunt'],
   ['Omgivningen: väder, mobilnät och andra lag', [['wx', 'Väder', 's', [['torr', 'Torrt'], ['regn', 'Regn'], ['sno', 'Snö'], ['tina', 'Tö och blötsnö']], 0, 0, null], ['wxk', 'Hur kraftigt', 'r', 0, 100, 10, simPct],
     ['thr', '4G-tröskel (RSRP), dBm', 'r', -125, -95, 1, null], ['teams', 'Andra aktiva lag inom 2 mil', 'r', 0, 40, 1, null, 1], ['teamMem', 'Deltagare per lag, medel', 'r', 1, 30, 1, null, 1],
-    ['teamDogs', 'Lösa hundar per lag, medel', 'r', 0, 10, 1, null, 1], ['bg', 'Annan trafik på bandet, andel förlorat', 'r', 0, 15, 1, simPct]], 'env'],
+    ['teamDogs', 'Lösa hundar per lag, medel', 'r', 0, 10, 1, null, 1], ['xdog', 'Främmande hundar som passerar marken (grannlag och okända), per timme', 'r', 0, 20, 1, v => v + ' / h', 1],
+    ['bg', 'Annan trafik på bandet, andel förlorat', 'r', 0, 15, 1, simPct]], 'env'],
   ['Teknik: radio och protokoll', [['prof', 'Radioprofil', 's', [['R', 'R (SF10), standard'], ['T', 'T (SF9)']], 0, 0, null, 1], ['tx', 'Sändeffekt, dBm', 'r', 10, 22, 1, null],
     ['dg', 'Hundens antennvinst, dBi', 'r', -10, 0, 1, null], ['hop', 'Hopp, hop_limit', 'r', 0, 4, 1, null], ['relay', 'Vidaresänd bara när någon saknar 4G (D41)', 'c', 0, 0, 0, null],
-    ['cad', 'Lyssna före sändning (CAD)', 'c', 0, 0, 0, null], ['seed', 'Slumptal (seed)', 'n', 1, 99999, 1, null, 1]], 'tech']];
+    ['guard', 'Budgetvakt på (stoppar sändning vid gränsen). Av = testa utan skydd och se om lagen bryts', 'c', 0, 0, 0, null],
+    ['cad', 'Lyssna före sändning (CAD), på som standard i v1 (Q27, ej bekräftat på RAK4631)', 'c', 0, 0, 0, null], ['seed', 'Slumptal (seed)', 'n', 1, 99999, 1, null, 1]], 'tech']];
 const SIM_CTL = Object.fromEntries(SIM_GROUPS.flatMap(g => g[1]).map(c => [c[0], c]));
 function simCtlHtml(c){
   const [k, l, t, min, max, st, f] = c, v = simE.P[k], id = 'sim-' + k;
+  if(c[9] && c[9] !== sim.area) return '';
   if(t === 'c') return `<label class="sim-check"><input type="checkbox" id="${id}" data-sk="${k}"${v ? ' checked' : ''}> ${simTxt(l)}</label>`;
   if(t === 's') return `<label class="sim-row" for="${id}"><span>${simTxt(l)}</span><select id="${id}" data-sk="${k}">${min.map(o => `<option value="${simTxt(o[0])}"${String(v) === o[0] ? ' selected' : ''}>${simTxt(o[1])}</option>`).join('')}</select></label>`;
   if(t === 'n') return `<label class="sim-row" for="${id}"><span>${simTxt(l)}</span><input type="number" id="${id}" data-sk="${k}" min="${min}" max="${max}" step="${st}" value="${v}"></label>`;
@@ -661,7 +792,7 @@ function simDogCfgHtml(){
 function simPaneHtml(){
   if(!simAllowed()) return '<p class="note">Jaktsimulatorn finns bara för appens ägare.</p>';
   const A = simE.AREAS;
-  return `<p class="note" style="margin-top:0">Simulerar en jakt på ett område om 3 × 3 km med hundpejlens LoRa-protokoll. Den testar logik och belastning, inte verklig räckvidd. Modell: Ulfs jaktsimulator (beslut D1–D89).</p>
+  return `<p class="note" style="margin-top:0">Simulerar en jakt på ett område om 3 × 3 km med hundpejlens LoRa-protokoll. Den testar logik och belastning, inte verklig räckvidd. Modell: Ulfs jaktsimulator, version 17 december kl. 22.22 (beslut D1–D89).</p>
   <div class="sim-places" role="group" aria-label="Plats">${Object.keys(A).map(k => `<button type="button" class="btn sim-place" data-sim="area" data-a="${k}" aria-pressed="${k === sim.area}"><b>${simTxt(A[k].label)}</b><span>${simTxt(A[k].sub)}</span></button>`).join('')}</div>
   <p class="note" id="simOsm"></p>
   <div class="sim-bar">
@@ -675,38 +806,44 @@ function simPaneHtml(){
     <button type="button" class="btn" data-sim="mode" data-m="move" aria-pressed="false">Flytta området</button>
     <button type="button" class="btn" data-sim="mode" data-m="mast" aria-pressed="false">Ny mast</button>
     <button type="button" class="btn" data-sim="mode" data-m="rep" aria-pressed="false">Ny repeater (8 m)</button>
+    <button type="button" class="btn" data-sim="mode" data-m="pin" aria-pressed="false">Flytta pass, jägare och repeatrar</button>
+    <button type="button" class="btn" data-sim="pins" title="Släpp alla pass fria så att simulatorn placerar dem igen">Släpp pass</button>
     <button type="button" class="btn" data-sim="osm">Hämta igen</button>
   </div>
   <p class="note" id="simModeNote" hidden></p>
   <label class="sim-check"><input type="checkbox" data-sim="cov" id="simShowCov"${sim.showCov ? ' checked' : ''}> Visa 4G-täckning (mörkt = ingen, gult = marginell)</label>
   <label class="sim-check"><input type="checkbox" data-sim="ter" id="simShowTer"${sim.showTer ? ' checked' : ''}> Visa marktypen som modellen räknar med</label>
   <p class="note" id="simTerLegend"></p>
-  <h3 class="sec">Mätvärden</h3><div class="sim-kpis" id="simKpi"></div>
+  <h3 class="sec">Lagkrav och mätvärden</h3><div class="sim-law" id="simLaw" role="status" aria-live="polite"></div>
+  <p class="note">Färgkod: <span class="st-good">grön 98 % eller mer</span>, <span class="st-warn">gul 50–98 %</span>, <span class="st-bad">röd under 50 %</span>. Färsk position = yngre än 90 s, mätt över hela körningen (första 2 minuterna räknas inte).</p>
+  <div class="sim-kpis" id="simKpi"></div>
   <p class="note" id="simHunt"></p>
   <h3 class="sec">Hundar</h3><div class="sim-scroll" id="simDogs"></div>
   <h3 class="sec">Jägare</h3><div class="sim-scroll sim-tall" id="simHun"></div>
   <h3 class="sec">SOS (D86, D87)</h3>
   <div class="sim-bar"><select id="simSosWho" aria-label="Vem utlöser SOS"></select><button type="button" class="btn sos-btn" data-sim="sos">Utlös SOS</button><button type="button" class="btn" data-sim="sett">Sett</button></div>
   <p class="note" id="simSos"></p>
-  ${SIM_GROUPS.map(g => `<details class="sim-grp" data-g="${g[2]}"><summary>${simTxt(g[0])}</summary>${g[2] === 'dogs' ? simCtlHtml(g[1][0]) + `<div class="sim-scroll" id="simDogCfg">${simDogCfgHtml()}</div>` : g[1].map(simCtlHtml).join('')}${g[2] === 'env' ? '<p class="note" id="simWx"></p><div id="simMasts"></div>' : ''}${g[2] === 'hunt' ? '<div class="sim-scroll" id="simReps"></div>' : ''}</details>`).join('')}
+  ${SIM_GROUPS.map(g => `<details class="sim-grp" data-g="${g[2]}"><summary>${simTxt(g[0])}</summary>${g[2] === 'dogs' ? simCtlHtml(g[1][0]) + `<div class="sim-scroll" id="simDogCfg">${simDogCfgHtml()}</div>` : g[1].map(simCtlHtml).join('')}${g[2] === 'env' ? '<p class="note" id="simWx"></p><div id="simMasts"></div>' : ''}${g[2] === 'ter' ? '<p class="note" id="simTerr"></p>' : ''}${g[2] === 'hunt' ? '<div class="sim-scroll" id="simReps"></div>' : ''}</details>`).join('')}
   <details class="sim-grp"><summary>Chat</summary><div class="sim-log" id="simChat"></div></details>
   <details class="sim-grp" open><summary>Logg</summary><div class="sim-log" id="simLog"></div></details>
   <details class="sim-grp"><summary>Vad modellen gör och inte gör</summary><ul class="note">
-    <li>Marktypen inne i området kommer från OpenStreetMap. Hyggen finns sällan där och räknas då som skog. Höjden är påhittad, så räckvidden bakom berg stämmer inte med platsen. Utanför området är allt påhittat.</li>
+    <li>Marktypen inne i området kommer från OpenStreetMap. Hyggen finns sällan där och räknas då som skog. Vatten dämpar inte, och pass och förare placeras på land. Höjden är påhittad, så räckvidden bakom berg stämmer inte med platsen. Utanför området är allt påhittat. Svarar inte OpenStreetMap används Ulfs påhittade mark med sjöar och vattendrag.</li>
     <li>Radio: fri rymd eller tvåstrålemodell, en knivegg för höjden, dämpning per meter skog och slumpmässig fädning. Mottagarkänslighet −132 dBm i R och −129 dBm i T.</li>
     <li>Kollision: ett paket tappas om ett annat med mindre än 6 dB lägre styrka överlappar hos mottagaren, eller om mottagaren själv sänder.</li>
-    <li>Protokoll: rörelsestyrd sändning och golv, stilla hund, budgetvakt, vidaresändning, prioritet (D81), chat i högst 6 delar (D82, D88), SOS var 30 s (D86, D87), CAD och molnet med 2 s fördröjning för telefoner med 4G.</li>
+    <li>Protokoll: rörelsestyrd sändning och golv, stilla hund, budgetvakt (kan stängas av), vidaresändning, prioritet (D81), chat i högst 6 delar (D82, D88), SOS var 30 s (D86, D87), CAD och molnet med 2 s fördröjning för telefoner med 4G.</li>
+    <li>Lagkravet räknas per sändare: högst 10 % sändtid per timme och 500 mW e.r.p. i 869,40–869,65 MHz (PTSFS 2025:1, 146 §). Att gränsen gäller per sändare följer gängse praxis, ej bekräftat av jurist eller PTS.</li>
+    <li>Främmande hundar (grannlag och okända) korsar marken då och då med annan jakt-id (D22). De tar sändtid och ger kollisioner men läses och vidaresänds inte.</li>
     <li>Inte med: samlingspaket, kommandopaket, kvittens och STOP, hundens mottagning, riktiga vägar och jägarnas verkliga rörelser. Reläerna vet alltid om någon saknar 4G, vilket gör siffrorna något för goda.</li>
   </ul></details>`;
 }
 function simRenderPane(){ const p = $('#paneSim'); if(!p) return; p.innerHTML = simPaneHtml(); sim.built = simAllowed(); simModeSync(); simUi(); }
 function simModeSync(){
   $$('#paneSim [data-sim="mode"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.m === sim.mode)));
-  const n = $('#simModeNote'); if(n){ n.hidden = !sim.mode; n.textContent = sim.mode === 'move' ? 'Tryck på kartan där området ska ligga.' : sim.mode === 'mast' ? 'Tryck på kartan där masten ska stå (40 m).' : sim.mode === 'rep' ? 'Tryck på kartan där repeatern ska stå.' : ''; }
+  const n = $('#simModeNote'); if(n){ n.hidden = !sim.mode; n.textContent = sim.mode === 'move' ? 'Tryck på kartan där området ska ligga.' : sim.mode === 'mast' ? 'Tryck på kartan där masten ska stå (40 m).' : sim.mode === 'rep' ? 'Tryck på kartan där repeatern ska stå.'
+    : sim.mode === 'pin' ? (sim.pick ? `Tryck där ${sim.pick.name} ska stå. Ett pass låses där tills du trycker Släpp pass.` : 'Tryck nära passet, jägaren eller repeatern som ska flyttas.') : ''; }
 }
 const simFmtTime = t => [t / 3600, t % 3600 / 60, t % 60].map(v => String(Math.floor(v)).padStart(2, '0')).join(':');
 const simFmtAge = a => a === Infinity ? '–' : a < 120 ? Math.round(a) + ' s' : Math.round(a / 60) + ' min';
-const simClsAge = a => a < 45 ? 'st-good' : a < 120 ? 'st-warn' : 'st-bad';
 const simKm = v => (v / 1000).toFixed(1).replace('.', ',') + ' km';
 /* Uppdaterar det som ändras medan simuleringen går (en gång i sekunden) */
 function simUi(){
@@ -719,15 +856,32 @@ function simUi(){
   const pl = $('#simPlay'); if(pl) pl.textContent = sim.running ? 'Paus' : 'Fortsätt';
   set('simOsm', simTxt(sim.osmNote));
   set('simTerLegend', sim.showTer ? E.COVER.map((c, i) => `<span class="sim-sw" style="background:rgb(${c.c.join(',')})"></span>${simTxt(c.n)} ${Math.round(S.cover[i] * 100)} %`).join(' · ') : '');
+  { const w = E.law(), f1 = v => v.toFixed(1).replace('.', ','), box = $('#simLaw');
+    if(box){ box.className = 'sim-law ' + w.cls;
+      box.innerHTML = `<b class="big">${simTxt(w.head)}</b>` +
+        `<div>Sändtid, högsta sändare senaste timmen: <b>${f1(w.cur)} %</b>${w.who ? ' (' + simTxt(w.who) + ')' : ''}. Gräns: <b>10 %</b> per sändare och timme.</div>` +
+        `<div>Högsta under hela körningen: <b class="${w.dutyBad ? 'st-bad' : ''}">${f1(w.peak)} %</b>${w.peakWho ? ' (' + simTxt(w.peakWho) + ' kl. ' + simFmtTime(w.peakT) + ')' : ''}. ${w.dutyBad ? 'Gränsen har passerats.' : 'Gränsen har inte passerats.'}</div>` +
+        `<div>Sändeffekt, högsta: <b class="${w.erpBad ? 'st-bad' : ''}">${f1(w.erpMax)} dBm e.r.p. (${Math.round(Math.pow(10, w.erpMax / 10))} mW)</b>${w.erpWho ? ' (' + simTxt(w.erpWho) + ')' : ''}. Gräns: 500 mW (27 dBm). Förutsätter att inställd effekt är effekt vid antennen.</div>` +
+        `<div>Budgetvakt: <b>${w.guard ? 'på' : 'AV'}</b>. Paket den har stoppat: <b class="${w.dropped > 0 ? 'st-warn' : ''}">${w.dropped}</b>${w.guard && w.dropped > 0 ? '. Efterfrågan nådde gränsen, och gränsen håller bara tack vare vakten.' : '.'}</div>` +
+        `<div>Kanalen totalt (alla sändare, även andra lag), senaste 5 min: <b>${f1(w.busy)} %</b>. Lagen sätter ingen gräns på summan, bara på varje sändare, men hög last ger kollisioner.</div>` +
+        (w.other !== null ? `<div>Andra lag: varje sändare sänder ca ${f1(w.other)} % av tiden (egna meddelanden), ${w.other < 10 ? 'under' : 'över'} 10 %.</div>` : '') +
+        `<div class="muted">Regel: 869,40–869,65 MHz, 500 mW e.r.p., sändtid högst 10 % per timme (PTSFS 2025:1, 146 §; ERC/REC 70-03). Hundarnas egen konstruktionsgräns är 6 % (D10).</div>`; } }
   set('simKpi', E.kpis().map(x => `<div class="sim-kpi"><b class="${x[2] || ''}">${simTxt(x[0])}</b><span>${simTxt(x[1])}</span></div>`).join(''));
+  { const t = S.terr, fm = v => Math.round(v).toLocaleString('sv-SE');
+    if(t) set('simTerr', simTxt(`I meter: 90 % av marken ligger inom ${fm(t.span)} m höjdskillnad (lägsta ${fm(t.hmin)} m, högsta ${fm(t.hmax)} m över havet). Vid 100 % relief är det normala för förvalet ${fm(t.bspan)} m. Typisk lutning ${t.slMean.toFixed(1).replace('.', ',')}°, och de brantaste 5 % är brantare än ${t.slHi.toFixed(0)}°. Ungefär ${t.wl >= 1000 ? (t.wl / 1000).toFixed(1).replace('.', ',') + ' km' : fm(t.wl) + ' m'} mellan kullarnas toppar i sidled.`
+      + (S.area === 'dalar' ? ` Dalbotten ligger upp till ${fm(E.P.valDepth * 1.15)} m under kammarna, de flesta dalar ${fm(E.P.valDepth * .4)}–${fm(E.P.valDepth * .8)} m.` : '')
+      + ` Vatten: ${Math.round(S.cover[E.WATER] * 100)} % av området${S.osm ? ', från OpenStreetMap' : (S.lakeList.length ? `, ${S.lakeList.length} påhittade sjöar` : '') + (S.riverCells ? ' och påhittade vattendrag' : '')}. Höjden är påhittad.`)); }
   const H = S.hunt;
   set('simHunt', simTxt(H && H.on ? (H.phase === 'klar' ? `Jaktpasset är slut efter ${H.n} såtar.` : `Såt ${H.n} av ${E.P.sat}, ${({transport:'uppställning', drev:'drev', samling:'samling'})[H.phase]}.`) : 'Fri rörelse utan såtar.'));
   const hs = E.hunters(), mode = {run:'springer', rest:'vilar', follow:'i koppel', stand:'står', search:'söker'};
-  set('simDogs', `<table class="sim-tbl"><thead><tr><th>Hund</th><th>Läge</th><th>Till närmsta jägare</th><th>Från föraren</th><th>Sträcka</th><th>Bästa ålder</th><th>Sämsta ålder</th><th>Väg</th><th>Sända</th><th>Timbudget</th></tr></thead><tbody>${E.dogs().map(d => {
-    const a = E.dogAges(d), near = hs.length ? Math.min(...hs.map(h => Math.hypot(h.x - d.x, h.y - d.y))) : 0, use = E.airUsed(d, S.t) / 36;
-    return `<tr><td><span class="sim-sw" style="background:${simDogColor(d.idx)}"></span>${simTxt(d.name)} <span class="muted">${simTxt(E.BREEDS[d.cfg.b].n)}</span></td><td>${mode[d.mode] || simTxt(d.mode)}</td><td>${Math.round(near)} m</td><td>${Math.round(Math.hypot(d.handler.x - d.x, d.handler.y - d.y))} m</td><td>${simKm(d.odo)}</td><td class="${simClsAge(a.best)}">${simFmtAge(a.best)}</td><td class="${simClsAge(a.worst)}">${simFmtAge(a.worst)}</td><td>${simTxt(a.via)}</td><td>${d.txN.pos}</td><td class="${use > 5.5 ? 'st-warn' : ''}">${use.toFixed(1).replace('.', ',')} %</td></tr>`; }).join('')}</tbody></table>`);
-  set('simHun', `<table class="sim-tbl"><thead><tr><th>Jägare</th><th>4G</th><th>Sända</th><th>Reläade</th><th>Timbudget</th><th>Chat mottagen</th><th>Kom sent</th></tr></thead><tbody>${hs.map(h => { const use = E.airUsed(h, S.t) / 36;
-    return `<tr><td>${h.kind === 'handler' ? `<b>${simTxt(h.name)}</b>` : simTxt(h.name) + (h.tower ? ' (torn)' : '')}</td><td class="${h.has4g ? 'st-good' : 'st-bad'}">${h.has4g ? 'ja' : 'nej'}</td><td>${h.txN.hpos + h.txN.chat + h.txN.sos}</td><td>${h.relayed}</td><td>${use.toFixed(1).replace('.', ',')} %</td><td>${h.chatGot}</td><td class="${h.chatLate ? 'st-warn' : ''}">${h.chatLate}</td></tr>`; }).join('')}</tbody></table>`);
+  const share = (a, b) => b ? {cls:E.qc(a / b * 100), txt:Math.round(a / b * 100) + ' %'} : {cls:'', txt:'–'};
+  set('simDogs', `<table class="sim-tbl"><thead><tr><th>Hund</th><th>Läge</th><th>Till närmsta jägare</th><th>Från föraren</th><th>Sträcka</th><th>Längst ut</th><th>Bästa ålder</th><th>Sämsta ålder</th><th>Färsk hos bästa</th><th>Färsk hos sämsta</th><th>Väg</th><th>Sända</th><th>Timbudget</th></tr></thead><tbody>${E.dogs().map(d => {
+    const a = E.dogAges(d), near = hs.length ? Math.min(...hs.map(h => Math.hypot(h.x - d.x, h.y - d.y))) : 0, use = E.airUsed(d, S.t) / 36, fb = share(d.fb || 0, d.fs), fw = share(d.fw || 0, d.fs);
+    return `<tr><td><span class="sim-sw" style="background:${simDogColor(d.idx)}"></span>${simTxt(d.name)} <span class="muted">${simTxt(E.BREEDS[d.cfg.b].n)}</span></td><td>${mode[d.mode] || simTxt(d.mode)}</td><td>${Math.round(near)} m</td><td>${Math.round(Math.hypot(d.handler.x - d.x, d.handler.y - d.y))} m</td><td>${simKm(d.odo)}</td><td>${simKm(d.maxH)}</td><td>${simFmtAge(a.best)}</td><td>${simFmtAge(a.worst)}</td><td class="${fb.cls}">${fb.txt}</td><td class="${fw.cls}">${fw.txt}</td><td>${simTxt(a.via)}</td><td>${d.txN.pos}</td><td class="${use > 5.5 ? 'st-warn' : ''}">${use.toFixed(1).replace('.', ',')} %</td></tr>`; }).join('')}</tbody></table>`);
+  { const old = Object.values(S.msgs).filter(m => S.t - m.ts > 120).slice(-300);
+    set('simHun', `<table class="sim-tbl"><thead><tr><th>Jägare</th><th>4G</th><th>Sända</th><th>Reläade</th><th>Timbudget</th><th>Chat mottagen</th><th>Chat fått</th><th>Hundposition färsk</th><th>Kom sent</th></tr></thead><tbody>${hs.map(h => { const use = E.airUsed(h, S.t) / 36,
+      cq = share(old.filter(m => h.chatLog.has(m.id)).length, old.length), fq = share(h.ff || 0, h.fs);
+      return `<tr><td>${h.kind === 'handler' ? `<b>${simTxt(h.name)}</b>` : simTxt(h.name) + (h.tower ? ' (torn)' : '')}</td><td class="${h.has4g ? 'st-good' : 'st-bad'}">${h.has4g ? 'ja' : 'nej'}</td><td>${h.txN.hpos + h.txN.chat + h.txN.sos}</td><td>${h.relayed}</td><td>${use.toFixed(1).replace('.', ',')} %</td><td>${h.chatGot}</td><td class="${cq.cls}">${cq.txt}</td><td class="${fq.cls}">${fq.txt}</td><td class="${h.chatLate ? 'st-warn' : ''}">${h.chatLate}</td></tr>`; }).join('')}</tbody></table>`); }
   { const sel = $('#simSosWho'); if(sel && sel.options.length !== hs.length){ const cur = sel.value; sel.innerHTML = hs.map(h => `<option value="${h.id}">${simTxt(h.name)}</option>`).join(''); if([...sel.options].some(o => o.value === cur)) sel.value = cur; } }
   { const so = S.sos; let txt = 'Ingen SOS aktiv.';
     if(so){ const others = hs.filter(h => h.id !== so.who), got = others.filter(h => so.got[h.id] !== undefined), first = got.length ? Math.min(...got.map(h => so.got[h.id] - so.t0)) : null;
@@ -774,6 +928,12 @@ map.on('click', e => {
   const S = simE.S;
   if(sim.mode === 'move'){ sim.at[sim.area] = [e.latlng.lat, e.latlng.lng]; sim.mode = null; simSave(); simModeSync(); simLoad(); simFit(); return; }
   const p = simXY(e.latlng);
+  if(sim.mode === 'pin'){
+    if(!sim.pick){ let b = null, bd = 200;
+      S.nodes.filter(n => n.kind === 'handler' || n.kind === 'post' || n.kind === 'rep').forEach(n => { const d = Math.hypot(n.x - p.x, n.y - p.y) - (n.kind === 'post' ? 30 : 0); if(d < bd){ bd = d; b = n; } });
+      if(!b){ toast('Inget pass, ingen jägare eller repeater nära där du tryckte.'); return; } sim.pick = b; simModeSync(); return; }
+    if(!simE.inside(p.x, p.y)){ toast('Det måste vara inne i området.'); return; }
+    simE.moveNode(sim.pick, p.x, p.y); sim.pick = null; simModeSync(); simDraw(); simUi(); return; }
   if(sim.mode === 'mast'){ S.masts.push({x:p.x, y:p.y, h:40}); simE.recalcCov(); simRebuild(); }
   else if(sim.mode === 'rep'){ if(!simE.inside(p.x, p.y)){ toast('Repeatern måste stå inne i området.'); return; } S.reps.push({x:Math.min(2950, Math.max(50, p.x)), y:Math.min(2950, Math.max(50, p.y))}); simE.reset(); simRebuild(); }
   simUi();
@@ -783,7 +943,8 @@ function simCtlChanged(el){
   let v = el.type === 'checkbox' ? el.checked : (c[2] === 'r' || c[2] === 'n') ? +el.value : el.value;
   if(c[2] === 'n' && !(v >= c[3] && v <= c[4])) return;
   P[k] = v; const o = $('#sim-' + k + '-o'); if(o) o.textContent = c[6] ? c[6](v) : v;
-  if(c[7]){ simE.reset(); if(k === 'dogs'){ const dc = $('#simDogCfg'); if(dc) dc.innerHTML = simDogCfgHtml(); } simRebuild(); }
+  if(c[8] === 'ter'){ simE.setArea(sim.area, simE.S.osm, true); simRebuild(); }   // ny höjd med samma mark, master och repeatrar
+  else if(c[7]){ simE.reset(); if(k === 'dogs'){ const dc = $('#simDogCfg'); if(dc) dc.innerHTML = simDogCfgHtml(); } simRebuild(); }
   else if(k === 'thr' || k === 'wx' || k === 'wxk'){ simE.clearPl(); simDrawOverlays(); }
   else if(k === 'tx' || k === 'dg') simE.clearPl();
   simUi();
@@ -809,7 +970,8 @@ function simDogChanged(el){
     else if(a === 'play') sim.running = !sim.running;
     else if(a === 'reset'){ simE.reset(); simRebuild(); }
     else if(a === 'fit') simFit();
-    else if(a === 'mode'){ sim.mode = sim.mode === b.dataset.m ? null : b.dataset.m; simModeSync(); if(sim.mode && !isDesktop()) setSheet('peek'); }
+    else if(a === 'mode'){ sim.mode = sim.mode === b.dataset.m ? null : b.dataset.m; sim.pick = null; simModeSync(); if(sim.mode && !isDesktop()) setSheet('peek'); }
+    else if(a === 'pins'){ simE.P.pins = {}; sim.pick = null; simE.reset(); simRebuild(); simModeSync(); }
     else if(a === 'osm'){ delete sim.osmCache[simCenter().map(v => v.toFixed(4)).join(',')]; simLoad(); }
     else if(a === 'sos'){ const n = simE.hunters().find(h => h.id === +($('#simSosWho') || {}).value); if(n) simE.sosStart(n); }
     else if(a === 'sett') simE.sosEnd();
