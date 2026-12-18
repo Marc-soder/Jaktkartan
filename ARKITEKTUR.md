@@ -112,10 +112,10 @@ Format: egna viktiga funktioner → vad den använder från andra filer.
 - `sim.js` Jaktsimulatorn, bara för appens ägare (menyraden `#tab-sim`, sidan `#paneSim`). `simE` är Ulfs modell (hoppgräns per pakettyp i `HOP_MAX`, repeatrar och bilar undantagna för hundposition)
   (används med tillstånd, se `TREDJEPART.md`) i en egen closure: terräng, radio, rörelse och LoRa-protokollet i meter i ett
   område om 3 × 3 km, och lagkravet (`law`), främmande hundar och att flytta pass (`moveNode`, låsta pass i `P.pins`). Resten ritar på appens karta (`sim.layer`) och bygger panelen: `simShow` (från `showPane`, ritar bara medan sidan är öppen),
-  `simTick` (räknar tio gånger i sekunden även på andra sidor, stannar vid `sim.until`), `simLogFile`/`simSaveLog` (loggfilen, via `download`), `simNavSync` (från `drawerOpen`), `simLoad`, `simOsmGrid` (marktyp per ruta ur Overpass-svaret),
+  `simTick` (räknar tio gånger i sekunden även på andra sidor, stannar vid `sim.until` eller när jakten är slut, `simReached`), `simLogFile`/`simSaveLog` (loggfilen, via `download`), `simNavSync` (från `drawerOpen`), `simLoad`, `simOsmGrid` (marktyp per ruta ur Overpass-svaret),
   `simDraw`, `simUi` → acct (`acctIsOwner`), src.html (`map`, `nav`, `setTab`, `pinSvg`, `pinGeom`, `pinLook`, `typeById`,
   `setSheet`, `toast`, `download`). Rör inga data i molnet. Platserna i `SIM_PLACES` är allmänna skogs- och fjällområden, ingen jaktmark.
-  Nät: overpass-api.de. Tester i `tests/test2.js` (Jaktsimulatorn).
+  Nät: Overpass i tur och ordning (`SIM_OVERPASS`: overpass-api.de, overpass.kumi.systems, overpass.private.coffee). Tester i `tests/test2.js` (Jaktsimulatorn).
 
 Utanför INJECT: `src/sw.js` (service worker, cacharna `jk-app-<version>`, `jk-libs-v1`, `jk-tiles-v1`),
 `src/rules.js`, `src/lint.js`, `src/minify.js`.
