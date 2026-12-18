@@ -294,6 +294,12 @@ svarade i Q23 att meddelanden inte delas i version 1.
 Testkörningar (ägaren 2026-12-18): Start och Stopp, Stanna vid 1–24 h simulerad tid och hastigheten Så fort det går.
 Simuleringen räknas också när ägaren är på andra sidor i appen, men Android pausar appen när skärmen släcks. Spara logg ger en
 JSON-fil (inställningar, mätvärden varje minut, hela loggen och läget vid slutet) som ägaren laddar upp i chatten för analys.
+Valet Stanna när jakten är slut stoppar när sista såten är klar. Om huvudservern för Overpass inte svarar frågas två speglar.
+
+4G i randzonen (0–8 dB över tröskeln): Ulfs modell lottade om täckningen var 30:e sekund per telefon, vilket gav cirka 280
+byten på 8 timmar med 6 jägare. Nu lottas den om var 5:e minut per telefon (`G4_HOLD`, ägaren 2026-12-18 ville ha det
+verklighetstroget). 5 minuter är ett antagande: mät i fälttestet hur ofta en telefon som står still byter, och ändra `G4_HOLD`.
+Avviker från Ulfs modell och behöver stämmas av med honom.
 
 ### Nästa steg (fråga ägaren först)
 - Riktig höjd från Lantmäteriets höjddata (kräver beställning på Geotorget).

@@ -164,7 +164,7 @@ async function mkPage(browser, who, hash, opts){
     if(u.includes('api.open-meteo.com') && u.includes('hourly=')){ fcUrls.push(u); return fcFail ? r.fulfill({status:500, body:''}) : r.fulfill({status:200, contentType:'application/json', headers:{'Access-Control-Allow-Origin':'*'}, body:fcBody(u)}); }
     if(u.includes('api.open-meteo.com')) return r.fulfill({status:200, contentType:'application/json', headers:{'Access-Control-Allow-Origin':'*'}, body:JSON.stringify({current:{wind_speed_10m:3, wind_direction_10m:270, wind_gusts_10m:5}})});
     if(u.startsWith('file:') || u.includes('localhost:8765')) return r.continue();
-    if(u.includes('overpass-api.de')){ osmUrls.push(u); return osmFail ? r.fulfill({status:504, body:''}) : r.fulfill({status:200, contentType:'application/json', headers:{'Access-Control-Allow-Origin':'*'}, body:osmBody()}); }
+    if(/overpass-api\.de|overpass\.kumi\.systems|overpass\.private\.coffee/.test(u)){ osmUrls.push(u); return osmFail === true || (osmFail === 'first' && osmUrls.length === 1) ? r.fulfill({status:504, body:''}) : r.fulfill({status:200, contentType:'application/json', headers:{'Access-Control-Allow-Origin':'*'}, body:osmBody()}); }
     if(u.includes('fonts.')) return r.abort();
     return r.fulfill({status:200, contentType:'image/png', body:tile}); });
   if(native) await ctx.addInitScript(NATIVE);
@@ -2320,6 +2320,13 @@ async function inviteRevokeAll(){
         const ok = h.pos === 0 && h.hpos === 1 && h.chat === 4 && h.sos === 4 && E.hopFor('pos') === 0 && E.hopFor('hpos') === 1 && E.hopFor('chat') === 4;
         P.hop = 2; const cap = E.hopFor('chat') === 2 && E.hopFor('hpos') === 1 && E.hopFor('sos') === 4; P.hop = keep; return ok && cap; }),
       'jaktsimulator: hopptabellen följer besluten (hund 0, jägare 1, chatt 4, SOS 4) och reglaget är ett tak');
+    check(await SO.evaluate(() => { const E = __fk.simE, S = E.S, th = E.P.thr + E.wxa('cov');
+        const k = [...S.rsrp.keys()].find(i => S.ov[i] !== 1 && S.ov[i] !== 2 && S.rsrp[i] >= th && S.rsrp[i] < th + 8); if(k === undefined) return 'ingen randruta';
+        const x = (k % E.NG + .5) * E.CS, y = (Math.floor(k / E.NG) + .5) * E.CS; let sw = 0, minGap = 1e9;
+        for(let id = 1; id <= 20; id++){ let prev = E.has4gT({id, x, y}, 0), last = -1; for(let t = 10; t <= 7200; t += 10){ const v = E.has4gT({id, x, y}, t);
+          if(v !== prev){ sw++; if(last >= 0) minGap = Math.min(minGap, t - last); last = t; prev = v; } } }
+        return E.G4_HOLD === 300 && sw > 0 && sw <= 20 * 24 && minGap >= 300 ? true : sw + ' byten, kortast ' + minGap + ' s'; }) === true,
+      'jaktsimulator: i randzonen för 4G lottas täckningen om högst var 5:e minut per telefon');
     await SO.selectOption('#simSpeed', '600');
     check(await waitFor(() => SO.evaluate(() => document.querySelectorAll('.sim-dog').length === 2 && document.querySelectorAll('.pin-icon .pin-label').length >= 1)),
       'jaktsimulator: hundar och utplacerade pass ritas på kartan med appens markörer');
@@ -2370,8 +2377,13 @@ async function inviteRevokeAll(){
     const mapBox = await SO.locator('#map').boundingBox(); await SO.mouse.click(mapBox.x + mapBox.width * .62, mapBox.y + mapBox.height * .45);
     check(await waitFor(() => osmUrls.length === 1) && await SO.evaluate(() => { const a = JSON.parse(localStorage.getItem('jk.sim')); return a.area === 'smaland' && Array.isArray(a.at.smaland) && Math.abs(a.at.smaland[0] - 57.0535) > 1e-4; }), 'jaktsimulator: området flyttas dit man trycker och platsen sparas på enheten');
     // OpenStreetMap svarar inte: modellens påhittade skog och simuleringen går ändå
-    osmFail = true; await SO.click('[data-sim="osm"]');
+    osmFail = true; osmUrls.length = 0; await SO.click('[data-sim="osm"]');
     check(await waitFor(() => SO.evaluate(() => /kunde inte hämtas/.test(document.querySelector('#simOsm')?.textContent || ''))) && await simRunning(SO) && await SO.evaluate(() => __fk.simE.S.osm === null && __fk.simE.S.cover[__fk.simE.WATER] > 0), 'jaktsimulator: utan svar från OpenStreetMap används påhittad skog med sjöar och vattendrag, och simuleringen går');
+    check(osmUrls.length === 3 && /overpass-api\.de/.test(osmUrls[0]) && /overpass\.kumi\.systems/.test(osmUrls[1]) && /overpass\.private\.coffee/.test(osmUrls[2]), 'jaktsimulator: alla tre Overpass-servrarna frågas innan påhittad skog används');
+    // Huvudservern svarar inte men spegeln gör det
+    osmFail = 'first'; osmUrls.length = 0; await SO.click('[data-sim="osm"]');
+    check(await waitFor(() => SO.evaluate(() => /Mark från OpenStreetMap/.test(document.querySelector('#simOsm')?.textContent || ''))) && osmUrls.length === 2 && /overpass\.kumi\.systems/.test(osmUrls[1]),
+      'jaktsimulator: svarar inte huvudservern för OpenStreetMap hämtas marken från en spegel');
     osmFail = false;
     await SO.click('[data-sim="area"][data-a="fjall"]');
     check(await waitFor(() => SO.evaluate(() => __fk.simE.S.area === 'fjall' && __fk.map.getBounds().contains([67.9035, 18.555]))), 'jaktsimulator: en annan förvald plats visas på kartan');
@@ -2386,7 +2398,7 @@ async function inviteRevokeAll(){
     check(await SO.evaluate(() => __fk.sim.speed === 0 && __fk.sim.until === 3600 && __fk.sim.running), 'jaktsimulator: hastigheten Så fort det går och Stanna vid 1 h går att välja');
     await go(SO, 'jakt');
     check(await SO.locator('.sim-dog').count() === 0 && await SO.evaluate(() => !__fk.sim.shown), 'jaktsimulator: försvinner från kartan när man lämnar sidan');
-    check(await waitFor(() => SO.evaluate(() => !__fk.sim.running && __fk.simE.S.t >= 3600), 60000) && await SO.evaluate(() => __fk.simE.S.t < 3601),
+    check(await waitFor(() => SO.evaluate(() => !__fk.sim.running && __fk.simE.S.t >= 3600), 60000) && await SO.evaluate(() => __fk.simE.S.t <= 3600 + __fk.simE.DT),
       'jaktsimulator: körningen går vidare på andra sidor och stannar vid 1 h simulerad tid');
     { const f = await SO.evaluate(() => __fk.simLogFile());
       check(f.sekunder >= 3600 && f.stannaVid === 3600 && f.minutvis.length >= 59 && f.minutvis[0].k.length > 5 && f.logg.some(l => /Testkörningen klar vid 01:00:00/.test(l[2]))
@@ -2398,6 +2410,12 @@ async function inviteRevokeAll(){
     { const [dl] = await Promise.all([SO.waitForEvent('download', {timeout:15000}), SO.click('[data-sim="log"]')]);
       const txt = require('fs').readFileSync(await dl.path(), 'utf8'), f = JSON.parse(txt);
       check(/^jaktsimulator-[a-z]+-\d{8}-\d{4}\.json$/.test(dl.suggestedFilename()) && f.sekunder >= 3600 && f.logg.length > 0, `jaktsimulator: Spara logg laddar ned loggen som en JSON-fil (${dl.suggestedFilename()})`); }
+    // Stanna när jakten är slut (en kort såt så att testet går fort)
+    await SO.evaluate(() => { __fk.simE.P.sat = 1; __fk.simE.P.drev = 10; });
+    await SO.selectOption('#simDur', '-1'); await SO.click('[data-sim="reset"]');
+    check(await waitFor(() => SO.evaluate(() => !__fk.sim.running && __fk.simE.S.hunt.phase === 'klar'), 60000) && await SO.evaluate(() => __fk.simE.S.log.some(l => /Jaktpasset slut/.test(l.msg)) && __fk.simLogFile().stannaVid === 'när jakten är slut'),
+      'jaktsimulator: Stanna när jakten är slut stoppar körningen när sista såten är klar');
+    await SO.evaluate(() => { __fk.simE.P.sat = 6; __fk.simE.P.drev = 45; });
     // Start och Stopp utan tidsgräns
     await SO.selectOption('#simDur', '0'); await SO.selectOption('#simSpeed', '600'); await SO.click('#simPlay');
     check(await waitFor(() => SO.evaluate(() => __fk.sim.running && __fk.simE.S.t > 3610)), 'jaktsimulator: Start fortsätter körningen');
