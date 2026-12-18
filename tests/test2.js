@@ -2218,6 +2218,22 @@ async function inviteRevokeAll(){
   check(mb === 'denied', 'användaren kan inte aktivera sig själv');
   await go(A, 'konto'); await A.click('[data-acct="edit"][data-u="mia"]'); await W(A, 200); await A.click('#acDel'); await A.click('#acDel'); await W(A, 400);
   check(!(data.billing || {}).mia && await M.locator('[data-j="group-new"]').count() === 0, 'ägaren tar bort aktiveringen: kan inte skapa lag igen');
+  // Testare: ägaren kryssar i Testare under Användare. Då får personen jaktsimulatorn och svampkartan, direkt och utan betalning.
+  { const menu = async (P, want) => { await P.click('#btnMenu'); await W(P, 80);
+      const ok = await waitFor(async () => (await P.locator('#tab-svamp').isVisible()) === want && (await P.locator('#tab-sim').isVisible()) === want); await P.click('#drawerClose'); return ok; };
+    check(await menu(M, false), 'testare: en vanlig användare ser varken svampkartan eller jaktsimulatorn i menyn');
+    const self = await M.evaluate(() => firebase.database().ref('testers/mia').set(true).then(() => 'ok', () => 'denied'));
+    await A.click('[data-acct="edit"][data-u="mia"]'); await W(A, 200); await A.check('#acTester');
+    check(await waitFor(() => (data.testers || {}).mia === true) && !(data.billing || {}).mia && self === 'denied', 'testare: ägarens kryssruta sparas direkt utan att någon betalning skapas, och ingen kan göra sig själv till testare');
+    await A.click('#acCancel'); await W(A, 200);
+    check(/Mia Test[\s\S]*Testare/.test(await A.innerText('#paneKonto')), 'testare: ägaren ser märket Testare i listan');
+    check(await menu(M, true), 'testare: svampkartan och jaktsimulatorn syns direkt i menyn, utan ny inloggning');
+    await M.click('#btnMenu'); await W(M, 80); await M.click('#tab-svamp'); await W(M, 200);
+    check(await M.isVisible('#svampToggle'), 'testare: svampkartan går att öppna');
+    await A.click('[data-acct="edit"][data-u="mia"]'); await W(A, 200); await A.uncheck('#acTester');
+    check(await waitFor(() => !(data.testers || {}).mia), 'testare: ägaren tar bort kryset');
+    await A.click('#acCancel');
+    check(await waitFor(async () => (await M.innerText('#pTitle')) === 'Jakt') && await menu(M, false), 'testare: när rätten tas bort försvinner menyraderna och appen går från svampkartan till Jakt'); }
   // Kravet från ägaren: ägarkontot spärras aldrig, även med utgången provperiod och betalning
   data.trials.alice = {start:clock() - 400 * 864e5}; data.billing = {alice:{level:'normal', until:clock() - 864e5}}; await pump(); await go(A, 'jakt'); await W(A, 300);
   check(await A.locator('[data-j="group-new"]').count() === 1 && !(await A.innerText('#paneJakt')).includes('Provperioden'), 'ägaren kan alltid skapa jaktlag, oavsett provperiod och betalning');

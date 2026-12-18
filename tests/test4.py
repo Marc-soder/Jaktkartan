@@ -346,6 +346,7 @@ with sync_playwright() as p:
           and pg.locator('#layerPop #popSvamp').count() == 0 and pg.locator('#layerPop #trailMin').count() == 1 and pg.locator('#layerPop #popWind').count() == 1,
           'Kartlager har bara kartlagren: jaktplan, nattläge, spår, sparläge, nålarnas utseende och felsökning ligger under Inställningar, svampkartan har ingen ruta')
     pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
+    pg.evaluate('(() => { __fk.acct.tester = true; __fk.renderAll(); })()')   # svampkartan finns bara för ägaren och testare
     pg.click('#btnMenu'); pg.wait_for_timeout(150)
     check(pg.inner_text('#tab-svamp') == 'Svampkartan' and pg.inner_text('#tab-installningar') == 'Inställningar', 'sidomenyn har Svampkartan och Inställningar')
     pg.click('#tab-svamp'); pg.wait_for_timeout(250)

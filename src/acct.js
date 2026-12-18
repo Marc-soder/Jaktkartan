@@ -2,12 +2,15 @@
    Provperioden (30 dagar) startar vid första inloggningen med Google: appen skriver trials/<uid>/start med serverns tid,
    och reglerna tillåter det bara en gång. billing/<uid> (nivå, halsband, betalt till) skrivs bara av appens ägare, för
    hand under Användare i Mitt konto (senare av servern när betalning kopplas in).
-   Appens ägare får ingen provperiod och har alltid full behörighet, oavsett trials och billing. */
+   Appens ägare får ingen provperiod och har alltid full behörighet, oavsett trials och billing.
+   Testare (testers/<uid> = true, sätts av ägaren) får jaktsimulatorn och svampkartan, som annars bara ägaren ser. */
 const ACCT_TRIAL_MS = 30 * 864e5;   // samma som TRIAL_MS i src/rules.js
 const ACCT_LEVELS = {normal:'Vanlig', dog:'Hundförare'};
-const acct = {uid:null, trial:undefined, billing:undefined, refs:[], adm:null, admRefs:[], writing:false};
+const acct = {uid:null, trial:undefined, billing:undefined, tester:false, refs:[], adm:null, admRefs:[], writing:false};
 
 const acctIsOwner = () => !!cloud.user && !cloud.user.isAnonymous && !!cloud.owner && cloud.owner === cloud.user.uid;
+/* Ägaren och testare. tester sätts bara från Firebase, efter inloggning med Google (acctStart). */
+const acctIsTester = () => acctIsOwner() || acct.tester === true;
 const acctPaid = b => !!b && typeof b.until === 'number' && b.until > Date.now();
 const acctTrialEnd = t => t && typeof t.start === 'number' ? t.start + ACCT_TRIAL_MS : 0;
 const acctDate = t => { const d = new Date(t); return `${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()}`; };
@@ -20,16 +23,17 @@ function acctCanCreate(){
 
 function acctStop(){
   acct.refs.concat(acct.admRefs).forEach(r => r.off()); acct.refs = []; acct.admRefs = [];
-  acct.uid = null; acct.trial = undefined; acct.billing = undefined; acct.adm = null; acct.writing = false;
+  acct.uid = null; acct.trial = undefined; acct.billing = undefined; acct.tester = false; acct.adm = null; acct.writing = false;
 }
 function acctStart(user){
   acctStop();
   if(!user || user.isAnonymous) return;
   acct.uid = user.uid;
-  const tr = fb.db.ref('trials/' + user.uid), bi = fb.db.ref('billing/' + user.uid);
-  acct.refs.push(tr, bi);
+  const tr = fb.db.ref('trials/' + user.uid), bi = fb.db.ref('billing/' + user.uid), te = fb.db.ref('testers/' + user.uid);
+  acct.refs.push(tr, bi, te);
   tr.on('value', s => { acct.trial = s.val() || null; acctEnsure(); scheduleRender(); }, () => {});
   bi.on('value', s => { acct.billing = s.val() || null; scheduleRender(); }, () => {});
+  te.on('value', s => { acct.tester = s.val() === true; scheduleRender(); }, () => {});
 }
 /* Anropas när provperioden eller ägaren har lästs in. Ägaren måste vara känd först: den första som loggar in blir
    ägare och ska inte få någon provperiod. */
@@ -44,12 +48,12 @@ function acctEnsure(){
   acct.writing = true;
   fb.db.ref('trials/' + u.uid).update(up).catch(() => {}).then(() => { acct.writing = false; });
 }
-/* Ägaren lyssnar på alla användare (provperioder, betalningar och godkända skapare). */
+/* Ägaren lyssnar på alla användare (provperioder, betalningar, godkända skapare och testare). */
 function acctAdmin(){
   if(!acctIsOwner()){ acct.admRefs.forEach(r => r.off()); acct.admRefs = []; acct.adm = null; return; }
   if(acct.admRefs.length) return;
-  acct.adm = {trials:{}, billing:{}, creators:{}};
-  for(const k of ['trials', 'billing', 'creators']){
+  acct.adm = {trials:{}, billing:{}, creators:{}, testers:{}};
+  for(const k of ['trials', 'billing', 'creators', 'testers']){
     const r = fb.db.ref(k); acct.admRefs.push(r);
     r.on('value', s => { if(acct.adm){ acct.adm[k] = s.val() || {}; scheduleRender(); } }, () => {});
   }
@@ -83,13 +87,13 @@ function acctNoCreateNote(){
 /* Ägarens lista över användare */
 function acctAdminHtml(){
   const a = acct.adm; if(!a) return '';
-  const ids = [...new Set([...Object.keys(a.trials), ...Object.keys(a.billing), ...Object.keys(a.creators).filter(k => a.creators[k] === true)])].filter(k => k !== cloud.owner);
+  const ids = [...new Set([...Object.keys(a.trials), ...Object.keys(a.billing), ...Object.keys(a.creators).filter(k => a.creators[k] === true), ...Object.keys(a.testers).filter(k => a.testers[k] === true)])].filter(k => k !== cloud.owner);
   const name = k => (a.trials[k] && a.trials[k].name) || `Okänd (${k.slice(0, 6)})`;
   ids.sort((x, y) => name(x).localeCompare(name(y), 'sv'));
   const rows = ids.map(k => { const st = acctStatus(a.trials[k], a.billing[k], a.creators[k] === true);
-    return `<div class="frow"><span class="fname">${esc(name(k))}<br><span class="small ${st.ok ? 'muted' : ''}">${esc(st.txt)}</span></span><button class="btn sm" type="button" data-acct="edit" data-u="${esc(k)}">${acctPaid(a.billing[k]) ? 'Ändra' : 'Aktivera'}</button></div>`; }).join('');
+    return `<div class="frow"><span class="fname">${esc(name(k))}<br><span class="small ${st.ok ? 'muted' : ''}">${esc(st.txt)}</span>${a.testers[k] === true ? '<span class="tag">Testare</span>' : ''}</span><button class="btn sm" type="button" data-acct="edit" data-u="${esc(k)}">${acctPaid(a.billing[k]) ? 'Ändra' : 'Aktivera'}</button></div>`; }).join('');
   return `<h3 class="sec">Användare</h3>${rows || '<p class="note" style="margin-top:0">Inga andra användare har loggat in än.</p>'}
-    <p class="note">Användare syns här efter sin första inloggning med Google. Aktivera dem som har betalat.</p>`;
+    <p class="note">Användare syns här efter sin första inloggning med Google. Aktivera dem som har betalat. Testare får jaktsimulatorn och svampkartan.</p>`;
 }
 const acctDayEnd = iso => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d, 23, 59, 59).getTime(); };
 function acctEdit(k){
@@ -98,12 +102,18 @@ function acctEdit(k){
   const d = new Date(from); d.setFullYear(d.getFullYear() + 1);
   const until = acctPaid(b) ? isoOf(new Date(b.until)) : isoOf(d);
   openModal(`<h2>${esc(t.name || 'Användare')}</h2>
+    <label class="checkline"><input type="checkbox" id="acTester" ${a.testers[k] === true ? 'checked' : ''}><span><b>Testare</b><br><span class="small muted">Får jaktsimulatorn och svampkartan. Sparas direkt.</span></span></label>
     <label class="field"><span>Nivå</span><select class="input" id="acLevel">${Object.entries(ACCT_LEVELS).map(([v, n]) => `<option value="${v}" ${(b ? b.level : 'normal') === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     <label class="field"><span>Antal halsband</span><input class="input" id="acCollars" type="number" inputmode="numeric" min="0" max="20" step="1" value="${b ? (b.collars || 0) : 0}"></label>
     <label class="field"><span>Betalt till och med</span><input class="input" id="acUntil" type="date" value="${until}"></label>
     ${acctPaid(b) ? `<p class="note" style="margin-top:6px">Förläng ett år: välj ${esc(acctDate(new Date(b.until).setFullYear(new Date(b.until).getFullYear() + 1)))}.</p>` : ''}
     <div class="actions"><button class="btn primary grow" type="button" id="acOk">Spara</button>${b ? '<button class="btn danger" type="button" id="acDel">Ta bort</button>' : ''}<button class="btn ghost" type="button" id="acCancel">Avbryt</button></div>`, m => {
-    const lv = m.querySelector('#acLevel'), co = m.querySelector('#acCollars');
+    const lv = m.querySelector('#acLevel'), co = m.querySelector('#acCollars'), te = m.querySelector('#acTester');
+    // Testare sparas för sig, så att kryssrutan inte aktiverar någon betalning
+    te.addEventListener('change', () => { const on = te.checked; te.disabled = true;
+      (on ? fb.db.ref('testers/' + k).set(true) : fb.db.ref('testers/' + k).remove())
+        .then(() => toast(on ? 'Är nu testare.' : 'Är inte längre testare.'), e => { te.checked = !on; fail()(e); })
+        .then(() => { te.disabled = false; }); });
     lv.addEventListener('change', () => { if(lv.value === 'dog' && !+co.value) co.value = 1; });
     m.querySelector('#acCancel').addEventListener('click', closeModal);
     if(b) m.querySelector('#acDel').addEventListener('click', e => confirmClick(e.currentTarget, 'Tryck igen för att ta bort', () =>
