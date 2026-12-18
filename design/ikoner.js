@@ -3,7 +3,7 @@
    Skriver src/icons/*.png och android/app/src/main/res/{mipmap-*,drawable*}/; kör sedan npm run build. */
 const fs = require('fs'), path = require('path'), {chromium} = require('playwright');
 const ROOT = path.join(__dirname, '..'), RES = path.join(ROOT, 'android/app/src/main/res/');
-const BG = '#16231C';
+const BG = '#213D33';
 // Motivet: allt i ikon.svg utom bakgrunden (första <rect>), i 512-koordinater.
 const MARK = fs.readFileSync(path.join(__dirname, 'ikon.svg'), 'utf8').replace(/^[\s\S]*?<rect[^>]*\/>/, '').replace(/<\/svg>\s*$/, '');
 const mark = (s, w = 512, h = 512) => `<g transform="translate(${w / 2} ${h / 2}) scale(${s}) translate(-256 -256)">${MARK}</g>`;
@@ -27,7 +27,7 @@ for(const [d, [w, h]] of Object.entries({mdpi:[320, 480], hdpi:[480, 800], xhdpi
   splash[`drawable-port-${d}/splash.png`] = [w, h]; splash[`drawable-land-${d}/splash.png`] = [h, w];
 }
 for(const [p, [w, h]] of Object.entries(splash))
-  jobs.push([RES + p, w, h, svg(w, h, `<rect width="${w}" height="${h}" fill="${BG}"/>${mark(Math.min(w, h) * 0.34 / 444, w, h)}`)]);
+  jobs.push([RES + p, w, h, svg(w, h, `<rect width="${w}" height="${h}" fill="${BG}"/>${mark(Math.min(w, h) * 0.45 / 342, w, h)}`)]);
 
 (async () => {
   const b = await chromium.launch(process.env.CHROME_PATH ? {executablePath:process.env.CHROME_PATH} : {}), p = await b.newPage();

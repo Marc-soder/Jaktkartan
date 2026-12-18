@@ -402,19 +402,20 @@ with sync_playwright() as p:
           'hunter': ('315a0201715e3d0c0900a39d0e17d280d678783e51d87795', 'ef5c0c226fe7ee08c537'),
           'relayed': '315a0280715e3d0c0900a39d0e17d280d678783e51d87795',
           'cmd': ('315a07044433221107009edb1ce847bdb4c3b10443f1901a', '03071c4a2f0f00b2a100'),
+          'sos': ('315a0804715e3d0c1f00911d7a5e628117fe55d712d10fe97feb07', 'ef5c0c226fe7ee08c537030201'),
           'coll': ('315a050044332211150082622040093baa094a7ab02e4f793e1ee6daea09d71804a36c32f8d5e572dd',
                    '0201420107590c223fefee080cd7024d00fb5a0c22fbf1ee0803bd')}
     pk.evaluate("""(tv) => { window.__tv = tv;
       window.__hx = h => Uint8Array.from(h.match(/../g), b => parseInt(b, 16));
       window.__xh = u => u ? Array.from(u, b => b.toString(16).padStart(2, '0')).join('') : null; }""", TV)
     r = pk.evaluate("""async () => { const k = __hx(__tv.key), out = {};
-      for(const n of ['dog', 'hunter', 'cmd', 'coll']){ const o = await __fk.lrOpen(k, __hx(__tv[n][0])); out[n] = o ? __xh(o.pt) : null; }
+      for(const n of ['dog', 'hunter', 'cmd', 'coll', 'sos']){ const o = await __fk.lrOpen(k, __hx(__tv[n][0])); out[n] = o ? __xh(o.pt) : null; }
       const keys = await __fk.lrKeys(k);
       out.seal = __xh(await __fk.lrSeal(k, 0x5a31, 1, 0, 0x2f4a1c07, 322, __hx(__tv.dog[1])));
       out.sealColl = __xh(await __fk.lrSeal(k, 0x5a31, 5, 0, 0x11223344, 21, __hx(__tv.coll[1])));
       out.keys = !!keys.enc && !!keys.mac; return out; }""")
-    check(r['dog'] == TV['dog'][1] and r['hunter'] == TV['hunter'][1] and r['cmd'] == TV['cmd'][1] and r['coll'] == TV['coll'][1],
-          f'lora: hundposition, jägarposition, kommando och samlingspaket verifieras och avkrypteras till testvektorernas klartext ({r})')
+    check(r['dog'] == TV['dog'][1] and r['hunter'] == TV['hunter'][1] and r['cmd'] == TV['cmd'][1] and r['coll'] == TV['coll'][1] and r['sos'] == TV['sos'][1],
+          f'lora: hundposition, jägarposition, kommando, samlingspaket och SOS verifieras och avkrypteras till testvektorernas klartext ({r})')
     check(r['seal'] == TV['dog'][0] and r['sealColl'] == TV['coll'][0], 'lora: appen bygger exakt samma byte som testvektorerna (header, IV, kryptering, tagg)')
     h = pk.evaluate("__fk.lrHead(__hx(__tv.dog[0]))")
     check(h == {'hunt': 0x5a31, 'type': 1, 'hop': 0, 'relay': 0, 'node': 0x2f4a1c07, 'seq': 322}, f'lora: headern är little endian ({h})')
@@ -424,10 +425,10 @@ with sync_playwright() as p:
         dogRelay:await t(__tv.dog[0], 3, b => 0x80), res3:await t(__tv.dog[0], 3, b => b | 8), res6:await t(__tv.dog[0], 3, b => b | 0x40),
         payload:await t(__tv.dog[0], 12, b => b ^ 1), node:await t(__tv.dog[0], 4, b => b ^ 1), seq:await t(__tv.dog[0], 8, b => b ^ 1),
         hunt:await t(__tv.dog[0], 0, b => b ^ 1), tag:await t(__tv.dog[0], 23, b => b ^ 1), hunterHop2:await t(__tv.hunter[0], 3, b => 2),
-        short:!!(await __fk.lrOpen(k, __hx(__tv.dog[0]).slice(0, 23))), type9:await t(__tv.dog[0], 2, b => 9),
+        short:!!(await __fk.lrOpen(k, __hx(__tv.dog[0]).slice(0, 23))), sosShort:!!(await __fk.lrOpen(k, __hx(__tv.sos[0]).slice(0, 24))), type9:await t(__tv.dog[0], 2, b => 9),
         wrongKey:!!(await __fk.lrOpen(new Uint8Array(16), __hx(__tv.dog[0]))) }; }""")
     check(r['relayed'] and r['hunterHop0'] and r['dogRelay'], f'lora: reläflaggan och ett lägre hop_limit ändrar inte taggen ({r})')
-    check(not any(r[k] for k in ['res3', 'res6', 'payload', 'node', 'seq', 'hunt', 'tag', 'short', 'type9', 'wrongKey']),
+    check(not any(r[k] for k in ['res3', 'res6', 'payload', 'node', 'seq', 'hunt', 'tag', 'short', 'sosShort', 'type9', 'wrongKey']),
           f'lora: reserverade bitar, nyttolast, node_id, seq_num, hunt_id, taggen, fel längd, okänd typ och fel nyckel ger inget paket ({r})')
     check(not r['dogHop5'] and not r['hunterHop2'], 'lora: paket med högre hop_limit än typen tillåter kastas (hund 0, jägare 1)')
     hm = pk.evaluate("__fk.LR_HOP_MAX")

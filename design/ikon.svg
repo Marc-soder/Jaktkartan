@@ -1,13 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-<rect width="512" height="512" rx="96" fill="#16231C"/>
-<g fill="#eef0e8">
- <rect x="58" y="140" width="44" height="232" rx="6"/><rect x="176" y="140" width="44" height="232" rx="6"/>
- <rect x="292" y="140" width="44" height="232" rx="6"/><rect x="410" y="140" width="44" height="232" rx="6"/>
+<rect width="512" height="512" rx="96" fill="#213D33"/>
+<!-- Pilgrimsfalk i störtdyk med brutna vingar; under huvudet en radiopuls (hunden pejlas in). -->
+<g transform="translate(0 7)">
+<path fill="#f4ece2" d="M256 350 C249 350 245 342 245 331 C244 316 241 302 237 292 C226 272 198 250 184 236 C170 196 162 122 150 78 C170 112 192 156 206 170 C218 186 230 204 240 214 C243 190 245 156 246 118 C248 110 252 106 256 106 C260 106 264 110 266 118 C267 156 269 190 272 214 C282 204 294 186 306 170 C320 156 342 112 362 78 C350 122 342 196 328 236 C314 250 286 272 275 292 C271 302 268 316 267 331 C267 342 263 350 256 350 Z"/>
+<circle cx="256" cy="356" r="10" fill="#e8601c"/><path d="M233.2 348.6 A24 24 0 1 0 278.8 348.6" fill="none" stroke="#e8601c" stroke-width="8.5" stroke-linecap="round"/><path d="M216.1 343.0 A42 42 0 1 0 295.9 343.0" fill="none" stroke="#d0703a" stroke-width="8.5" stroke-linecap="round"/><path d="M198.9 337.5 A60 60 0 1 0 313.1 337.5" fill="none" stroke="#9a5a34" stroke-width="8.5" stroke-linecap="round"/>
 </g>
-<path fill="#e8601c" d="
- M256 196 C266 196 272 204 272 214 L274 236
- L330 228 L400 236 L478 262 L392 264 L320 276 L276 280
- L270 316 L292 350 L256 340 L220 350 L242 316 L236 280
- L192 276 L120 264 L34 262 L112 236 L182 228 L238 236
- L240 214 C240 204 246 196 256 196 Z"/>
 </svg>

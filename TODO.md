@@ -246,11 +246,11 @@ tidigare. Nedan det som rör appen, läget 2026-12-17, med kompisens beslutsnumm
    (ägaren 2026-12-17). LORA-ramarna sparas råa i `PK.lora` (de senaste 200) men används inte än.
    Klart 2026-12-17: LORA-ramarna verifieras och avkrypteras med jaktens nyckel (`src/lora.js`, jakten hittas på
    hunt_id `n`), fönster mot återspelning per avsändare och pakettyp, och hundpositioner, samlingspaket och
-   jägarpositioner läggs i `LRX` (bara i minnet). Testat mot kompisens testvektorer version 1 (D62) i `tests/test7.py`.
+   jägarpositioner läggs i `LRX` (bara i minnet). Testat mot kompisens testvektorer version 1 (D62, SOS tillagd 17 december) i `tests/test7.py`.
    Högsta hop_limit per typ: hund 0, jägare 1 (ägaren 2026-12-17, kompisens tabell hade 2), chatt, kvittens,
    platstabell, kommando och SOS 4, samlingspaket 0.
    Kvar: hundarna på kartan med "senast sedd" (hur det ska se ut bestäms med ägaren först). Poster i samlingspaket
-   heter "plats N" tills manifestet med platserna finns (steg 4). Chatt, platstabell och SOS får vektorer när
+   heter "plats N" tills manifestet med platserna finns (steg 4). Chatt och platstabell får vektorer när
    formaten är låsta.
 3. Hundpaketen i Firebase enligt D47 ovan, och hundens spår som egen post när jakten avslutas (D64).
 4. Jaktlänk och QR-kod med HuntKey (efter #), och konfiguration av halsbandet (SET_HUNT med profil).
