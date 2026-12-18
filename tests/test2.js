@@ -2316,12 +2316,19 @@ async function inviteRevokeAll(){
       check(c.spruce > .47 && c.spruce < .49 && c.forest === 1 && c.lake === 6 && c.bog === 3 && c.hole === 0 && c.open === 0 && Math.abs(c.bogFrac - (1e6 - 4e4) / 9e6) < .01,
         `jaktsimulator: skog, sjö, myr i två delar och hålet i myren hamnar rätt i modellen ${JSON.stringify(c)}`); }
     check(await simRunning(SO), 'jaktsimulator: simuleringen går');
+    check(await SO.evaluate(() => { const E = __fk.simE, h = E.HOP_MAX, P = E.P, keep = P.hop;
+        const ok = h.pos === 0 && h.hpos === 1 && h.chat === 4 && h.sos === 4 && E.hopFor('pos') === 0 && E.hopFor('hpos') === 1 && E.hopFor('chat') === 4;
+        P.hop = 2; const cap = E.hopFor('chat') === 2 && E.hopFor('hpos') === 1 && E.hopFor('sos') === 4; P.hop = keep; return ok && cap; }),
+      'jaktsimulator: hopptabellen följer besluten (hund 0, jägare 1, chatt 4, SOS 4) och reglaget är ett tak');
     await SO.selectOption('#simSpeed', '600');
     check(await waitFor(() => SO.evaluate(() => document.querySelectorAll('.sim-dog').length === 2 && document.querySelectorAll('.pin-icon .pin-label').length >= 1)),
       'jaktsimulator: hundar och utplacerade pass ritas på kartan med appens markörer');
     check(await SO.evaluate(() => { const E = __fk.simE, d = E.dogs()[0], m = Object.values(__fk.sim.mk).length, ll = __fk.simLL(d.x, d.y), p = __fk.simXY({lat:ll[0], lng:ll[1]});
       return m === E.S.nodes.filter(n => n.kind !== 'xdog' || n.xa).length && Math.abs(p.x - d.x) < .01 && Math.abs(p.y - d.y) < .01; }), 'jaktsimulator: en markör per nod, och omräkningen mellan kartan och modellen stämmer');
     check(await waitFor(() => SO.evaluate(() => __fk.simE.S.t > 600 && /[1-9]/.test(document.querySelector('#simKpi')?.textContent || '') && document.querySelectorAll('#simDogs tbody tr').length === 2), 8000), 'jaktsimulator: mätvärden och hundtabellen fylls i');
+    check(await SO.evaluate(() => { const r = __fk.simE.S.recent;
+        return !r.some(o => o.type === 'pos' && o.payload.relay && o.node.kind !== 'rep' && o.node.kind !== 'car') && r.every(o => o.type !== 'hpos' || o.payload.hop <= 1); }),
+      'jaktsimulator: bara repeatrar och bilar vidaresänder hundpositioner, och jägarpositioner har högst 1 hopp');
     await SO.evaluate(() => { const e = document.querySelector('#sim-dogs'); e.value = '4'; e.dispatchEvent(new Event('change', {bubbles:true})); });
     check(await waitFor(() => SO.evaluate(() => __fk.simE.dogs().length === 4 && document.querySelectorAll('.sim-dog').length === 4 && document.querySelectorAll('#simDogCfg tbody tr').length === 4)), 'jaktsimulator: fler hundar startar om med fyra hundar på kartan');
     // Lagkravet visas överst, och budgetvakten kan stängas av

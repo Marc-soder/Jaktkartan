@@ -57,7 +57,7 @@ const AREAS = {
 };
 
 /* ---------- tillstånd ---------- */
-const P = {dogs:2, hun:4, prof:'R', seed:7, chat:300, wx:'torr', wxk:70, hunt:true, sat:6, drev:45, satR:300, tower:30, towerH:4.5, bg:3, dogCfg:[], tx:20, dg:-4, hop:2, thr:-112, relay:true, guard:true, cad:true,
+const P = {dogs:2, hun:4, prof:'R', seed:7, chat:300, wx:'torr', wxk:70, hunt:true, sat:6, drev:45, satR:300, tower:30, towerH:4.5, bg:3, dogCfg:[], tx:20, dg:-4, hop:4, thr:-112, relay:true, guard:true, cad:true,
   budgetDog:.06, budgetHun:.10, carKm:4, detour:1.8, carRepPct:50, postRepPct:10, carpool:30, teams:0, xdog:2, teamMem:8, teamDogs:2, satDiv:'0', satOv:20, corner:50, carGain:5, repGain:3, postWalk:20,
   relief:100, feat:100, valDepth:450, valW:7, valBr:70, lakes:3, lakeSz:100, rivers:50, pins:{}};
 const S = {area:'smaland', t:0, masts:[], hg:null, cg:null, rsrp:null, ov:null, nodes:[], active:[], recent:[], hist:[], ev:[], txid:0, mid:0, msgs:{}, cloud:{}, log:[],
@@ -367,6 +367,11 @@ function moveHandler(n, t){
 /* ---------- sändningslogik ---------- */
 const floorDog = () => P.prof === 'R' ? 15 : (P.dogs <= 8 ? 15 : P.dogs <= 14 ? 20 : 25);
 function airUsed(n, t){ while(n.air.length && n.air[0][0] < t - 3600) n.air.shift(); let s = 0; for(const a of n.air) s += a[1]; return s; }
+/* Högsta hop_limit per pakettyp (Marcus 17 december 2026): hundposition 0 (går via samlingspaket), jägarposition 1,
+   chatt 4, SOS 4. Reglaget P.hop är ett tak för försök; SOS vidaresänds alltid med 4 (D86).
+   Repeatrar och bilar får vidaresända en direkt hörd hundposition ett hopp (ägaren 2026-12-18), se maybeRelay. */
+const HOP_MAX = {pos:0, hpos:1, chat:4, sos:4};
+const hopFor = type => type === 'sos' ? HOP_MAX.sos : Math.min(HOP_MAX[type], P.hop);
 function enq(n, q){ q.born = S.t; n.queue.push(q); }
 function dogLogic(n, t){
   if(n.fixLost > t) return;
@@ -378,7 +383,7 @@ function dogLogic(n, t){
   const d = Math.hypot(n.x - n.last.x, n.y - n.last.y), since = t - n.last.t; let due = false;
   if(d >= 25 && since >= floorDog()) due = true;
   else if(since >= (still ? 60 : 30)) due = true;   // D80: 30 s, 60 s efter under 25 m på 5 min
-  if(due) enq(n, {prio:3, type:'pos', maxAge:30, payload:{d:n.idx, seq:n.seq++, hop:P.hop, relay:false}});
+  if(due) enq(n, {prio:3, type:'pos', maxAge:30, payload:{d:n.idx, seq:n.seq++, hop:hopFor('pos'), relay:false}});
 }
 function sosCloud(){ const s = S.sos; if(!s || s.cloudQ) return; s.cloudQ = true; S.ev.push({t:S.t + 1.5 + rnd() * 2.5, fn:() => { s.cloud = true; hunters().forEach(h => { if(h.has4g) sosGot(h, 'moln'); }); }}); }
 function sosGot(h, via){ const s = S.sos; if(!s || s.off !== null || h.id === s.who || s.got[h.id] !== undefined) return; s.got[h.id] = S.t; addLog('SOS framme hos ' + h.name + ' via ' + via + ' efter ' + Math.round(S.t - s.t0) + ' s', 'warn'); }
@@ -411,8 +416,8 @@ function xdogs(t){
 function hunterLogic(n, t){
   const d = Math.hypot(n.x - n.last.x, n.y - n.last.y), since = t - n.last.t, fl = hunters().length * 6;
   if(!n.queue.some(q => q.type === 'hpos' && !q.payload.relay)){
-    if((d >= 25 && since >= Math.max(30, fl)) || t >= n.nextBeacon){ n.nextBeacon = t + Math.max(180, fl); enq(n, {prio:6, type:'hpos', maxAge:60, payload:{h:n.id, seq:n.seq++, hop:P.hop, relay:false}}); } }
-  if(n.sos && t >= n.sos.next){ n.sos.next = t + 30; enq(n, {prio:10, type:'sos', maxAge:25, payload:{h:n.id, seq:n.seq++, hop:4, relay:false, num:n.sos.num}}); if(n.has4g) sosCloud(); }
+    if((d >= 25 && since >= Math.max(30, fl)) || t >= n.nextBeacon){ n.nextBeacon = t + Math.max(180, fl); enq(n, {prio:6, type:'hpos', maxAge:60, payload:{h:n.id, seq:n.seq++, hop:hopFor('hpos'), relay:false}}); } }
+  if(n.sos && t >= n.sos.next){ n.sos.next = t + 30; enq(n, {prio:10, type:'sos', maxAge:25, payload:{h:n.id, seq:n.seq++, hop:hopFor('sos'), relay:false, num:n.sos.num}}); if(n.has4g) sosCloud(); }
   if(t >= n.nextChat){ n.nextChat = t + P.chat * (.5 + rnd()) * chatScale(); newChat(n, t); }
 }
 function busyFrac(w){ const t = S.t, a = Math.max(0, t - w); let s = 0, end = a; const arr = S.hist.filter(h => h[1] > a).sort((x, y) => x[0] - y[0]);
@@ -432,7 +437,7 @@ function newChat(n, t, text, replyTo){
   for(let k = 0; k < of; k++){
     const piece = all.slice(k * lim, (k + 1) * lim).join(''), chars = [...piece].length, mid = ++S.mid;
     S.msgs[mid] = {id:mid, sender:n.id, name:n.name, ts:t, chars, text:piece, parts:1, k:k + 1, of, got:{}, cloud:false, lim, replyTo:k === 0 ? (replyTo || 0) : 0}; S.stats.chatMsgs++;
-    enq(n, {prio:2, type:'chat', maxAge:400, payload:{mid, part:0, parts:1, chars, hop:P.hop, relay:false}});
+    enq(n, {prio:2, type:'chat', maxAge:400, payload:{mid, part:0, parts:1, chars, hop:hopFor('chat'), relay:false}});
     addChat(n, S.msgs[mid], 'egen');
     if(n.has4g){ S.msgs[mid].cloud = true; S.ev.push({t:t + .8 + rnd() * 2, fn:() => hunters().forEach(h => { if(h.has4g) addChat(h, S.msgs[mid], 'moln'); })}); }
     if(k === 0) first = mid; }
@@ -499,12 +504,14 @@ function deliver(tx, r, rssi){
 function sameKey(a, b){ return a.d !== undefined ? (b.d === a.d && b.seq === a.seq) : a.h !== undefined ? (b.h === a.h && b.seq === a.seq) : (b.mid === a.mid && b.part === a.part); }
 function maybeRelay(r, tx, key, rssi){
   const p = tx.payload, inf = r.kind === 'rep' || r.kind === 'car', sos = tx.type === 'sos';
-  if(p.hop <= 0) return;
+  // Undantag (ägaren 2026-12-18): repeatrar och bilar vidaresänder en hundposition som de hört direkt, ett hopp, trots hoppgränsen 0
+  const repDog = inf && tx.type === 'pos' && !p.relay;
+  if(p.hop <= 0 && !repDog) return;
   if(!sos && (!P.relay || (!inf && !anyNoCov()))) return;   // SOS vidaresänds alltid (D86)
   if(tx.type === 'hpos' && p.relay) return;   // D18: jägarposition vidaresänds bara om den togs emot direkt
   const strong = Math.min(1, Math.max(0, (rssi - sens()) / 45)), delay = inf ? .2 + rnd() * 2.0 : .25 + (1 - strong) * .4 + strong * 1.6 + rnd() * .35;
   S.ev.push({t:S.t + delay, fn:() => { if(r.cancel.has(key)) return; if(!inf && S.recent.some(o => o.node !== r && o.type === tx.type && o.payload.relay && sameKey(o.payload, p))) return; if(!sos && !inf && !anyNoCov()) return;
-    enq(r, {prio:sos ? 10 : tx.type === 'pos' ? 7 : tx.type === 'hpos' ? 5 : 2, type:tx.type, maxAge:25, payload:Object.assign({}, p, {hop:p.hop - 1, relay:true})}); }});
+    enq(r, {prio:sos ? 10 : tx.type === 'pos' ? 7 : tx.type === 'hpos' ? 5 : 2, type:tx.type, maxAge:25, payload:Object.assign({}, p, {hop:Math.max(0, p.hop - 1), relay:true})}); }});
 }
 
 /* ---------- huvudsteg ---------- */
@@ -579,7 +586,7 @@ function moveNode(n, x, y){
   if(n.kind === 'rep' && S.reps[n.ri]){ S.reps[n.ri].x = n.x; S.reps[n.ri].y = n.y; } }
 function setArea(k, osm, keep){ const old = S.ov; S.area = k; S.ov = keep && old && old.length === NG * NG ? old : new Int8Array(NG * NG); buildTerrain(osm); computeCoverage(); plCache.clear(); reset(); }
 function recalcCov(){ computeCoverage(); plCache.clear(); }
-return {NG, CS, SIZE, DT, COVER, AREAS, BREEDS, WX, SATDIV, P, S, OPEN, SPRUCE, CLEAR, BOG, ROCK, MIXED, WATER, FRESH_S, ensureCfg, setArea, reset, step, recalcCov, covAt, inside,
+return {NG, CS, SIZE, DT, HOP_MAX, hopFor, COVER, AREAS, BREEDS, WX, SATDIV, P, S, OPEN, SPRUCE, CLEAR, BOG, ROCK, MIXED, WATER, FRESH_S, ensureCfg, setArea, reset, step, recalcCov, covAt, inside,
   hunters, dogs, dogAges, airUsed, watch, kpis, law, qc, moveNode, sosStart, sosEnd, clearPl:() => plCache.clear(), wxm, wxa};
 })();
 
@@ -771,7 +778,7 @@ const SIM_GROUPS = [
     ['teamDogs', 'Lösa hundar per lag, medel', 'r', 0, 10, 1, null, 1], ['xdog', 'Främmande hundar som passerar marken (grannlag och okända), per timme', 'r', 0, 20, 1, v => v + ' / h', 1],
     ['bg', 'Annan trafik på bandet, andel förlorat', 'r', 0, 15, 1, simPct]], 'env'],
   ['Teknik: radio och protokoll', [['prof', 'Radioprofil', 's', [['R', 'R (SF10), standard'], ['T', 'T (SF9)']], 0, 0, null, 1], ['tx', 'Sändeffekt, dBm', 'r', 10, 22, 1, null],
-    ['dg', 'Hundens antennvinst, dBi', 'r', -10, 0, 1, null], ['hop', 'Hopp, hop_limit', 'r', 0, 4, 1, null], ['relay', 'Vidaresänd bara när någon saknar 4G (D41)', 'c', 0, 0, 0, null],
+    ['dg', 'Hundens antennvinst, dBi', 'r', -10, 0, 1, null], ['hop', 'Högsta hopp (tak), hund 0, jägare 1, chatt 4', 'r', 0, 4, 1, null], ['relay', 'Vidaresänd bara när någon saknar 4G (D41)', 'c', 0, 0, 0, null],
     ['guard', 'Budgetvakt på (stoppar sändning vid gränsen). Av = testa utan skydd och se om lagen bryts', 'c', 0, 0, 0, null],
     ['cad', 'Lyssna före sändning (CAD), på som standard i v1 (Q27, ej bekräftat på RAK4631)', 'c', 0, 0, 0, null], ['seed', 'Slumptal (seed)', 'n', 1, 99999, 1, null, 1]], 'tech']];
 const SIM_CTL = Object.fromEntries(SIM_GROUPS.flatMap(g => g[1]).map(c => [c[0], c]));

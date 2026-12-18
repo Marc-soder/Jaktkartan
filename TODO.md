@@ -286,6 +286,11 @@ pass. Vatten från OpenStreetMap är en egen marktyp, och pass placeras på land
 bara när OpenStreetMap inte svarar, så reglagen för dem är inte med. Området är 3 × 3 km: ägaren beslutade 2026-12-18 att inte
 ta in Ulfs större mark (upp till 30 × 30 km).
 
+Hoppgränsen följer ägarens hopptabell (2026-12-17) i stället för Ulfs ena reglage: `HOP_MAX` i `simE` ger hundposition 0,
+jägarposition 1, chatt 4 och SOS 4, och reglaget Hopp är bara ett tak för försök. Undantag (ägaren 2026-12-18): repeatrar
+och bilar vidaresänder en direkt hörd hundposition ett hopp. Det avviker från hopptabellen och behöver stämmas av med Ulf. Kvar att stämma av med Ulf: chatten delar långa meddelanden i upp till 6, men ägaren
+svarade i Q23 att meddelanden inte delas i version 1.
+
 ### Nästa steg (fråga ägaren först)
 - Riktig höjd från Lantmäteriets höjddata (kräver beställning på Geotorget).
 - Ta in Ulfs nyare versioner av modellen: jämför med `simE` i `src/sim.js`, som är version 17 december 2026 kl. 22.22.
