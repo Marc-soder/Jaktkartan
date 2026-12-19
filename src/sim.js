@@ -452,7 +452,7 @@ function newChat(n, t, text, replyTo){
 function addChat(h, m, via){ if(h.chatLog.has(m.id)) return;
   if(via !== 'egen' && m.replyTo && !h.chatLog.has(m.replyTo)){ h.replyFirst = (h.replyFirst || 0) + 1; S.stats.replyFirst++; addLog('Svar från ' + m.name + ' kom före frågan hos ' + h.name + ', läks av tidsstämpeln (D67)', 'warn'); }
   h.chatLog.add(m.id); m.got[h.id] = S.t;
-  if(via !== 'egen'){ h.chatGot++; if(m.ts < h.maxChatTs){ h.chatLate++; addLog('Chat ' + m.id + ' kom sent hos ' + h.name + ' (' + Math.round(S.t - m.ts) + ' s gammal, via ' + via + ')', 'warn'); } }
+  if(via !== 'egen'){ h.chatGot++; if(m.ts < h.maxChatTs){ h.chatLate++; addLog('Chat ' + m.id + ' kom i fel ordning hos ' + h.name + ' (' + Math.round(S.t - m.ts) + ' s gammal, via ' + via + ')', 'warn'); } }
   h.maxChatTs = Math.max(h.maxChatTs, m.ts); }
 function pktBytes(q){ return q.type === 'chat' ? 19 + q.payload.chars : q.type === 'sos' ? 27 : 24; }   // chat: header 10 + id 3 + tid 2 + text + tagg 4
 function channelBusyAt(n, t){ for(const o of S.recent){ if(o.node !== n && o.t0 <= t + DT && o.t1 > t && rssiAt(o.node, n, o.t0, o.id) >= sens()) return true; } return false; }
@@ -572,7 +572,7 @@ function kpis(){
     [freshW + ' / ' + ds.length, 'Hundar med position yngre än 90 s hos sämsta jägare (värsta fallet)', ds.length ? qc(freshW / ds.length * 100) : ''], [fresh + ' / ' + ds.length, 'Hundar med position yngre än 90 s hos bästa jägare', ds.length ? qc(fresh / ds.length * 100) : ''],
     [noCov + ' / ' + hs.length, 'Jägare utan 4G'], [pc(lost), 'Mottagningar förlorade, kollision eller sändande puck', qc(100 - lost)],
     [pc(maxUse), 'Högsta hundbudget, tak 6 %'], [pc(maxAll), 'Högsta sändartid per enhet senaste timmen, lagkrav 10 %', maxAll > 10 ? 'st-bad' : maxAll > 9 ? 'st-warn' : ''],
-    [String(s.noHear), 'Hundpaket som ingen hörde', qc(100 - s.noHear / Math.max(1, s.pos.sent) * 100)], [tot2 ? Math.round(done / tot2 * 100) + ' %' : '–', 'Chat framme hos alla inom 2 min', tot2 ? qc(done / tot2 * 100) : ''], [String(late), 'Chat som kom sent'],
+    [String(s.noHear), 'Hundpaket som ingen hörde', qc(100 - s.noHear / Math.max(1, s.pos.sent) * 100)], [tot2 ? Math.round(done / tot2 * 100) + ' %' : '–', 'Chat framme hos alla inom 2 min', tot2 ? qc(done / tot2 * 100) : ''], [String(late), 'Chat i fel ordning (äldre än ett redan mottaget)'],
     [String(s.replyFirst), 'Svar som kom före frågan'], [String(s.carTrips), 'Bilturer efter hund'],
     [P.teams ? heard.length + ' / ' + P.teams : '–', 'Andra lag inom 2 mil som hörs hos oss' + (P.teams ? ', belastning ca ' + pc(heard.reduce((a, e) => a + e.rate * .6, 0) * 100) + ', ' + pc(s.rxExt / Math.max(1, s.rxOK + s.rxCol + s.rxHd) * 100) + ' av mottagningarna förlorade på grund av dem' : '')],
     [String(S.R.filter(n => n.kind === 'rep' || (n.kind === 'car' && n.isRep)).reduce((a, n) => a + n.relayed, 0)), 'Paket reläade av repeatrar'], [sosK, 'SOS (D86): framme hos övriga jägare'],
@@ -603,7 +603,7 @@ return {NG, CS, SIZE, DT, HOP_MAX, hopFor, G4_HOLD, has4gT, COVER, AREAS, BREEDS
 const SIM_PLACES = {skane:{lat:55.4335, lng:13.3035}, smaland:{lat:57.0535, lng:14.555}, jamtland:{lat:63.1, lng:13.62}, fjall:{lat:67.9035, lng:18.555}, dalar:{lat:67.2, lng:17.7}};
 const SIM_KEY = 'jk.sim';   // {area, at:{område:[lat, lng]}} bara på enheten
 const SIM_HALF = 1500;   // halva sidan i meter
-const sim = {shown:false, running:true, speed:60, until:0, endHunt:false, tick:0, acc:0, last:0, lastDraw:0, lastUi:0, raf:0, mode:null, area:'smaland', at:{}, osmNote:'', osmBusy:false, osmCache:{},
+const sim = {shown:false, running:true, speed:60, until:0, endHunt:false, tick:0, acc:0, last:0, lastDraw:0, lastUi:0, raf:0, mode:null, area:'smaland', at:{}, osmNote:'', osmErr:[], osmBusy:false, osmCache:{},
   layer:L.layerGroup(), mk:{}, stands:{}, trails:{}, ovCov:null, ovTer:null, showCov:true, showTer:false, built:false, gen:-1, satSig:''};
 try { const v = JSON.parse(localStorage.getItem(SIM_KEY) || 'null'); if(v && simE.AREAS[v.area]) sim.area = v.area; if(v && v.at && typeof v.at === 'object') for(const k of Object.keys(simE.AREAS)){ const a = v.at[k]; if(Array.isArray(a) && a.length === 2 && isFinite(a[0]) && isFinite(a[1])) sim.at[k] = [+a[0], +a[1]]; } } catch(e){ /* ingen sparad plats */ }
 function simSave(){ try { localStorage.setItem(SIM_KEY, JSON.stringify({area:sim.area, at:sim.at})); } catch(e){ /* lagringen är full eller avstängd */ } }
@@ -664,8 +664,16 @@ function simOsmGrid(d){
 }
 /* Overpass-servrar i tur och ordning: huvudservern först, sedan två speglar om den inte svarar */
 const SIM_OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+/* Varför en Overpass-server inte gav något, i klartext för sidan och loggfilen */
+function simOsmWhy(url, e){
+  const host = url.split('/')[2], m = String((e && e.message) || e || '');
+  const why = e && e.name === 'AbortError' ? 'svarade inte inom 25 s' : /^http \d+/.test(m) ? 'svarade med fel ' + m.slice(5)
+    : e && e.name === 'SyntaxError' ? 'svaret var inte JSON (troligen en felsida)' : e && e.name === 'TypeError' ? 'gick inte att nå (nätverksfel eller spärr: ' + m + ')' : 'servern hann inte: ' + m;
+  return host + ': ' + why.slice(0, 200);
+}
 function simOsmFetch(){
   const b = simBounds(), key = simCenter().map(v => v.toFixed(4)).join(',');
+  const errs = sim.osmErr = [];   // felorsak per server, för sidan och loggfilen
   if(sim.osmCache[key]) return Promise.resolve(sim.osmCache[key]);
   const bb = [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()].map(v => v.toFixed(5)).join(','), nat = '^(wood|wetland|bare_rock|scree|heath|fell|scrub|water|glacier)$';
   const q = `[out:json][timeout:25];(way["landuse"="forest"](${bb});relation["landuse"="forest"](${bb});way["natural"~"${nat}"](${bb});relation["natural"~"${nat}"](${bb}););out geom;`;
@@ -675,7 +683,7 @@ function simOsmFetch(){
       .then(r => { if(!r.ok) throw new Error('http ' + r.status); return r.json(); })   // ett felsvar i HTML blir också fel här
       .then(d => { if(d && d.remark && !(d.elements || []).length) throw new Error(d.remark); return d; })   // servern hann inte
       .finally(() => clearTimeout(tm))
-      .catch(e => { if(i + 1 < SIM_OVERPASS.length) return ask(i + 1); throw e; }); };
+      .catch(e => { errs.push(simOsmWhy(SIM_OVERPASS[i], e)); if(i + 1 < SIM_OVERPASS.length) return ask(i + 1); throw e; }); };
   return ask(0).then(d => { const g = simOsmGrid(d); sim.osmCache[key] = g; return g; });
 }
 /* Bygger om modellen för vald plats: hämtar skogen och startar om. Påhittad skog om OpenStreetMap inte svarar. */
@@ -687,8 +695,8 @@ function simLoad(){
   simOsmFetch().then(g => {
     if(gen !== sim.loadGen) return;
     simE.setArea(sim.area, g.grid);
-    sim.osmNote = g.n ? `Mark från OpenStreetMap (${g.n} ytor). Höjden är modellens påhittade.` : 'OpenStreetMap har ingen skog eller myr här, allt räknas som öppen mark. Höjden är modellens påhittade.';
-  }).catch(() => { if(gen !== sim.loadGen) return; sim.osmNote = 'Skogen kunde inte hämtas från OpenStreetMap. Modellens påhittade skog används. Tryck Hämta igen för att försöka igen.'; })
+    sim.osmNote = (g.n ? `Mark från OpenStreetMap (${g.n} ytor). Höjden är modellens påhittade.` : 'OpenStreetMap har ingen skog eller myr här, allt räknas som öppen mark. Höjden är modellens påhittade.') + (sim.osmErr.length ? ' Hämtad från en reservserver. ' + sim.osmErr.join('. ') + '.' : '');
+  }).catch(() => { if(gen !== sim.loadGen) return; sim.osmNote = 'Skogen kunde inte hämtas från OpenStreetMap. Modellens påhittade skog används. Tryck Hämta igen för att försöka igen. ' + sim.osmErr.join('. ') + '.'; })
     .then(() => { if(gen !== sim.loadGen) return; sim.osmBusy = false; simRebuild(); simUi(); });
 }
 
@@ -903,7 +911,7 @@ function simUi(){
     const a = E.dogAges(d), near = hs.length ? Math.min(...hs.map(h => Math.hypot(h.x - d.x, h.y - d.y))) : 0, use = E.airUsed(d, S.t) / 36, fb = share(d.fb || 0, d.fs), fw = share(d.fw || 0, d.fs);
     return `<tr><td><span class="sim-sw" style="background:${simDogColor(d.idx)}"></span>${simTxt(d.name)} <span class="muted">${simTxt(E.BREEDS[d.cfg.b].n)}</span></td><td>${mode[d.mode] || simTxt(d.mode)}</td><td>${Math.round(near)} m</td><td>${Math.round(Math.hypot(d.handler.x - d.x, d.handler.y - d.y))} m</td><td>${simKm(d.odo)}</td><td>${simKm(d.maxH)}</td><td>${simFmtAge(a.best)}</td><td>${simFmtAge(a.worst)}</td><td class="${fb.cls}">${fb.txt}</td><td class="${fw.cls}">${fw.txt}</td><td>${simTxt(a.via)}</td><td>${d.txN.pos}</td><td class="${use > 5.5 ? 'st-warn' : ''}">${use.toFixed(1).replace('.', ',')} %</td></tr>`; }).join('')}</tbody></table>`);
   { const old = Object.values(S.msgs).filter(m => S.t - m.ts > 120).slice(-300);
-    set('simHun', `<table class="sim-tbl"><thead><tr><th>Jägare</th><th>4G</th><th>Sända</th><th>Reläade</th><th>Timbudget</th><th>Chat mottagen</th><th>Chat fått</th><th>Hundposition färsk</th><th>Kom sent</th></tr></thead><tbody>${hs.map(h => { const use = E.airUsed(h, S.t) / 36,
+    set('simHun', `<table class="sim-tbl"><thead><tr><th>Jägare</th><th>4G</th><th>Sända</th><th>Reläade</th><th>Timbudget</th><th>Chat mottagen</th><th>Chat fått</th><th>Hundposition färsk</th><th>I fel ordning</th></tr></thead><tbody>${hs.map(h => { const use = E.airUsed(h, S.t) / 36,
       cq = share(old.filter(m => h.chatLog.has(m.id)).length, old.length), fq = share(h.ff || 0, h.fs);
       return `<tr><td>${h.kind === 'handler' ? `<b>${simTxt(h.name)}</b>` : simTxt(h.name) + (h.tower ? ' (torn)' : '')}</td><td class="${h.has4g ? 'st-good' : 'st-bad'}">${h.has4g ? 'ja' : 'nej'}</td><td>${h.txN.hpos + h.txN.chat + h.txN.sos}</td><td>${h.relayed}</td><td>${use.toFixed(1).replace('.', ',')} %</td><td>${h.chatGot}</td><td class="${cq.cls}">${cq.txt}</td><td class="${fq.cls}">${fq.txt}</td><td class="${h.chatLate ? 'st-warn' : ''}">${h.chatLate}</td></tr>`; }).join('')}</tbody></table>`); }
   { const sel = $('#simSosWho'); if(sel && sel.options.length !== hs.length){ const cur = sel.value; sel.innerHTML = hs.map(h => `<option value="${h.id}">${simTxt(h.name)}</option>`).join(''); if([...sel.options].some(o => o.value === cur)) sel.value = cur; } }
@@ -947,12 +955,15 @@ function simLogFile(){
   const E = simE, S = E.S, P = E.P, A = E.AREAS[S.area], r1 = v => Math.round(v * 10) / 10;
   const params = Object.assign({}, P); delete params.pins;
   return {app:'Hayabusa Hunting, jaktsimulator', fil:1, skapad:new Date().toISOString(), modell:'Ulfs version 17 december 2026 kl. 22.22 (D1–D89)',
-    omrade:A ? A.label : S.area, simuleradTid:simFmtTime(S.t), sekunder:S.t, stannaVid:sim.endHunt ? 'när jakten är slut' : sim.until || null, hastighet:sim.speed || 'så fort det går', marken:sim.osmNote,
+    omrade:A ? A.label : S.area, simuleradTid:simFmtTime(S.t), sekunder:S.t, stannaVid:sim.endHunt ? 'när jakten är slut' : sim.until || null, hastighet:sim.speed || 'så fort det går', marken:sim.osmNote, osmFel:sim.osmErr.slice(),
     installningar:params, master:S.masts.length, repeatrar:S.reps.length,
+    // Var allt står, i meter i modellen (x österut och y söderut från områdets nordvästra hörn)
+    platser:{omradetsMitt:simCenter().map(v => Math.round(v * 1e4) / 1e4), storlekM:E.SIZE, master:S.masts.map(m => ({x:Math.round(m.x), y:Math.round(m.y), hojdM:Math.round(m.h)})),
+      repeatrar:S.reps.map(r => ({x:Math.round(r.x), y:Math.round(r.y)})), lastaPass:Object.entries(P.pins || {}).map(([n, q]) => ({namn:n, x:Math.round(q.x), y:Math.round(q.y)}))},
     lag:E.law(), matvarden:E.kpis().map(x => [x[1], x[0]]),
-    hundar:E.dogs().map(d => { const a = E.dogAges(d); return {namn:d.name, ras:E.BREEDS[d.cfg.b].n, strackaKm:r1(d.odo / 1000), langstUtKm:r1(d.maxH / 1000), sanda:d.txN.pos, utanFix:d.fixDrops,
+    hundar:E.dogs().map(d => { const a = E.dogAges(d); return {namn:d.name, ras:E.BREEDS[d.cfg.b].n, x:Math.round(d.x), y:Math.round(d.y), strackaKm:r1(d.odo / 1000), langstUtKm:r1(d.maxH / 1000), sanda:d.txN.pos, utanFix:d.fixDrops,
       basta:isFinite(a.best) ? Math.round(a.best) : null, samsta:isFinite(a.worst) ? Math.round(a.worst) : null, timbudgetPct:r1(E.airUsed(d, S.t) / 36), farskHosBasta:d.fs ? r1((d.fb || 0) / d.fs * 100) : null, farskHosSamsta:d.fs ? r1((d.fw || 0) / d.fs * 100) : null}; }),
-    jagare:E.hunters().map(h => ({namn:h.name, roll:h.kind === 'handler' ? 'förare' : 'pass', torn:!!h.tower, g4:h.has4g, sanda:h.txN.hpos + h.txN.chat + h.txN.sos, relaade:h.relayed, timbudgetPct:r1(E.airUsed(h, S.t) / 36), chatMottagen:h.chatGot, chatSent:h.chatLate})),
+    jagare:E.hunters().map(h => ({namn:h.name, roll:h.kind === 'handler' ? 'förare' : 'pass', torn:!!h.tower, x:Math.round(h.x), y:Math.round(h.y), g4:h.has4g, sanda:h.txN.hpos + h.txN.chat + h.txN.sos, relaade:h.relayed, timbudgetPct:r1(E.airUsed(h, S.t) / 36), chatMottagen:h.chatGot, chatFelOrdning:h.chatLate})),
     chatt:Object.values(S.msgs).map(m => ({t:Math.round(m.ts), fran:m.name, tecken:m.chars, del:m.of > 1 ? m.k + '/' + m.of : null, framme:Object.keys(m.got).length})),
     minutvis:S.snaps, logg:S.logAll.map(l => [Math.round(l.t), l.cls || '', l.msg]), loggAvkapad:S.logCut};
 }
