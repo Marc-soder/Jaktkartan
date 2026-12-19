@@ -957,10 +957,13 @@ function simLogFile(){
   return {app:'Hayabusa Hunting, jaktsimulator', fil:1, skapad:new Date().toISOString(), modell:'Ulfs version 17 december 2026 kl. 22.22 (D1–D89)',
     omrade:A ? A.label : S.area, simuleradTid:simFmtTime(S.t), sekunder:S.t, stannaVid:sim.endHunt ? 'när jakten är slut' : sim.until || null, hastighet:sim.speed || 'så fort det går', marken:sim.osmNote, osmFel:sim.osmErr.slice(),
     installningar:params, master:S.masts.length, repeatrar:S.reps.length,
+    // Var allt står, i meter i modellen (x österut och y söderut från områdets nordvästra hörn)
+    platser:{omradetsMitt:simCenter().map(v => Math.round(v * 1e4) / 1e4), storlekM:E.SIZE, master:S.masts.map(m => ({x:Math.round(m.x), y:Math.round(m.y), hojdM:Math.round(m.h)})),
+      repeatrar:S.reps.map(r => ({x:Math.round(r.x), y:Math.round(r.y)})), lastaPass:Object.entries(P.pins || {}).map(([n, q]) => ({namn:n, x:Math.round(q.x), y:Math.round(q.y)}))},
     lag:E.law(), matvarden:E.kpis().map(x => [x[1], x[0]]),
-    hundar:E.dogs().map(d => { const a = E.dogAges(d); return {namn:d.name, ras:E.BREEDS[d.cfg.b].n, strackaKm:r1(d.odo / 1000), langstUtKm:r1(d.maxH / 1000), sanda:d.txN.pos, utanFix:d.fixDrops,
+    hundar:E.dogs().map(d => { const a = E.dogAges(d); return {namn:d.name, ras:E.BREEDS[d.cfg.b].n, x:Math.round(d.x), y:Math.round(d.y), strackaKm:r1(d.odo / 1000), langstUtKm:r1(d.maxH / 1000), sanda:d.txN.pos, utanFix:d.fixDrops,
       basta:isFinite(a.best) ? Math.round(a.best) : null, samsta:isFinite(a.worst) ? Math.round(a.worst) : null, timbudgetPct:r1(E.airUsed(d, S.t) / 36), farskHosBasta:d.fs ? r1((d.fb || 0) / d.fs * 100) : null, farskHosSamsta:d.fs ? r1((d.fw || 0) / d.fs * 100) : null}; }),
-    jagare:E.hunters().map(h => ({namn:h.name, roll:h.kind === 'handler' ? 'förare' : 'pass', torn:!!h.tower, g4:h.has4g, sanda:h.txN.hpos + h.txN.chat + h.txN.sos, relaade:h.relayed, timbudgetPct:r1(E.airUsed(h, S.t) / 36), chatMottagen:h.chatGot, chatFelOrdning:h.chatLate})),
+    jagare:E.hunters().map(h => ({namn:h.name, roll:h.kind === 'handler' ? 'förare' : 'pass', torn:!!h.tower, x:Math.round(h.x), y:Math.round(h.y), g4:h.has4g, sanda:h.txN.hpos + h.txN.chat + h.txN.sos, relaade:h.relayed, timbudgetPct:r1(E.airUsed(h, S.t) / 36), chatMottagen:h.chatGot, chatFelOrdning:h.chatLate})),
     chatt:Object.values(S.msgs).map(m => ({t:Math.round(m.ts), fran:m.name, tecken:m.chars, del:m.of > 1 ? m.k + '/' + m.of : null, framme:Object.keys(m.got).length})),
     minutvis:S.snaps, logg:S.logAll.map(l => [Math.round(l.t), l.cls || '', l.msg]), loggAvkapad:S.logCut};
 }

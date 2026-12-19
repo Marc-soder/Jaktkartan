@@ -298,6 +298,7 @@ Valet Stanna när jakten är slut stoppar när sista såten är klar. Om huvudse
 Felorsaken per Overpass-server visas på sidan och sparas i loggfilen (`osmFel`, ägaren 2026-12-18), eftersom OpenStreetMap inte
 gick att hämta i ägarens två första körningar. "Kom sent" i simulatorn heter nu "i fel ordning": det räknar chattar som är
 äldre än ett redan mottaget meddelande, inte långsamma chattar.
+Loggfilen har också `platser`: områdets mitt, masternas läge och höjd, repeatrarna och låsta pass (ägaren 2026-12-19).
 
 4G i randzonen (0–8 dB över tröskeln): Ulfs modell lottade om täckningen var 30:e sekund per telefon, vilket gav cirka 280
 byten på 8 timmar med 6 jägare. Nu lottas den om var 5:e minut per telefon (`G4_HOLD`, ägaren 2026-12-18 ville ha det

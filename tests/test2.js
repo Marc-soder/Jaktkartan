@@ -2422,7 +2422,7 @@ async function inviteRevokeAll(){
       'jaktsimulator: körningen går vidare på andra sidor och stannar vid 1 h simulerad tid');
     { const f = await SO.evaluate(() => __fk.simLogFile());
       check(f.sekunder >= 3600 && f.stannaVid === 3600 && f.minutvis.length >= 59 && f.minutvis[0].k.length > 5 && f.logg.some(l => /Testkörningen klar vid 01:00:00/.test(l[2]))
-        && f.hundar.length === f.installningar.dogs && f.jagare.length > 0 && f.jagare.every(j => 'chatFelOrdning' in j) && f.matvarden.some(m => /^Chat i fel ordning/.test(m[0])) && Array.isArray(f.matvarden) && f.installningar && !('pins' in f.installningar),
+        && f.hundar.length === f.installningar.dogs && f.jagare.length > 0 && f.jagare.every(j => 'chatFelOrdning' in j) && f.platser && f.platser.storlekM === 3000 && f.platser.master.length === f.master && f.platser.master.every(m => isFinite(m.x) && m.hojdM > 0) && Array.isArray(f.platser.repeatrar) && Array.isArray(f.platser.lastaPass) && f.platser.omradetsMitt.length === 2 && f.matvarden.some(m => /^Chat i fel ordning/.test(m[0])) && Array.isArray(f.matvarden) && f.installningar && !('pins' in f.installningar),
         `jaktsimulator: loggfilen har inställningar, mätvärden varje minut, hela loggen och läget vid slutet (${f.minutvis.length} minuter, ${f.logg.length} rader)`); }
     await go(SO, 'sim');
     check(await waitFor(() => SO.evaluate(() => document.querySelector('#simPlay')?.textContent === 'Start' && /Klar vid 01:00:00/.test(document.querySelector('#simRunNote')?.textContent || ''))),
