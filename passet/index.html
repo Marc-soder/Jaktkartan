@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <!-- Passet: jaktskyttespel i 3D. Källan ligger i src/passet/ och byggs till passet/ (se ARKITEKTUR.md). Öppnas i helskärm från appens meny
-     (src/passet.js) och kan öppnas direkt i en webbläsare med WebXR för VR. Skripten kommer bara från sidans egen domän. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+     (src/passet.js). start.js låser upp spelets krypterade kod, som startas från en blob (därför blob: i script-src). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Passet – Hayabusa Hunting</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -244,7 +244,7 @@ body.rot .card{touch-action:none}
       </ul>
       <p id="capNote" class="note"></p>
       <div id="vrBox" hidden>
-        <p class="note">VR fungerar inte inne i appen. Öppna adressen nedan i Chrome på telefonen (med en VR-hållare) eller i webbläsaren i VR-glasögonen:</p>
+        <p class="note">VR fungerar inte inne i appen. Öppna adressen nedan i Chrome på telefonen (med en VR-hållare) eller i webbläsaren i VR-glasögonen, logga in med Google och välj Passet i menyn:</p>
         <p class="url" id="vrUrl"></p>
         <button id="vrCopy" class="cta2">Kopiera adressen</button>
       </div>
@@ -273,6 +273,6 @@ body.rot .card{touch-action:none}
 </section>
 </div>
 
-<script type="module" src="spel.js"></script>
+<script type="module" src="start.js"></script>
 </body>
 </html>
