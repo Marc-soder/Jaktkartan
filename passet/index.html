@@ -2,6 +2,7 @@
 <html lang="sv">
 <head>
 <meta charset="utf-8">
+<meta name="version" content="dc8e68851c">
 <!-- Passet: jaktskyttespel i 3D. Källan ligger i src/passet/ och byggs till passet/ (se ARKITEKTUR.md). Öppnas i helskärm från appens meny
      (src/passet.js). start.js låser upp spelets krypterade kod, som startas från en blob (därför blob: i script-src). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
@@ -214,7 +215,7 @@ body.rot .card{touch-action:none}
   .link{min-height:40px;font-size:14.5px}
   .ov h2{font-size:17px;margin-bottom:4px}
   #settings{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
-  .row{margin-bottom:6px}
+  .row{margin-bottom:3px}
   .row>span{font-size:12.5px;margin-bottom:3px}
   .opts{gap:5px}
   .opt{min-height:40px;padding:0 9px;font-size:14px}
@@ -238,7 +239,7 @@ body.rot .card{touch-action:none}
       <div class="seg" role="group" aria-label="Spelläge" id="modeSeg">
         <button data-mode="traning" aria-pressed="false">Träning</button>
         <button data-mode="tavling" aria-pressed="false">Tävling</button>
-        <button data-mode="fasan" aria-pressed="false">Fasan</button>
+        <button data-mode="fasan" aria-pressed="false">Hagel</button>
       </div>
       <div class="seg" role="group" aria-label="Årstid">
         <button data-s="host" aria-pressed="false">Höst</button>
@@ -297,7 +298,9 @@ body.rot .card{touch-action:none}
         <li>Sikta på <b>bogen</b>, strax bakom frambenet. Ett skadeskott måste följas upp: fångstskottet ger full poäng, men kommer djuret undan får du minuspoäng.</li>
         <li>Välj <b>vapen, kaliber och sikte</b> i menyn. En för klen kaliber ger skadeskott även vid bra träff. På <b>skjutbanan</b> ser du hur mycket kulan faller på 50–300 m.</li>
         <li>Välj <b>jaktmark</b> i träningen. På hygget och i ledningsgatan ser du långt och får längre skott, i skogen kommer viltet nära. I tävlingen är det en ny mark varje dag, samma för alla.</li>
-        <li><b>Fasan</b> är jakt med hagelgevär vid en åkerkant. Välj bock, sida vid sida eller halvautomat. Håll framför fågeln, ungefär en och en halv meter på 30 m, och skjut inom 35 m. En fågel som bara fått några hagel flyger vidare skadeskjuten. Fasanjakten räknas inte i tävlingen.</li>
+        <li><b>Hagel</b> är jakt på fasan, hare och räv med hagelgevär. Du står på marken och väljer bock, sida vid sida eller halvautomat. Haglen sprider sig, så skjut inom 30 till 35 m. Ett vilt som bara fått några hagel kan komma undan skadeskjutet. Hageljakten räknas inte i tävlingen.</li>
+        <li><b>Fasan</b> jagas vid en åkerkant. Du kan följa en fågel rakt över dig och en bit förbi. Håll framför fågeln, ungefär en och en halv meter på 30 m.</li>
+        <li><b>Hare och räv</b> jagas i skogen, med eller utan drivande hund. Vänta tills djuret är nära och håll lite framför när det springer. Skjut aldrig mot hunden.</li>
         <li>Skjut inte mot <b>hunden</b> i orange väst, och aldrig utan <b>kulfång</b>. Står viltet på ett krön med himlen bakom ger skottet minuspoäng, vid träff och vid bom.</li>
       </ul>
       <p id="capNote" class="note"></p>
@@ -331,6 +334,6 @@ body.rot .card{touch-action:none}
 </section>
 </div>
 
-<script type="module" src="start.js"></script>
+<script type="module" src="start.js?v=dc8e68851c"></script>
 </body>
 </html>
