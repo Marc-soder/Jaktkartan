@@ -60,6 +60,7 @@ body.rot #game{inset:auto;left:50%;top:50%}
 .rds{pointer-events:none;display:flex;gap:5px;background:var(--panel);padding:10px 12px;border-radius:12px;height:52px;align-items:center}
 .rd{width:9px;height:30px;border-radius:5px 5px 2px 2px;background:linear-gradient(#e7c36c 0 36%,#a87a2c 36%)}
 .rd.e{opacity:.18}
+.hagel .rd{width:12px;border-radius:3px;background:linear-gradient(#b3261e 0 72%,#d9b25a 72%)}
 #reload{height:52px;padding:0 16px;border-radius:12px;border:0;background:var(--panel);font:700 19px 'Barlow Condensed',sans-serif}
 #fire{position:absolute;right:max(16px,3vw);bottom:18px;width:92px;height:92px;border-radius:50%;border:3px solid #ffffff33;background:var(--or);color:#1b0c03;font:700 21px 'Barlow Condensed',sans-serif;box-shadow:0 4px 18px #0008;pointer-events:auto;touch-action:none}
 #fire:active,#aimBtn:active{transform:scale(.94)}
@@ -204,6 +205,8 @@ body.rot .card{touch-action:none}
   .seg{margin:0 0 5px;display:flex;width:max-content;max-width:100%;padding:3px}
   .seg button{min-height:40px;padding:0 11px;font-size:15px}
   #rotSeg button{padding:0 8px}
+  #modeSeg{gap:1px}
+  #modeSeg button{padding:0 6px;font-size:14.5px}
   .cta{min-height:44px;font-size:21px;margin-top:2px}
   .cta2{min-height:42px;margin-top:6px}
   .foot{margin-top:2px;gap:0 10px}
@@ -231,10 +234,11 @@ body.rot .card{touch-action:none}
     <div class="lcol">
       <p class="kick">Jaktskytte i 3D</p>
       <h1>Passet</h1>
-      <p class="lead">Du står i tornet och drevet går. Vilt kommer från alla håll – sikta lugnt och skjut bara när du har ett säkert skott.</p>
-      <div class="seg" role="group" aria-label="Spelläge">
+      <p class="lead" id="lead">Du står i tornet och drevet går. Vilt kommer från alla håll – sikta lugnt och skjut bara när du har ett säkert skott.</p>
+      <div class="seg" role="group" aria-label="Spelläge" id="modeSeg">
         <button data-mode="traning" aria-pressed="false">Träning</button>
         <button data-mode="tavling" aria-pressed="false">Tävling</button>
+        <button data-mode="fasan" aria-pressed="false">Fasan</button>
       </div>
       <div class="seg" role="group" aria-label="Årstid">
         <button data-s="host" aria-pressed="false">Höst</button>
@@ -246,7 +250,7 @@ body.rot .card{touch-action:none}
         <button data-rot="off" aria-pressed="false">Stående</button>
       </div>
       <button id="play" class="cta">Starta</button>
-      <div class="two"><button id="gunBtn" class="cta2" title="Byt vapen och kaliber">Vapen</button><button id="rangeBtn" class="cta2">Skjutbana</button></div>
+      <div class="two" id="gunRow"><button id="gunBtn" class="cta2" title="Byt vapen och kaliber">Vapen</button><button id="rangeBtn" class="cta2">Skjutbana</button></div>
       <button id="vrBtn" class="cta2" hidden>VR-läge</button>
       <button id="vrOut" class="cta2" hidden>VR-läge</button>
       <button id="backBtn" class="cta2" hidden>Tillbaka till kartan</button>
@@ -255,7 +259,7 @@ body.rot .card{touch-action:none}
     </div>
     <div>
       <div id="trainPanel">
-        <h2>Inställningar för träning</h2>
+        <h2 id="setHead">Inställningar för träning</h2>
         <div id="settings"></div>
         <p id="spWarn" class="note warn" hidden>Välj minst ett viltslag.</p>
       </div>
@@ -293,6 +297,7 @@ body.rot .card{touch-action:none}
         <li>Sikta på <b>bogen</b>, strax bakom frambenet. Ett skadeskott måste följas upp: fångstskottet ger full poäng, men kommer djuret undan får du minuspoäng.</li>
         <li>Välj <b>vapen, kaliber och sikte</b> i menyn. En för klen kaliber ger skadeskott även vid bra träff. På <b>skjutbanan</b> ser du hur mycket kulan faller på 50–300 m.</li>
         <li>Välj <b>jaktmark</b> i träningen. På hygget och i ledningsgatan ser du långt och får längre skott, i skogen kommer viltet nära. I tävlingen är det en ny mark varje dag, samma för alla.</li>
+        <li><b>Fasan</b> är jakt med hagelgevär vid en åkerkant. Välj bock, sida vid sida eller halvautomat. Håll framför fågeln, ungefär en och en halv meter på 30 m, och skjut inom 35 m. En fågel som bara fått några hagel flyger vidare skadeskjuten. Fasanjakten räknas inte i tävlingen.</li>
         <li>Skjut inte mot <b>hunden</b> i orange väst, och aldrig utan <b>kulfång</b>. Står viltet på ett krön med himlen bakom ger skottet minuspoäng, vid träff och vid bom.</li>
       </ul>
       <p id="capNote" class="note"></p>
