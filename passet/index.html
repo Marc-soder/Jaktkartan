@@ -2,7 +2,7 @@
 <html lang="sv">
 <head>
 <meta charset="utf-8">
-<meta name="version" content="5890299a75">
+<meta name="version" content="85353a92ff">
 <!-- Passet: jaktskyttespel i 3D. Källan ligger i src/passet/ och byggs till passet/ (se ARKITEKTUR.md). Öppnas i helskärm från appens meny
      (src/passet.js). start.js låser upp spelets krypterade kod, som startas från en blob (därför blob: i script-src). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
@@ -298,9 +298,11 @@ body.rot .card{touch-action:none}
         <li>Sikta på <b>bogen</b>, strax bakom frambenet. Ett skadeskott måste följas upp: fångstskottet ger full poäng, men kommer djuret undan får du minuspoäng.</li>
         <li>Välj <b>vapen, kaliber och sikte</b> i menyn. En för klen kaliber ger skadeskott även vid bra träff. På <b>skjutbanan</b> ser du hur mycket kulan faller på 50–300 m.</li>
         <li>Välj <b>jaktmark</b> i träningen. På hygget och i ledningsgatan ser du långt och får längre skott, i skogen kommer viltet nära. I tävlingen är det en ny mark varje dag, samma för alla.</li>
-        <li><b>Hagel</b> är jakt på fasan, hare och räv med hagelgevär. Du står på marken och väljer bock, sida vid sida eller halvautomat. Haglen sprider sig, så skjut inom 30 till 35 m. Ett vilt som bara fått några hagel kan komma undan skadeskjutet. Hageljakten räknas inte i tävlingen.</li>
+        <li><b>Hagel</b> är jakt på fasan, hare, räv, and och gås med hagelgevär. Du står på marken och väljer bock, sida vid sida eller halvautomat. Haglen sprider sig, så skjut inom 30 till 35 m. Ett vilt som bara fått några hagel kan komma undan skadeskjutet. Hageljakten räknas inte i tävlingen.</li>
         <li><b>Fasan</b> jagas vid en åkerkant. Du kan följa en fågel rakt över dig och en bit förbi. Håll framför fågeln, ungefär en och en halv meter på 30 m.</li>
         <li><b>Hare och räv</b> jagas i skogen, med eller utan drivande hund. Vänta tills djuret är nära och håll lite framför när det springer. Skjut aldrig mot hunden.</li>
+        <li><b>And</b> jagas från stranden, ut över sjön. Änderna kommer i täta flockar från samma håll. Sikta på en and i taget, inte mitt i flocken.</li>
+        <li><b>Gås</b> jagas på en åker, bakom plank och ensilagebalar. Gässen kommer i motvind, och bandet på pinnen visar vinden. Flocken du skjuter på viker av och vänder i vinden, men de andra fortsätter. En gås tål fler hagel än en and, så vänta tills den är nära.</li>
         <li>Skjut inte mot <b>hunden</b> i orange väst, och aldrig utan <b>kulfång</b>. Står viltet på ett krön med himlen bakom ger skottet minuspoäng, vid träff och vid bom.</li>
       </ul>
       <p id="capNote" class="note"></p>
@@ -334,6 +336,6 @@ body.rot .card{touch-action:none}
 </section>
 </div>
 
-<script type="module" src="start.js?v=5890299a75"></script>
+<script type="module" src="start.js?v=85353a92ff"></script>
 </body>
 </html>
