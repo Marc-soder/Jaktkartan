@@ -2,7 +2,7 @@
 <html lang="sv">
 <head>
 <meta charset="utf-8">
-<meta name="version" content="0c9c9fcefd">
+<meta name="version" content="b28e36e4f9">
 <!-- Passet: jaktskyttespel i 3D. Källan ligger i src/passet/ och byggs till passet/ (se ARKITEKTUR.md). Öppnas i helskärm från appens meny
      (src/passet.js). start.js låser upp spelets krypterade kod, som startas från en blob (därför blob: i script-src). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
@@ -95,7 +95,12 @@ body.rot #game{inset:auto;left:50%;top:50%}
 #algRes b{text-align:right}
 #algSum{margin:4px 0 0;font:700 17px/1.15 'Barlow Condensed',sans-serif}
 #algMk{grid-column:1/-1;margin:0;font-size:13px;color:var(--mute)}
-#algGo{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);min-height:52px;padding:0 22px;border:0;border-radius:14px;background:var(--or);color:#1a120a;font:700 21px 'Barlow Condensed',sans-serif;pointer-events:auto}
+#exBox{position:absolute;left:12px;top:10px;max-width:min(330px,46cqw);background:var(--panel);border-radius:12px;padding:8px 12px}
+#exBox p{margin:0}#exHead{font:700 19px/1.15 'Barlow Condensed',sans-serif}#exTip{font-size:14px;line-height:1.3;color:#dfe5df}
+#exMarks{display:flex;gap:6px;margin:6px 0}#exMarks:empty{display:none}
+#exMarks i{width:20px;height:20px;border-radius:50%;border:2px solid #ffffff55;font:700 13px/16px Barlow,sans-serif;text-align:center;color:#13211a}
+#exMarks i.ok{background:#bff0a8;border-color:#bff0a8}#exMarks i.no{background:#ffb38a;border-color:#ffb38a}#exMarks i.nu{border-color:var(--or)}
+#algGo,#exGo{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);min-height:52px;padding:0 22px;border:0;border-radius:14px;background:var(--or);color:#1a120a;font:700 21px 'Barlow Condensed',sans-serif;pointer-events:auto}
 @container (max-width:560px){#aimBtn{right:calc(max(16px,3vw) + 10px);bottom:122px}#zoom{bottom:206px}}
 </style>
 <div id="hud" hidden>
@@ -117,6 +122,8 @@ body.rot #game{inset:auto;left:50%;top:50%}
     <p id="algMk"></p>
   </div>
   <button id="algGo" hidden>Kör fram älgen</button>
+  <div id="exBox" hidden><p id="exHead"></p><div id="exMarks" aria-hidden="true"></div><p id="exTip" role="status"></p></div>
+  <button id="exGo" hidden></button>
   <div id="flash"></div>
   <div id="top">
     <div class="stats">
@@ -196,12 +203,21 @@ dt{color:var(--mute)}dd{margin:0;text-align:right;font-weight:600}
 #settings .scol{min-width:0}
 .endr{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:4px 24px}
 .two .cta2{font-size:18px;padding:0 6px}
-.par{display:grid;grid-template-columns:1fr 1fr;gap:8px}.two .par .cta2{font-size:16px;padding:0 2px}
 #gunTab{width:100%;border-collapse:collapse;font-size:15px}
 #gunTab th{font-weight:400;color:var(--mute);font-size:13px}
 #gunTab th,#gunTab td{text-align:right;padding:5px 0;border-bottom:1px solid var(--line)}
 #gunTab th:first-child,#gunTab td:first-child{text-align:left}
 #gun .cta{margin-top:12px}
+#exVerd.ok{color:#bff0a8}#exVerd.no{color:#ffb38a}
+#exCv{display:block;width:100%;height:auto;border-radius:10px;margin-bottom:8px}
+#exRows{list-style:none;margin:10px 0 0;padding:0;font-size:14px;line-height:1.4;color:var(--mute)}#exRows .ok{color:#bff0a8}#exRows .no{color:#ffb38a}
+#exList{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));gap:7px;margin-top:9px}
+#exam .note{margin-top:8px;font-size:13px;line-height:1.3}
+#exList button{display:grid;grid-template-columns:1fr auto;gap:0 10px;text-align:left;border:1px solid #ffffff2e;border-radius:12px;background:transparent;padding:6px 11px;min-height:48px;align-content:start}
+#exList button:disabled{opacity:.45}
+#exList b{font:700 18px/1.2 'Barlow Condensed',sans-serif}#exList span{font-size:13px;line-height:1.25;color:var(--mute);grid-column:1}
+#exList em{font-style:normal;font-size:13.5px;color:#bff0a8;grid-row:1/3;grid-column:2;align-self:center}
+#exam,#exRes{background:#0b140fd9}
 .cls{margin-top:4px;border:1px solid #ffb38a88;border-radius:12px;padding:6px 10px;font-size:14px;line-height:1.35}
 .cls b{color:#ffb38a}
 .cls p{margin:0 0 6px}
@@ -217,7 +233,7 @@ body.rot .card{touch-action:none}
   .card.one{grid-template-columns:1fr;width:min(760px,100%)}
   #gun .card{grid-template-columns:1.1fr 1fr}
   #gunTab td{padding:4px 0;font-size:14px}
-  .two .cta2{min-height:40px}
+  .two .cta2{min-height:40px;font-size:17px}
   .lcol .kick,.lead,.port{display:none}
   .ov h1{font-size:30px;margin-bottom:4px}
   .seg{margin:0 0 5px;display:flex;width:max-content;max-width:100%;padding:3px}
@@ -268,7 +284,7 @@ body.rot .card{touch-action:none}
         <button data-rot="off" aria-pressed="false">Stående</button>
       </div>
       <button id="play" class="cta">Starta</button>
-      <div class="two" id="gunRow"><button id="gunBtn" class="cta2" title="Byt vapen och kaliber">Vapen</button><div class="par"><button id="rangeBtn" class="cta2">Skjutbana</button><button id="algBtn" class="cta2">Älgbana</button></div></div>
+      <div class="two" id="gunRow"><button id="gunBtn" class="cta2" title="Byt vapen och kaliber">Vapen</button><button id="exBtn" class="cta2">Skjutbanor och prov</button></div>
       <button id="vrBtn" class="cta2" hidden>VR-läge</button>
       <button id="vrOut" class="cta2" hidden>VR-läge</button>
       <button id="backBtn" class="cta2" hidden>Tillbaka till kartan</button>
@@ -289,6 +305,39 @@ body.rot .card{touch-action:none}
       </div>
       <p id="clsWarn" class="note warn" hidden></p>
     </div>
+  </div>
+</section>
+
+<section id="exam" class="ov" hidden>
+  <div class="card">
+    <div class="lcol">
+      <h1>Skjutbanor</h1>
+      <button id="rangeBtn" class="cta2">Skjutbana</button>
+      <button id="algBtn" class="cta2">Älgbana</button>
+      <button id="exBack" class="cta2">Till menyn</button>
+      <p class="note" id="exGun"></p>
+      <p class="note">En övning i spelet. Det riktiga provet tas hos en provledare, och där ingår även säker vapenhantering.</p>
+    </div>
+    <div>
+      <h2>Jägarexamen</h2>
+      <p class="lead2">Samma krav som på riktigt. Gör hela provet eller öva ett moment.</p>
+      <button id="exAll" class="cta">Gör hela provet</button>
+      <div id="exList"></div>
+    </div>
+  </div>
+</section>
+
+<section id="exRes" class="ov" hidden>
+  <div class="card">
+    <div class="lcol">
+      <p class="kick" id="exKick"></p>
+      <h1 id="exVerd"></h1>
+      <p class="lead2" id="exTxt" role="status"></p>
+      <button id="exNext" class="cta"></button>
+      <button id="exQuit" class="cta2">Till proven</button>
+      <ul id="exRows"></ul>
+    </div>
+    <div><canvas id="exCv" width="960" height="560" aria-hidden="true"></canvas></div>
   </div>
 </section>
 
@@ -313,8 +362,9 @@ body.rot .card{touch-action:none}
         <li>Skjut med knappen <b>Skjut</b> – ett tryck på skärmen vrider bara vyn. På datorn skjuter du med vänsterklick eller mellanslag. Fem skott i magasinet, sedan laddar du om.</li>
         <li>Kulan behöver tid att nå fram, så håll <b>framför</b> vilt i rörelse. Skuggan visar var djuret var när du sköt och den röda pricken var kulan tog.</li>
         <li>Sikta på <b>bogen</b>, strax bakom frambenet. Ett skadeskott måste följas upp: fångstskottet ger full poäng, men kommer djuret undan får du minuspoäng.</li>
-        <li>Välj <b>vapen, kaliber och sikte</b> i menyn. En för klen kaliber ger skadeskott även vid bra träff. På <b>skjutbanan</b> ser du hur mycket kulan faller på 50–300 m.</li>
+        <li>Välj <b>vapen, kaliber och sikte</b> i menyn. En för klen kaliber ger skadeskott även vid bra träff. Under <b>Skjutbanor och prov</b> finns skjutbanan, där du ser hur mycket kulan faller på 50–300 m.</li>
         <li><b>Älgbanan</b> är löpande älg på 80 m. Älgen kommer fram och stannar. Skjut ett skott, och två sekunder senare springer den. Skjut ett skott till innan den är borta, och håll en dryg halvmeter framför. En serie är två lopp och fyra skott, och alla fyra ska ta i träffområdet.</li>
+        <li><b>Jägarexamen</b> övar avståndsbedömning, lerduvor, löpande hare, precisionsskjutning från bänk och med jägarmässigt stöd, och älgbanan. Ropa fram målet med knappen. Geväret får läggas an först när målet kommer. Klarar du inte ett moment i hela provet får du göra om det högst två gånger.</li>
         <li>Välj <b>jaktmark</b> i träningen. På hygget och i ledningsgatan ser du långt och får längre skott, i skogen kommer viltet nära. I tävlingen är det en ny mark varje dag, samma för alla.</li>
         <li><b>Hagel</b> är jakt på fasan, hare, räv, and och gås med hagelgevär. Du står på marken och väljer bock, sida vid sida eller halvautomat. Haglen sprider sig, så skjut inom 30 till 35 m. Ett vilt som bara fått några hagel kan komma undan skadeskjutet. Hageljakten räknas inte i tävlingen.</li>
         <li><b>Fasan</b> jagas vid en åkerkant. Du kan följa en fågel rakt över dig och en bit förbi. Håll framför fågeln, ungefär en och en halv meter på 30 m.</li>
@@ -354,6 +404,6 @@ body.rot .card{touch-action:none}
 </section>
 </div>
 
-<script type="module" src="start.js?v=0c9c9fcefd"></script>
+<script type="module" src="start.js?v=b28e36e4f9"></script>
 </body>
 </html>
