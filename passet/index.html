@@ -2,7 +2,7 @@
 <html lang="sv">
 <head>
 <meta charset="utf-8">
-<meta name="version" content="6351cdbe1a">
+<meta name="version" content="0c9c9fcefd">
 <!-- Passet: jaktskyttespel i 3D. Källan ligger i src/passet/ och byggs till passet/ (se ARKITEKTUR.md). Öppnas i helskärm från appens meny
      (src/passet.js). start.js låser upp spelets krypterade kod, som startas från en blob (därför blob: i script-src). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
@@ -86,6 +86,16 @@ body.rot #game{inset:auto;left:50%;top:50%}
 #spotTxt{margin:0;font-size:14px;line-height:1.4;color:#dfe5df;width:104px}
 #spotTxt b{font:700 22px/1 'Barlow Condensed',sans-serif}
 #spotTxt em{font-style:normal;color:#bff0a8}
+#algBox{position:absolute;left:12px;top:10px;display:grid;grid-template-columns:auto auto;gap:4px 10px;background:var(--panel);border-radius:12px;padding:8px;align-items:center}
+#algTv{width:auto;height:min(170px,36cqh);border-radius:6px}
+#algRes{list-style:none;margin:0;padding:0;font-size:14px;line-height:1.55}
+#algRes li{display:grid;grid-template-columns:20px 62px 34px;align-items:center;gap:4px}
+#algRes i{font:700 12px/17px Barlow,sans-serif;width:17px;border-radius:50%;text-align:center;background:#3d7fd6}
+#algRes .l i{background:#e8451f}
+#algRes b{text-align:right}
+#algSum{margin:4px 0 0;font:700 17px/1.15 'Barlow Condensed',sans-serif}
+#algMk{grid-column:1/-1;margin:0;font-size:13px;color:var(--mute)}
+#algGo{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);min-height:52px;padding:0 22px;border:0;border-radius:14px;background:var(--or);color:#1a120a;font:700 21px 'Barlow Condensed',sans-serif;pointer-events:auto}
 @container (max-width:560px){#aimBtn{right:calc(max(16px,3vw) + 10px);bottom:122px}#zoom{bottom:206px}}
 </style>
 <div id="hud" hidden>
@@ -101,6 +111,12 @@ body.rot #game{inset:auto;left:50%;top:50%}
     <p id="rangeGun"></p>
     <div id="spotBox"><canvas id="spot" width="240" height="360" aria-hidden="true"></canvas><p id="spotTxt" role="status"></p></div>
   </div>
+  <div id="algBox" hidden>
+    <canvas id="algTv" width="648" height="360" aria-hidden="true"></canvas>
+    <div><ol id="algRes"></ol><p id="algSum" role="status"></p></div>
+    <p id="algMk"></p>
+  </div>
+  <button id="algGo" hidden>Kör fram älgen</button>
   <div id="flash"></div>
   <div id="top">
     <div class="stats">
@@ -180,6 +196,7 @@ dt{color:var(--mute)}dd{margin:0;text-align:right;font-weight:600}
 #settings .scol{min-width:0}
 .endr{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:4px 24px}
 .two .cta2{font-size:18px;padding:0 6px}
+.par{display:grid;grid-template-columns:1fr 1fr;gap:8px}.two .par .cta2{font-size:16px;padding:0 2px}
 #gunTab{width:100%;border-collapse:collapse;font-size:15px}
 #gunTab th{font-weight:400;color:var(--mute);font-size:13px}
 #gunTab th,#gunTab td{text-align:right;padding:5px 0;border-bottom:1px solid var(--line)}
@@ -251,7 +268,7 @@ body.rot .card{touch-action:none}
         <button data-rot="off" aria-pressed="false">Stående</button>
       </div>
       <button id="play" class="cta">Starta</button>
-      <div class="two" id="gunRow"><button id="gunBtn" class="cta2" title="Byt vapen och kaliber">Vapen</button><button id="rangeBtn" class="cta2">Skjutbana</button></div>
+      <div class="two" id="gunRow"><button id="gunBtn" class="cta2" title="Byt vapen och kaliber">Vapen</button><div class="par"><button id="rangeBtn" class="cta2">Skjutbana</button><button id="algBtn" class="cta2">Älgbana</button></div></div>
       <button id="vrBtn" class="cta2" hidden>VR-läge</button>
       <button id="vrOut" class="cta2" hidden>VR-läge</button>
       <button id="backBtn" class="cta2" hidden>Tillbaka till kartan</button>
@@ -297,6 +314,7 @@ body.rot .card{touch-action:none}
         <li>Kulan behöver tid att nå fram, så håll <b>framför</b> vilt i rörelse. Skuggan visar var djuret var när du sköt och den röda pricken var kulan tog.</li>
         <li>Sikta på <b>bogen</b>, strax bakom frambenet. Ett skadeskott måste följas upp: fångstskottet ger full poäng, men kommer djuret undan får du minuspoäng.</li>
         <li>Välj <b>vapen, kaliber och sikte</b> i menyn. En för klen kaliber ger skadeskott även vid bra träff. På <b>skjutbanan</b> ser du hur mycket kulan faller på 50–300 m.</li>
+        <li><b>Älgbanan</b> är löpande älg på 80 m. Älgen kommer fram och stannar. Skjut ett skott, och två sekunder senare springer den. Skjut ett skott till innan den är borta, och håll en dryg halvmeter framför. En serie är två lopp och fyra skott, och alla fyra ska ta i träffområdet.</li>
         <li>Välj <b>jaktmark</b> i träningen. På hygget och i ledningsgatan ser du långt och får längre skott, i skogen kommer viltet nära. I tävlingen är det en ny mark varje dag, samma för alla.</li>
         <li><b>Hagel</b> är jakt på fasan, hare, räv, and och gås med hagelgevär. Du står på marken och väljer bock, sida vid sida eller halvautomat. Haglen sprider sig, så skjut inom 30 till 35 m. Ett vilt som bara fått några hagel kan komma undan skadeskjutet. Hageljakten räknas inte i tävlingen.</li>
         <li><b>Fasan</b> jagas vid en åkerkant. Du kan följa en fågel rakt över dig och en bit förbi. Håll framför fågeln, ungefär en och en halv meter på 30 m.</li>
@@ -336,6 +354,6 @@ body.rot .card{touch-action:none}
 </section>
 </div>
 
-<script type="module" src="start.js?v=6351cdbe1a"></script>
+<script type="module" src="start.js?v=0c9c9fcefd"></script>
 </body>
 </html>
