@@ -2,7 +2,7 @@
 <html lang="sv">
 <head>
 <meta charset="utf-8">
-<meta name="version" content="2c1b6ace0a">
+<meta name="version" content="f43d3e3d2b">
 <!-- Passet: jaktskyttespel i 3D. Källan ligger i src/passet/ och byggs till passet/ (se ARKITEKTUR.md). Öppnas i helskärm från appens meny
      (src/passet.js). start.js låser upp spelets krypterade kod, som startas från en blob (därför blob: i script-src). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
@@ -209,6 +209,9 @@ dt{color:var(--mute)}dd{margin:0;text-align:right;font-weight:600}
 #gunTab th,#gunTab td{text-align:right;padding:5px 0;border-bottom:1px solid var(--line)}
 #gunTab th:first-child,#gunTab td:first-child{text-align:left}
 #gun .cta{margin-top:12px}
+#ana{background:#0b140fe8}#anaCv{display:block;max-width:100%;max-height:calc(100cqh - 92px);width:auto;height:auto;border-radius:10px}#anaTab{margin:0 0 4px}#ana .cta{margin-top:10px}
+#ana .two,#exRes .two{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}#ana button:disabled{opacity:.4}
+#anaKey{display:flex;flex-wrap:wrap;gap:4px 16px;margin:8px 0 0;font-size:14px;color:#dfe5df}#anaKey span{display:flex;align-items:center;gap:6px}#anaKey i{width:22px;height:4px;border-radius:2px}#anaKey b{width:13px;height:13px;border-radius:50%}
 #exVerd.ok{color:#bff0a8}#exVerd.no{color:#ffb38a}
 #exCv{display:block;width:100%;height:auto;border-radius:10px;margin-bottom:8px}
 #exRows{list-style:none;margin:10px 0 0;padding:0;font-size:14px;line-height:1.4;color:var(--mute)}#exRows .ok{color:#bff0a8}#exRows .no{color:#ffb38a}
@@ -335,10 +338,27 @@ body.rot .card{touch-action:none}
       <h1 id="exVerd"></h1>
       <p class="lead2" id="exTxt" role="status"></p>
       <button id="exNext" class="cta"></button>
-      <button id="exQuit" class="cta2">Till proven</button>
+      <div class="two"><button id="exQuit" class="cta2">Till proven</button><button id="exAna" class="cta2" hidden>Skottanalys</button></div>
       <ul id="exRows"></ul>
     </div>
     <div><canvas id="exCv" width="960" height="560" aria-hidden="true"></canvas></div>
+  </div>
+</section>
+
+<section id="ana" class="ov" hidden>
+  <div class="card">
+    <div class="lcol">
+      <p class="kick">Skottanalys</p>
+      <h1 id="anaHead"></h1>
+      <p class="lead2" id="anaRes" role="status"></p>
+      <dl id="anaTab"></dl>
+      <div class="two"><button id="anaPrev" class="cta2">Förra</button><button id="anaNext" class="cta2">Nästa</button></div>
+      <button id="anaClose" class="cta">Tillbaka</button>
+    </div>
+    <div>
+      <canvas id="anaCv" width="1280" height="720" aria-hidden="true"></canvas>
+      <p id="anaKey"><span><i style="background:#fff"></i>2 s före</span><span><i style="background:repeating-linear-gradient(90deg,#6fd3ff 0 4px,transparent 4px 8px)"></i>1 s efter</span><span><b style="background:#ffd21f"></b>Siktet i skottet</span><span><b style="background:#ff2416"></b>Träffen</span></p>
+    </div>
   </div>
 </section>
 
@@ -364,6 +384,7 @@ body.rot .card{touch-action:none}
         <li>Kulan behöver tid att nå fram, så håll <b>framför</b> vilt i rörelse. Skuggan visar var djuret var när du sköt och den röda pricken var kulan tog.</li>
         <li>Sikta på <b>bogen</b>, strax bakom frambenet. Ett skadeskott måste följas upp: fångstskottet ger full poäng, men kommer djuret undan får du minuspoäng.</li>
         <li>Välj <b>vapen, kaliber och sikte</b> i menyn. En för klen kaliber ger skadeskott även vid bra träff. Under <b>Skjutbanor och prov</b> finns skjutbanan, där du ser hur mycket kulan faller på 50–300 m.</li>
+        <li><b>Skottanalys</b> finns efter jakten, skjutbanan, älgbanan och jägarexamens kulskott. Den visar siktets väg 2 sekunder före och 1 sekund efter varje skott. Gul punkt är siktet i skottet, röd är träffen. På jakt följer linjen djuret.</li>
         <li><b>Älgbanan</b> är löpande älg på 80 m. Älgen kommer fram och stannar. Skjut ett skott, och två sekunder senare springer den. Skjut ett skott till innan den är borta, och håll en dryg halvmeter framför. En serie är två lopp och fyra skott, och alla fyra ska ta i träffområdet.</li>
         <li><b>Jägarexamen</b> övar avståndsbedömning, lerduvor, löpande hare, precisionsskjutning från bänk och med jägarmässigt stöd, och älgbanan. Ropa fram målet med knappen. Geväret får läggas an först när målet kommer. Klarar du inte ett moment i hela provet får du göra om det högst två gånger.</li>
         <li>Välj <b>jaktmark</b> i träningen. På hygget och i ledningsgatan ser du långt och får längre skott, i skogen kommer viltet nära. I tävlingen är det en ny mark varje dag, samma för alla.</li>
@@ -393,6 +414,7 @@ body.rot .card{touch-action:none}
       <p id="endSub" class="best"></p>
       <div class="btns">
         <button id="again" class="cta">Ny såt</button>
+        <button id="anaBtn" class="cta2" hidden>Skottanalys</button>
         <button id="copyBtn" class="cta2" hidden>Kopiera resultat</button>
         <button id="toMenu" class="cta2">Till menyn</button>
       </div>
@@ -407,6 +429,6 @@ body.rot .card{touch-action:none}
 </section>
 </div>
 
-<script type="module" src="start.js?v=2c1b6ace0a"></script>
+<script type="module" src="start.js?v=f43d3e3d2b"></script>
 </body>
 </html>
