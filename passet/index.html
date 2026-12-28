@@ -2,7 +2,7 @@
 <html lang="sv">
 <head>
 <meta charset="utf-8">
-<meta name="version" content="a4088c3a57">
+<meta name="version" content="6f5687dd04">
 <!-- Passet: jaktskyttespel i 3D. Källan ligger i src/passet/ och byggs till passet/ (se ARKITEKTUR.md). Öppnas i helskärm från appens meny
      (src/passet.js). start.js låser upp spelets krypterade kod, som startas från en blob (därför blob: i script-src). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
@@ -101,10 +101,16 @@ body.rot #game{inset:auto;left:50%;top:50%}
 #algMk{grid-column:1/-1;margin:0;font-size:13px;color:var(--mute)}
 #exBox{position:absolute;left:12px;top:10px;max-width:min(330px,46cqw);background:var(--panel);border-radius:12px;padding:8px 12px}
 #exBox p{margin:0}#exHead{font:700 19px/1.15 'Barlow Condensed',sans-serif}#exTip{font-size:14px;line-height:1.3;color:#dfe5df}
+#skBox{position:absolute;left:12px;top:10px;max-width:min(340px,50cqw);background:var(--panel);border-radius:12px;padding:8px 12px}
+#skBox p{margin:0}#skHead{font:700 21px/1.15 'Barlow Condensed',sans-serif}#skSum{font-size:15px;font-weight:600}#skTip{font-size:14px;line-height:1.3;color:#dfe5df}
+#skMarks{display:flex;gap:2px;margin:5px 0}#skMarks i{flex:none;width:8px;height:8px;border-radius:50%;box-shadow:inset 0 0 0 1.5px #ffffff66}#skMarks .ny{margin-left:4px}
+#skMarks .ok{background:#bff0a8;box-shadow:none}#skMarks .no{background:#ff7a4a;box-shadow:none}#skMarks .nu{box-shadow:inset 0 0 0 2px var(--or)}
+#skPl{margin-top:6px;gap:4px;flex-wrap:nowrap}#skPl .opt{min-height:40px;width:36px;padding:0;pointer-events:auto}
+#skProv{position:absolute;left:50%;bottom:80px;transform:translateX(-50%);min-height:42px;padding:0 16px;border:1px solid #ffffff55;border-radius:12px;background:var(--panel);font:600 16px Barlow,sans-serif;pointer-events:auto}
 #exMarks{display:flex;gap:6px;margin:6px 0}#exMarks:empty{display:none}
 #exMarks i{width:20px;height:20px;border-radius:50%;border:2px solid #ffffff55;font:700 13px/16px Barlow,sans-serif;text-align:center;color:#13211a}
 #exMarks i.ok{background:#bff0a8;border-color:#bff0a8}#exMarks i.no{background:#ffb38a;border-color:#ffb38a}#exMarks i.nu{border-color:var(--or)}
-#algGo,#exGo{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);min-height:52px;padding:0 22px;border:0;border-radius:14px;background:var(--or);color:#1a120a;font:700 21px 'Barlow Condensed',sans-serif;pointer-events:auto}
+#algGo,#exGo,#skGo{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);min-height:52px;padding:0 22px;border:0;border-radius:14px;background:var(--or);color:#1a120a;font:700 21px 'Barlow Condensed',sans-serif;pointer-events:auto}
 @container (max-width:560px){#aimBtn{right:calc(max(16px,3vw) + 10px);bottom:122px}#zoom{bottom:206px}}
 </style>
 <div id="hud" hidden>
@@ -128,6 +134,8 @@ body.rot #game{inset:auto;left:50%;top:50%}
   <button id="algGo" hidden>Kör fram älgen</button>
   <div id="exBox" hidden><p id="exHead"></p><div id="exMarks" aria-hidden="true"></div><p id="exTip" role="status"></p></div>
   <button id="exGo" hidden></button>
+  <div id="skBox" hidden><p id="skHead"></p><p id="skSum" role="status"></p><div id="skMarks" aria-hidden="true"></div><p id="skTip"></p><div id="skPl" class="opts" role="group" aria-label="Platta" hidden></div></div>
+  <button id="skGo" hidden></button><button id="skProv" hidden>Visa provduvor</button>
   <div id="flash"></div>
   <div id="top">
     <div class="stats">
@@ -215,7 +223,7 @@ dt{color:var(--mute)}dd{margin:0;text-align:right;font-weight:600}
 #gunTab th:first-child,#gunTab td:first-child{text-align:left}
 #gun .cta{margin-top:12px}
 #ana{background:#0b140fe8}#anaCv{display:block;max-width:100%;max-height:calc(100cqh - 92px);width:auto;height:auto;border-radius:10px}#anaTab{margin:0 0 4px}#ana .cta{margin-top:10px}
-#ana .two,#exRes .two{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}#ana button:disabled{opacity:.4}
+#ana .two,#exRes .two,#exam .two{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}#ana button:disabled{opacity:.4}
 #anaKey,#anaKey2{display:flex;flex-wrap:wrap;gap:4px 16px;margin:8px 0 0;font-size:14px;color:#dfe5df}#anaKey span,#anaKey2 span{display:flex;align-items:center;gap:6px}#anaKey i,#anaKey2 i{width:22px;height:4px;border-radius:2px}#anaKey b,#anaKey2 b{width:13px;height:13px;border-radius:50%}
 #exVerd.ok{color:#bff0a8}#exVerd.no{color:#ffb38a}
 #exCv{display:block;width:100%;height:auto;border-radius:10px;margin-bottom:8px}
@@ -226,7 +234,13 @@ dt{color:var(--mute)}dd{margin:0;text-align:right;font-weight:600}
 #exList button:disabled{opacity:.45}
 #exList b{font:700 18px/1.2 'Barlow Condensed',sans-serif}#exList span{font-size:13px;line-height:1.25;color:var(--mute);grid-column:1}
 #exList em{font-style:normal;font-size:13.5px;color:#bff0a8;grid-row:1/3;grid-column:2;align-self:center}
-#exam,#exRes{background:#0b140fd9}
+#exam,#exRes,#skeet,#skRes{background:#0b140fd9}
+#skOrd,#skRows{list-style:none;margin:0;padding:0;font-size:14.5px;line-height:1.2}
+#skOrd li,#skRows li{display:flex;gap:10px;align-items:center;padding:2.5px 0;border-bottom:1px solid var(--line)}
+#skOrd b{width:20px;font:700 17px/1.2 'Barlow Condensed',sans-serif;color:var(--or)}#skOrd span::first-letter{text-transform:uppercase}
+#skRows b{width:66px;font-weight:600}#skRows span{flex:1;display:flex;gap:5px;flex-wrap:wrap}#skRows em{font-style:normal;color:var(--mute)}
+#skRows i{font:600 14px/22px Barlow,sans-serif;padding:0 6px;border-radius:6px;color:#13211a}#skRows .ok{background:#bff0a8}#skRows .no{background:#ffb38a}#skRows .dbl{margin-right:-4px;border-radius:6px 0 0 6px}
+#skMpl{display:grid;grid-template-columns:repeat(4,1fr)}#skMpl .opt{padding:0}#skeet h2{margin-top:2px}#skeet h1{margin-bottom:0}#skeet .note{margin-top:5px;line-height:1.25}#skMpl .opt{min-height:36px}#skeet .seg{margin-bottom:2px}#skeet .seg button{min-height:36px}#skeet .rcol h2{margin-top:0}
 .cls{margin-top:4px;border:1px solid #ffb38a88;border-radius:12px;padding:6px 10px;font-size:14px;line-height:1.35}
 .cls b{color:#ffb38a}
 .cls p{margin:0 0 6px}
@@ -321,8 +335,8 @@ body.rot .card{touch-action:none}
   <div class="card">
     <div class="lcol">
       <h1>Skjutbanor</h1>
-      <button id="rangeBtn" class="cta2">Skjutbana</button>
-      <button id="algBtn" class="cta2">Älgbana</button>
+      <div class="two"><button id="rangeBtn" class="cta2">Skjutbana</button><button id="algBtn" class="cta2">Älgbana</button></div>
+      <button id="skeetBtn" class="cta2">Skeet</button>
       <button id="exBack" class="cta2">Till menyn</button>
       <p class="note" id="exGun"></p>
       <p class="note">En övning i spelet. Det riktiga provet tas hos en provledare, och där ingår även säker vapenhantering.</p>
@@ -333,6 +347,39 @@ body.rot .card{touch-action:none}
       <button id="exAll" class="cta">Gör hela provet</button>
       <div id="exList"></div>
     </div>
+  </div>
+</section>
+
+<section id="skeet" class="ov" hidden>
+  <div class="card">
+    <div class="lcol">
+      <h1>Skeet</h1>
+      <div class="seg" role="group" aria-label="Gren" id="skSeg"><button data-sk="olymp" aria-pressed="false">Olympisk</button><button data-sk="nat" aria-pressed="false">Nationell</button></div>
+      <button id="skTavla" class="cta">Starta tävling</button>
+      <p id="skBest" class="note"></p>
+      <h2>Öva på en platta</h2>
+      <div id="skMpl" class="opts" role="group" aria-label="Öva på en platta"></div>
+      <button id="skBack" class="cta2">Tillbaka</button>
+    </div>
+    <div class="rcol">
+      <h2>Plattvarvet</h2>
+      <ol id="skOrd"></ol>
+      <p id="skNot" class="note"></p>
+    </div>
+  </div>
+</section>
+
+<section id="skRes" class="ov" hidden>
+  <div class="card">
+    <div class="lcol">
+      <p class="kick" id="skKick"></p>
+      <h1 id="skPo"></h1>
+      <p class="lead2" id="skTxt" role="status"></p>
+      <button id="skIgen" class="cta">Skjut igen</button>
+      <button id="skOva" class="cta2" hidden></button>
+      <button id="skQuit" class="cta2">Till skeet</button>
+    </div>
+    <div><ol id="skRows"></ol></div>
   </div>
 </section>
 
@@ -395,6 +442,7 @@ body.rot .card{touch-action:none}
         <li><b>Skottanalys</b> finns efter jakten, skjutbanan, älgbanan och jägarexamens kulskott. Den spelar upp varje skott som en film i halv fart, med siktets väg 2 sekunder före (vit linje) och 1 sekund efter (blå linje). Gul punkt är siktet i skottet, röd är träffen. På jakt följer linjen djuret. Knappen <b>Organen</b> visar vilka organ kulan gick igenom och i vilken vinkel. I VR visas en stillbild.</li>
         <li><b>Älgbanan</b> är löpande älg på 80 m. Älgen kommer fram och stannar. Skjut ett skott, och två sekunder senare springer den. Skjut ett skott till innan den är borta, och håll en dryg halvmeter framför. En serie är två lopp och fyra skott, och alla fyra ska ta i träffområdet.</li>
         <li><b>Jägarexamen</b> övar avståndsbedömning, lerduvor, löpande hare, precisionsskjutning från bänk och med jägarmässigt stöd, och älgbanan. Ropa fram målet med knappen. Geväret får läggas an först när målet kommer. Klarar du inte ett moment i hela provet får du göra om det högst två gånger.</li>
+        <li><b>Skeet</b> skjuts från åtta plattor mot duvor från tornet till vänster och lådan till höger, ett skott per duva. Ropa fram duvan med knappen. Den kommer inom tre sekunder, och då går geväret upp av sig självt. Sväng med duvan, håll framför och skjut innan den passerat den röda stolpen. I en dubblé ska duvorna tas i rätt ordning. I tävlingen går du hela plattvarvet med 25 duvor. I övningen väljer du platta och får veta var skottet gick.</li>
         <li>Välj <b>jaktmark</b> i träningen. På hygget och i ledningsgatan ser du långt och får längre skott, i skogen kommer viltet nära. I tävlingen är det en ny mark varje dag, samma för alla.</li>
         <li><b>Hagel</b> är jakt på fasan, hare, räv, and och gås med hagelgevär. Du står på marken och väljer bock, sida vid sida eller halvautomat. Haglen sprider sig, så skjut inom 30 till 35 m. Efter skottet syns hela svärmen, även förstorad i en ruta: röda hagel tog och gula gick förbi. Ett vilt som bara fått några hagel kan komma undan skadeskjutet. Hageljakten räknas inte i tävlingen.</li>
         <li><b>Fasan</b> jagas vid en åkerkant. Du kan följa en fågel rakt över dig och en bit förbi. Håll framför fågeln, ungefär en och en halv meter på 30 m.</li>
@@ -437,6 +485,6 @@ body.rot .card{touch-action:none}
 </section>
 </div>
 
-<script type="module" src="start.js?v=a4088c3a57"></script>
+<script type="module" src="start.js?v=6f5687dd04"></script>
 </body>
 </html>
