@@ -2,7 +2,7 @@
 <html lang="sv">
 <head>
 <meta charset="utf-8">
-<meta name="version" content="a92a40d134">
+<meta name="version" content="f74870fe39">
 <!-- Passet: jaktskyttespel i 3D. Källan ligger i src/passet/ och byggs till passet/ (se ARKITEKTUR.md). Öppnas i helskärm från appens meny
      (src/passet.js). start.js låser upp spelets krypterade kod, som startas från en blob (därför blob: i script-src). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
@@ -352,12 +352,13 @@ body.rot .card{touch-action:none}
       <h1 id="anaHead"></h1>
       <p class="lead2" id="anaRes" role="status"></p>
       <dl id="anaTab"></dl>
+      <button id="anaPlay" class="cta2">Spela igen</button>
       <div class="two"><button id="anaPrev" class="cta2">Förra</button><button id="anaNext" class="cta2">Nästa</button></div>
       <button id="anaClose" class="cta">Tillbaka</button>
     </div>
     <div>
       <canvas id="anaCv" width="1280" height="720" aria-hidden="true"></canvas>
-      <p id="anaKey"><span><i style="background:#fff"></i>2 s före</span><span><i style="background:repeating-linear-gradient(90deg,#6fd3ff 0 4px,transparent 4px 8px)"></i>1 s efter</span><span><b style="background:#ffd21f"></b>Siktet i skottet</span><span><b style="background:#ff2416"></b>Träffen</span></p>
+      <p id="anaKey"><span><i style="background:#fff"></i>2 s före skottet</span><span><i style="background:repeating-linear-gradient(90deg,#6fd3ff 0 4px,transparent 4px 8px)"></i>1 s efter skottet</span><span><b style="background:#ffd21f"></b>Siktet i skottet</span><span><b style="background:#ff2416"></b>Träffen</span></p>
     </div>
   </div>
 </section>
@@ -385,7 +386,7 @@ body.rot .card{touch-action:none}
         <li>Kulan behöver tid att nå fram, så håll <b>framför</b> vilt i rörelse. Skuggan visar var djuret var när du sköt och den röda pricken var kulan tog.</li>
         <li>Sikta på <b>bogen</b>, strax bakom frambenet. Ett skadeskott måste följas upp: fångstskottet ger full poäng, men kommer djuret undan får du minuspoäng.</li>
         <li>Välj <b>vapen, kaliber och sikte</b> i menyn. En för klen kaliber ger skadeskott även vid bra träff. Under <b>Skjutbanor och prov</b> finns skjutbanan, där du ser hur mycket kulan faller på 50–300 m.</li>
-        <li><b>Skottanalys</b> finns efter jakten, skjutbanan, älgbanan och jägarexamens kulskott. Den visar siktets väg 2 sekunder före och 1 sekund efter varje skott. Gul punkt är siktet i skottet, röd är träffen. På jakt följer linjen djuret.</li>
+        <li><b>Skottanalys</b> finns efter jakten, skjutbanan, älgbanan och jägarexamens kulskott. Den spelar upp varje skott som en film i halv fart, med siktets väg 2 sekunder före (vit linje) och 1 sekund efter (blå linje). Gul punkt är siktet i skottet, röd är träffen. På jakt följer linjen djuret. I VR visas en stillbild.</li>
         <li><b>Älgbanan</b> är löpande älg på 80 m. Älgen kommer fram och stannar. Skjut ett skott, och två sekunder senare springer den. Skjut ett skott till innan den är borta, och håll en dryg halvmeter framför. En serie är två lopp och fyra skott, och alla fyra ska ta i träffområdet.</li>
         <li><b>Jägarexamen</b> övar avståndsbedömning, lerduvor, löpande hare, precisionsskjutning från bänk och med jägarmässigt stöd, och älgbanan. Ropa fram målet med knappen. Geväret får läggas an först när målet kommer. Klarar du inte ett moment i hela provet får du göra om det högst två gånger.</li>
         <li>Välj <b>jaktmark</b> i träningen. På hygget och i ledningsgatan ser du långt och får längre skott, i skogen kommer viltet nära. I tävlingen är det en ny mark varje dag, samma för alla.</li>
@@ -430,6 +431,6 @@ body.rot .card{touch-action:none}
 </section>
 </div>
 
-<script type="module" src="start.js?v=a92a40d134"></script>
+<script type="module" src="start.js?v=f74870fe39"></script>
 </body>
 </html>
