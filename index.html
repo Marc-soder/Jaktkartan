@@ -1135,7 +1135,8 @@ details.fc-box .fc-tab{background:var(--surface)}
 .pc-label{position:absolute;left:0;top:22px;transform:translateX(-50%);font:600 12px/1.2 var(--font-body);color:#fff;background:rgba(22,35,28,.82);padding:3px 7px;border-radius:6px;white-space:nowrap}
 .trail-range{padding:4px 8px 8px}
 .pin-looks{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:2px 4px 6px}
-.pin-look{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 2px;border:1.5px solid var(--line);border-radius:10px;cursor:pointer;font-size:12px;text-align:center;line-height:1.2}
+/* position:relative håller den osynliga valknappen kvar i sin ruta. Annars räknas dess plats från #panel, och hela panelen glider när den får fokus. */
+.pin-look{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 2px;border:1.5px solid var(--line);border-radius:10px;cursor:pointer;font-size:12px;text-align:center;line-height:1.2}
 .pin-look input{position:absolute;opacity:0;pointer-events:none}
 .pin-look.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent);font-weight:600}
 .pin-look:focus-within{outline:2px solid var(--accent);outline-offset:1px}
@@ -1164,8 +1165,8 @@ details.fc-box .fc-tab{background:var(--surface)}
 .btnrow{display:flex;gap:8px;flex-wrap:wrap}
 .btnrow > *{flex:1 1 auto}
 
-/* Panel / bottenlåda */
-#panel{position:fixed;z-index:1000;left:0;right:0;bottom:0;height:var(--sheet-h);background:var(--surface);border-radius:18px 18px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.18);display:flex;flex-direction:column;transition:height .25s ease;padding-bottom:var(--sab);overflow:hidden;max-height:100%}
+/* Panel / bottenlåda. overflow:clip: panelen själv ska aldrig gå att rulla, bara .p-body (hidden är reserv för äldre webbläsare). */
+#panel{position:fixed;z-index:1000;left:0;right:0;bottom:0;height:var(--sheet-h);background:var(--surface);border-radius:18px 18px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.18);display:flex;flex-direction:column;transition:height .25s ease;padding-bottom:var(--sab);overflow:hidden;overflow:clip;max-height:100%}
 #panel.dragging{transition:none}
 #panel.peek:not(.dragging) .p-body{visibility:hidden}
 .handle{flex:none;height:22px;display:grid;place-items:center;touch-action:none;cursor:grab;border:0;background:none;width:100%;padding:0}
