@@ -2,7 +2,7 @@
 <html lang="sv">
 <head>
 <meta charset="utf-8">
-<meta name="version" content="b8a03abc93">
+<meta name="version" content="9334682d62">
 <!-- Passet: jaktskyttespel i 3D. Källan ligger i src/passet/ och byggs till passet/ (se ARKITEKTUR.md). Öppnas i helskärm från appens meny
      (src/passet.js). start.js låser upp spelets krypterade kod, som startas från en blob (därför blob: i script-src). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
@@ -322,8 +322,8 @@ body.rot .card{touch-action:none}
       </div>
       <div id="compPanel" hidden>
         <h2>Dagens såt · <span id="dayLbl"></span></h2>
-        <p class="lead2">Alla som tävlar i dag får samma såt: samma jaktmark, samma vilt på samma stråk vid samma tider, med standardinställningarna. Vapen, kaliber och sikte väljer du själv. Poängen räknas och ditt rekord sparas.</p>
-        <div class="chips std"><span>Dagens mark: <b id="dayMark"></b></span><span>Blandat vilt</span><span>Normal mängd</span><span>Normal fart</span><span>Normal skygghet</span><span>Med hund</span><span>2 minuter</span></div>
+        <p class="lead2">Alla som tävlar i dag får samma såt: samma jaktmark, samma vilt på samma stråk vid samma tider, med samma inställningar. Vapen, kaliber och sikte väljer du själv. Poängen räknas och ditt rekord sparas.</p>
+        <div class="chips std"><span>Dagens mark: <b id="dayMark"></b></span><span>Blandat vilt</span><span>Normal mängd</span><span>Normal fart</span><span>Skotten skrämmer vilt inom 45 m</span><span>Med hund</span><span>2 minuter</span></div>
         <div class="chips" id="chips"></div>
       </div>
       <p id="clsWarn" class="note warn" hidden></p>
@@ -485,6 +485,6 @@ body.rot .card{touch-action:none}
 </section>
 </div>
 
-<script type="module" src="start.js?v=b8a03abc93"></script>
+<script type="module" src="start.js?v=9334682d62"></script>
 </body>
 </html>
