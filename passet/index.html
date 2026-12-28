@@ -2,7 +2,7 @@
 <html lang="sv">
 <head>
 <meta charset="utf-8">
-<meta name="version" content="48eb9a2a01">
+<meta name="version" content="a4088c3a57">
 <!-- Passet: jaktskyttespel i 3D. Källan ligger i src/passet/ och byggs till passet/ (se ARKITEKTUR.md). Öppnas i helskärm från appens meny
      (src/passet.js). start.js låser upp spelets krypterade kod, som startas från en blob (därför blob: i script-src). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
@@ -55,6 +55,10 @@ body.rot #game{inset:auto;left:50%;top:50%}
 #toast.show{opacity:1}
 #toast.bad{color:#ffb38a}
 #toast.good{color:#bff0a8}
+#swBox{position:absolute;box-sizing:content-box;width:min(170px,40cqh);left:12px;top:72px;border:3px solid var(--panel);border-radius:8px}
+#swBox.prov{left:auto;right:12px;top:66px}
+#swPic{height:min(170px,40cqh)}
+#swTxt{white-space:nowrap;margin:0;background:var(--panel);padding:3px 6px 2px;font:600 15px/1.2 'Barlow Condensed',sans-serif;text-align:center}
 #ammo{position:absolute;left:14px;bottom:18px;display:flex;align-items:center;gap:8px;pointer-events:none}
 #ammo button,#tools{touch-action:none}
 #reload{pointer-events:auto}
@@ -137,6 +141,7 @@ body.rot #game{inset:auto;left:50%;top:50%}
       <button class="ib" id="quitBtn" aria-label="Avsluta såten" title="Avsluta såten"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
   </div>
+  <div id="swBox" hidden><div id="swPic"></div><p id="swTxt"></p></div>
   <div id="toast" role="status" aria-live="polite"></div>
   <div id="ammo">
     <div class="rds" id="rds" aria-label="Skott i magasinet"></div>
@@ -391,7 +396,7 @@ body.rot .card{touch-action:none}
         <li><b>Älgbanan</b> är löpande älg på 80 m. Älgen kommer fram och stannar. Skjut ett skott, och två sekunder senare springer den. Skjut ett skott till innan den är borta, och håll en dryg halvmeter framför. En serie är två lopp och fyra skott, och alla fyra ska ta i träffområdet.</li>
         <li><b>Jägarexamen</b> övar avståndsbedömning, lerduvor, löpande hare, precisionsskjutning från bänk och med jägarmässigt stöd, och älgbanan. Ropa fram målet med knappen. Geväret får läggas an först när målet kommer. Klarar du inte ett moment i hela provet får du göra om det högst två gånger.</li>
         <li>Välj <b>jaktmark</b> i träningen. På hygget och i ledningsgatan ser du långt och får längre skott, i skogen kommer viltet nära. I tävlingen är det en ny mark varje dag, samma för alla.</li>
-        <li><b>Hagel</b> är jakt på fasan, hare, räv, and och gås med hagelgevär. Du står på marken och väljer bock, sida vid sida eller halvautomat. Haglen sprider sig, så skjut inom 30 till 35 m. Ett vilt som bara fått några hagel kan komma undan skadeskjutet. Hageljakten räknas inte i tävlingen.</li>
+        <li><b>Hagel</b> är jakt på fasan, hare, räv, and och gås med hagelgevär. Du står på marken och väljer bock, sida vid sida eller halvautomat. Haglen sprider sig, så skjut inom 30 till 35 m. Efter skottet syns hela svärmen, även förstorad i en ruta: röda hagel tog och gula gick förbi. Ett vilt som bara fått några hagel kan komma undan skadeskjutet. Hageljakten räknas inte i tävlingen.</li>
         <li><b>Fasan</b> jagas vid en åkerkant. Du kan följa en fågel rakt över dig och en bit förbi. Håll framför fågeln, ungefär en och en halv meter på 30 m.</li>
         <li><b>Hare och räv</b> jagas i skogen, med eller utan drivande hund. Vänta tills djuret är nära och håll lite framför när det springer. Skjut aldrig mot hunden.</li>
         <li><b>And</b> jagas från stranden, ut över sjön. Änderna kommer i täta flockar från samma håll. Sikta på en and i taget, inte mitt i flocken.</li>
@@ -432,6 +437,6 @@ body.rot .card{touch-action:none}
 </section>
 </div>
 
-<script type="module" src="start.js?v=48eb9a2a01"></script>
+<script type="module" src="start.js?v=a4088c3a57"></script>
 </body>
 </html>
