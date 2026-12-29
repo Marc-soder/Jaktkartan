@@ -2,7 +2,7 @@
 <html lang="sv">
 <head>
 <meta charset="utf-8">
-<meta name="version" content="9601a8c5f1">
+<meta name="version" content="185049539d">
 <!-- Passet: jaktskyttespel i 3D. Källan ligger i src/passet/ och byggs till passet/ (se ARKITEKTUR.md). Öppnas i helskärm från appens meny
      (src/passet.js). start.js låser upp spelets krypterade kod, som startas från en blob (därför blob: i script-src). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
@@ -221,7 +221,7 @@ dt{color:var(--mute)}dd{margin:0;text-align:right;font-weight:600}
 #gunTab th{font-weight:400;color:var(--mute);font-size:13px}
 #gunTab th,#gunTab td{text-align:right;padding:5px 0;border-bottom:1px solid var(--line)}
 #gunTab th:first-child,#gunTab td:first-child{text-align:left}
-#gun .cta{margin-top:12px}
+#gun .cta{margin-top:12px}#gun .par{display:flex;flex-wrap:wrap;gap:0 14px}#handSeg{margin-top:12px}
 #ana{background:#0b140fe8}#anaCv{display:block;max-width:100%;max-height:calc(100cqh - 92px);width:auto;height:auto;border-radius:10px}#anaTab{margin:0 0 4px}#ana .cta{margin-top:10px}
 #ana .two,#exRes .two,#exam .two{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}#ana button:disabled{opacity:.4}
 #anaKey,#anaKey2{display:flex;flex-wrap:wrap;gap:4px 16px;margin:8px 0 0;font-size:14px;color:#dfe5df}#anaKey span,#anaKey2 span{display:flex;align-items:center;gap:6px}#anaKey i,#anaKey2 i{width:22px;height:4px;border-radius:2px}#anaKey b,#anaKey2 b{width:13px;height:13px;border-radius:50%}
@@ -263,6 +263,7 @@ body.rot .card{touch-action:none}
   .seg button{min-height:40px;padding:0 11px;font-size:15px}
   #rotSeg button{padding:0 8px}
   #modeSeg{gap:1px}
+  #handSeg{gap:1px;margin:7px 0 2px}#handSeg button{padding:0 6px;font-size:13.5px}
   #modeSeg button{padding:0 6px;font-size:14.5px}
   .cta{min-height:44px;font-size:21px;margin-top:2px}
   .cta2{min-height:42px;margin-top:6px}
@@ -308,6 +309,10 @@ body.rot .card{touch-action:none}
       </div>
       <button id="play" class="cta">Starta</button>
       <div class="two" id="gunRow"><button id="gunBtn" class="cta2" title="Byt vapen och kaliber">Vapen</button><button id="exBtn" class="cta2">Skjutbanor och prov</button></div>
+      <div class="seg" role="group" aria-label="Höger- eller vänsterskytt" id="handSeg" hidden>
+        <button data-hand="h" aria-pressed="false">Högerskytt</button>
+        <button data-hand="v" aria-pressed="false">Vänsterskytt</button>
+      </div>
       <button id="vrBtn" class="cta2" hidden>VR-läge</button>
       <button id="vrOut" class="cta2" hidden>VR-läge</button>
       <button id="backBtn" class="cta2" hidden>Tillbaka till kartan</button>
@@ -433,7 +438,7 @@ body.rot .card{touch-action:none}
       <h2>Så spelar du</h2>
       <ul>
         <li><b>Svep</b> för att vrida dig runt i tornet<span id="gyroTip" hidden>, eller slå på gyro och vrid telefonen</span>.</li>
-        <li><b>Sikte</b> lyfter geväret. Rödpunkten förstorar 2×. Med hårkors ändrar du zoomen med + och −, från 2× till 16×. Skott från höften sprider mer.</li>
+        <li><b>Sikte</b> lyfter geväret. Rödpunkten förstorar 2×. Med hårkors ändrar du zoomen med + och −, från 2× till 16×. Skott från höften sprider mer. Är du vänsterskytt väljer du det under <b>Vapen</b>, eller i menyn för <b>Hagel</b>, så hålls vapnet på vänster sida.</li>
         <li id="vrTip" hidden><b>I VR</b> ligger geväret i handen. Håll i framstocken med greppknappen på andra handen, lyft siktet till ögat och skjut med avtryckaren. Styrspaken upp och ned ändrar kikarsiktets zoom. Rödpunkten förstorar inte i VR. Vill du byta hand trycker du av med den andra. Menyn, skjutbanorna, jägarexamen och skottanalysen finns på en tavla i rummet: peka och tryck av. På banorna står tavlan till vänster, och A- eller X-knappen ropar fram målet. B- eller Y-knappen avslutar jakten.</li>
         <li>Skjut med knappen <b>Skjut</b> – ett tryck på skärmen vrider bara vyn. På datorn skjuter du med vänsterklick eller mellanslag. Fem skott i magasinet, sedan laddar du om.</li>
         <li>Kulan behöver tid att nå fram, så håll <b>framför</b> vilt i rörelse. Skuggan visar var djuret var när du sköt och den röda pricken var kulan tog.</li>
@@ -485,6 +490,6 @@ body.rot .card{touch-action:none}
 </section>
 </div>
 
-<script type="module" src="start.js?v=9601a8c5f1"></script>
+<script type="module" src="start.js?v=185049539d"></script>
 </body>
 </html>
