@@ -2,12 +2,12 @@
 <html lang="sv">
 <head>
 <meta charset="utf-8">
-<meta name="version" content="185049539d">
-<!-- Passet: jaktskyttespel i 3D. Källan ligger i src/passet/ och byggs till passet/ (se ARKITEKTUR.md). Öppnas i helskärm från appens meny
+<meta name="version" content="9ba3cd8c83">
+<!-- Torrskytten: jaktskyttespel i 3D. Källan ligger i src/passet/ och byggs till passet/ (se ARKITEKTUR.md). Öppnas i helskärm från appens meny
      (src/passet.js). start.js låser upp spelets krypterade kod, som startas från en blob (därför blob: i script-src). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Passet – Hayabusa Hunting</title>
+<title>Torrskytten – Hayabusa Hunting</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
@@ -291,7 +291,7 @@ body.rot .card{touch-action:none}
   <div class="card">
     <div class="lcol">
       <p class="kick">Jaktskytte i 3D</p>
-      <h1>Passet</h1>
+      <h1>Torrskytten</h1>
       <p class="lead" id="lead">Du står i tornet och drevet går. Vilt kommer från alla håll – sikta lugnt och skjut bara när du har ett säkert skott.</p>
       <div class="seg" role="group" aria-label="Spelläge" id="modeSeg">
         <button data-mode="traning" aria-pressed="false">Träning</button>
@@ -458,7 +458,7 @@ body.rot .card{touch-action:none}
       </ul>
       <p id="capNote" class="note"></p>
       <div id="vrBox" hidden>
-        <p class="note">VR fungerar inte inne i appen. Öppna adressen nedan i Chrome på telefonen (med en VR-hållare) eller i webbläsaren i VR-glasögonen, logga in med Google och välj Passet i menyn:</p>
+        <p class="note">VR fungerar inte inne i appen. Öppna adressen nedan i Chrome på telefonen (med en VR-hållare) eller i webbläsaren i VR-glasögonen, logga in med Google och välj Torrskytten i menyn:</p>
         <p class="url" id="vrUrl"></p>
         <button id="vrCopy" class="cta2">Kopiera adressen</button>
       </div>
@@ -490,6 +490,6 @@ body.rot .card{touch-action:none}
 </section>
 </div>
 
-<script type="module" src="start.js?v=185049539d"></script>
+<script type="module" src="start.js?v=9ba3cd8c83"></script>
 </body>
 </html>
