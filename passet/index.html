@@ -2,7 +2,7 @@
 <html lang="sv">
 <head>
 <meta charset="utf-8">
-<meta name="version" content="461d8b359a">
+<meta name="version" content="e5e279905a">
 <!-- Torrskytten: jaktskyttespel i 3D. Källan ligger i src/passet/ och byggs till passet/ (se ARKITEKTUR.md). Öppnas i helskärm från appens meny
      (src/passet.js). start.js låser upp spelets krypterade kod, som startas från en blob (därför blob: i script-src). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
@@ -126,6 +126,14 @@ body.rot #game{inset:auto;left:50%;top:50%}
 #exMarks i{width:20px;height:20px;border-radius:50%;border:2px solid #ffffff55;font:700 13px/16px Barlow,sans-serif;text-align:center;color:#13211a}
 #exMarks i.ok{background:#bff0a8;border-color:#bff0a8}#exMarks i.no{background:#ffb38a;border-color:#ffb38a}#exMarks i.nu{border-color:var(--or)}
 #algGo,#exGo,#skGo{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);min-height:52px;padding:0 22px;border:0;border-radius:14px;background:var(--or);color:#1a120a;font:700 21px 'Barlow Condensed',sans-serif;pointer-events:auto}
+.mus [data-tg]::after,.mus #rangeDist::before,.mus #rangeDist::after,.mus #skPl::before,.mus #skPl::after{content:attr(data-tg);display:inline-grid;place-items:center;box-sizing:border-box;min-width:19px;height:19px;padding:0 4px;border-radius:5px;background:#f6f3ec;color:#13211a;font:700 13px/1 Barlow,sans-serif;box-shadow:0 1px 0 1px #0007}
+.mus #hud>[data-tg]::after,.mus #reload::after,.mus #malBtn::after{margin-left:9px;vertical-align:3px}
+.mus .ib[data-tg],.mus #zoom button{position:relative}.mus .ib[data-tg]::after{position:absolute;right:-5px;bottom:-6px}.mus #zoom button::after{position:absolute;left:-9px;top:14px}
+.mus #rangeDist::before,.mus #skPl::before{content:'A';align-self:center}.mus #rangeDist::after,.mus #skPl::after{content:'D';align-self:center}.mus #rangeDist{left:118px}
+.mus #hud>#kikBtn::after{position:absolute;right:-9px;bottom:4px;margin:0}
+.mus #fire,.mus #aimBtn{display:grid;place-items:center;align-content:center;gap:1px}.mus #aimBtn{width:80px;height:80px}.mus #aimBtn svg{width:24px;height:24px}
+.mus #fire::after,.mus #aimBtn::after{content:'';width:17px;height:22px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 17 22'%3E%3Crect x='1' y='1' width='15' height='20' rx='7.5' fill='none' stroke='%231b0c03' stroke-width='1.8'/%3E%3Cpath d='M8.5 1a7.5 7.5 0 0 0-7.5 7.5v1h7.5z' fill='%231b0c03'/%3E%3C/svg%3E") center/contain no-repeat}.mus #aimBtn::after{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 17 22'%3E%3Crect x='1' y='1' width='15' height='20' rx='7.5' fill='none' stroke='%23f6f3ec' stroke-width='1.8'/%3E%3Cpath d='M8.5 1a7.5 7.5 0 0 1 7.5 7.5v1h-7.5z' fill='%23f6f3ec'/%3E%3C/svg%3E")}
+.bmus{display:none}.mus .bmus{display:list-item}
 @container (max-width:560px){#aimBtn{right:calc(max(16px,3vw) + 10px);bottom:122px}#zoom{bottom:206px}}
 </style>
 <div id="hud" hidden>
@@ -139,7 +147,7 @@ body.rot #game{inset:auto;left:50%;top:50%}
   <div id="dot"></div>
   <div id="rangeUi" hidden>
     <div id="rangeDist" role="group" aria-label="Avstånd"></div>
-    <button id="malBtn" aria-haspopup="true" aria-controls="malPan">Mål</button>
+    <button id="malBtn" data-tg="T" aria-haspopup="true" aria-controls="malPan">Mål</button>
     <p id="rangeGun"></p>
     <div id="malPan" role="dialog" aria-label="Mål på skjutbanan" hidden><div id="malVal"></div><button id="malKlar" class="cta2">Klar</button></div>
     <div id="spotBox"><canvas id="spot" width="240" height="360" aria-hidden="true"></canvas><p id="spotTxt" role="status"></p></div>
@@ -149,11 +157,11 @@ body.rot #game{inset:auto;left:50%;top:50%}
     <div><ol id="algRes"></ol><p id="algSum" role="status"></p></div>
     <p id="algMk"></p>
   </div>
-  <button id="algGo" hidden>Kör fram älgen</button>
+  <button id="algGo" data-tg="E" hidden>Kör fram älgen</button>
   <div id="exBox" hidden><p id="exHead"></p><div id="exMarks" aria-hidden="true"></div><p id="exTip" role="status"></p></div>
-  <button id="exGo" hidden></button>
+  <button id="exGo" data-tg="E" hidden></button>
   <div id="skBox" hidden><p id="skHead"></p><p id="skSum" role="status"></p><div id="skMarks" aria-hidden="true"></div><p id="skTip"></p><div id="skPl" class="opts" role="group" aria-label="Platta" hidden></div></div>
-  <button id="skGo" hidden></button><button id="skProv" hidden>Visa provduvor</button>
+  <button id="skGo" data-tg="E" hidden></button><button id="skProv" data-tg="T" hidden>Visa provduvor</button>
   <div id="flash"></div>
   <div id="top">
     <div class="stats">
@@ -162,9 +170,9 @@ body.rot #game{inset:auto;left:50%;top:50%}
     </div>
     <div id="tools">
       <button class="ib" id="gyroBtn" aria-pressed="false" aria-label="Sikta med gyro" title="Sikta genom att vrida telefonen" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M3 8a10 10 0 0 0 0 8M21 8a10 10 0 0 1 0 8"/></svg></button>
-      <button class="ib" id="fsBtn" aria-label="Helskärm" title="Helskärm" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+      <button class="ib" id="fsBtn" data-tg="F" aria-label="Helskärm" title="Helskärm" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
       <button class="ib" id="flipBtn" aria-label="Vänd skärmen ett halvt varv" title="Vänd skärmen" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 12a8 8 0 0 1-14.3 4.9M4 12a8 8 0 0 1 14.3-4.9"/><path d="M18.5 3v4.2h-4.2M5.5 21v-4.2h4.2"/></svg></button>
-      <button class="ib" id="quitBtn" aria-label="Avsluta såten" title="Avsluta såten"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      <button class="ib" id="quitBtn" data-tg="X" aria-label="Avsluta såten" title="Avsluta såten"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
   </div>
   <div id="swBox" hidden><div id="swPic"></div><p id="swTxt"></p></div>
@@ -172,11 +180,11 @@ body.rot #game{inset:auto;left:50%;top:50%}
   <div id="toast" role="status" aria-live="polite"></div>
   <div id="ammo">
     <div class="rds" id="rds" aria-label="Skott i magasinet"></div>
-    <button id="reload">Ladda om</button>
+    <button id="reload" data-tg="R">Ladda om</button>
   </div>
   <button id="aimBtn" aria-pressed="false" aria-label="Sikta" title="Sikta (Z eller högerklick)"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="11" fill="none" stroke="#f6f3ec" stroke-width="3"/><circle cx="16" cy="16" r="2.6" fill="#ff3b22"/></svg>SIKTE</button>
-  <button id="kikBtn" aria-pressed="false" aria-label="Termisk kikare" title="Termisk kikare (K)" hidden><svg viewBox="0 0 32 28" aria-hidden="true" fill="none" stroke="#f6f3ec" stroke-width="2.6"><path d="M11 5v-2H7v3L3 18M21 5v-2h4v3l4 12M13 9h6"/><circle cx="8" cy="20" r="5"/><circle cx="24" cy="20" r="5"/></svg>KIKARE</button>
-  <div id="zoom" role="group" aria-label="Zoom" hidden><button id="zoomIn" aria-label="Zooma in">+</button><b id="zoomV" role="status">6×</b><button id="zoomOut" aria-label="Zooma ut">−</button></div>
+  <button id="kikBtn" data-tg="Q" aria-pressed="false" aria-label="Termisk kikare" title="Termisk kikare (Q)" hidden><svg viewBox="0 0 32 28" aria-hidden="true" fill="none" stroke="#f6f3ec" stroke-width="2.6"><path d="M11 5v-2H7v3L3 18M21 5v-2h4v3l4 12M13 9h6"/><circle cx="8" cy="20" r="5"/><circle cx="24" cy="20" r="5"/></svg>KIKARE</button>
+  <div id="zoom" role="group" aria-label="Zoom" hidden><button id="zoomIn" data-tg="W" aria-label="Zooma in">+</button><b id="zoomV" role="status">6×</b><button id="zoomOut" data-tg="S" aria-label="Zooma ut">−</button></div>
   <button id="fire" aria-label="Skjut">SKJUT</button>
 </div>
 
@@ -199,6 +207,7 @@ body.rot #game{inset:auto;left:50%;top:50%}
 .chips span{background:#0b140f;border-radius:999px;padding:4px 11px;font-size:14px;color:#dfe5df}
 .chips b{color:var(--or);font-weight:600}
 .note{margin:12px 0 0;font-size:14px;color:var(--mute)}
+#graf{position:fixed;z-index:20;background:#0f1913}#graf .card{display:block;max-width:520px}#graf p{margin:0 0 14px}#graf .note{margin:14px 0 0}#grafInfo{user-select:text;-webkit-user-select:text;overflow-wrap:anywhere}
 .port{display:none}
 @container (orientation:portrait) and (max-width:700px){.port{display:block}}
 #endScore{font-size:clamp(56px,11vw,76px)!important;color:var(--or)}
@@ -402,6 +411,10 @@ body.rot .card{touch-action:none}
           <button class="opt" data-s="vinter" aria-pressed="false">Vinter</button>
         </div></div>
         <div id="instVal"></div>
+        <div class="row" id="grafVal"><span>Grafik, spelet laddas om när du byter</span><div class="opts" role="group" aria-label="Grafik">
+          <button class="opt" data-enkel="0" aria-pressed="true">Full</button>
+          <button class="opt" data-enkel="1" aria-pressed="false">Enklare</button>
+        </div></div>
       </div>
     </div>
     <div class="sft">
@@ -518,9 +531,10 @@ body.rot .card{touch-action:none}
       <h2>Så spelar du</h2>
       <ul>
         <li><b>Svep</b> för att vrida dig runt i tornet<span id="gyroTip" hidden>, eller slå på gyro och vrid telefonen</span>.</li>
+        <li class="bmus"><b>På datorn</b> styr musen siktet. Vänsterklick skjuter, högerklick lyfter och sänker siktet och hjulet zoomar. Vänster hand: <b>R</b> laddar om, <b>W</b> och <b>S</b> zoomar, <b>E</b> ropar fram målet på banorna, <b>A</b> och <b>D</b> byter avstånd, <b>T</b> väljer mål, <b>F</b> ger helskärm och <b>X</b> två gånger avslutar. I nattjakten tar <b>Q</b> fram kikaren. Bokstäverna står på knapparna. <b>Esc</b> släpper musen, och ett klick i bilden tar tillbaka den.</li>
         <li><b>Sikte</b> lyfter geväret. Rödpunkten förstorar 2×. Med hårkors ändrar du zoomen med + och −, från 2× till 16×. Skott från höften sprider mer. Är du vänsterskytt väljer du det under <b>Inställningar</b>, så hålls vapnet på vänster sida.</li>
         <li id="vrTip" hidden><b>I VR</b> ligger geväret i handen. Håll i framstocken med greppknappen på andra handen, lyft siktet till ögat och skjut med avtryckaren. Styrspaken upp och ned ändrar kikarsiktets zoom. Rödpunkten förstorar inte i VR. Vill du byta hand trycker du av med den andra. Menyn, skjutbanorna, jägarexamen och skottanalysen finns på en tavla i rummet: sikta med geväret på det du vill välja och skjut. De skotten räknas inte. På banorna står tavlan till vänster, och A- eller X-knappen ropar fram målet. B- eller Y-knappen avslutar jakten.</li>
-        <li>Skjut med knappen <b>Skjut</b> – ett tryck på skärmen vrider bara vyn. På datorn skjuter du med vänsterklick eller mellanslag. Fem skott i magasinet, sedan laddar du om.</li>
+        <li>Skjut med knappen <b>Skjut</b> – ett tryck på skärmen vrider bara vyn. Fem skott i magasinet, sedan laddar du om.</li>
         <li>Kulan behöver tid att nå fram, så håll <b>framför</b> vilt i rörelse. Skuggan visar var djuret var när du sköt och den röda pricken var kulan tog.</li>
         <li>Sikta på <b>bogen</b>, strax bakom frambenet. Ett skadeskott måste följas upp: fångstskottet ger full poäng, men kommer djuret undan får du minuspoäng.</li>
         <li>Välj <b>vapen, kaliber och sikte</b> innan du startar. En för klen kaliber ger skadeskott även vid bra träff. Under <b>Skjutbanor</b> finns skjutbanan, där du ser hur mycket kulan faller på 50–300 m.</li>
@@ -574,6 +588,14 @@ body.rot .card{touch-action:none}
 </section>
 </div>
 
-<script type="module" src="start.js?v=461d8b359a"></script>
+<div id="graf" class="ov" role="alertdialog" aria-labelledby="grafRub" aria-describedby="grafTxt" hidden><div class="card">
+  <h2 id="grafRub">Grafiken stannade</h2>
+  <p id="grafTxt"></p>
+  <button id="grafEnkel" class="cta">Starta om med enklare grafik</button>
+  <button id="grafOm" class="cta2">Starta om</button>
+  <p class="note">Händer det igen? Ta en bild på raden här nedanför och skicka den till den som gett dig spelet.</p>
+  <p id="grafInfo" class="note"></p>
+</div></div>
+<script type="module" src="start.js?v=e5e279905a"></script>
 </body>
 </html>
