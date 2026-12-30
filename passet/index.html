@@ -2,7 +2,7 @@
 <html lang="sv">
 <head>
 <meta charset="utf-8">
-<meta name="version" content="7ae52c5166">
+<meta name="version" content="dcdba795ea">
 <!-- Torrskytten: jaktskyttespel i 3D. Källan ligger i src/passet/ och byggs till passet/ (se ARKITEKTUR.md). Öppnas i helskärm från appens meny
      (src/passet.js). start.js låser upp spelets krypterade kod, som startas från en blob (därför blob: i script-src). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
@@ -76,6 +76,15 @@ body.rot #game{inset:auto;left:50%;top:50%}
 #scope::before,#scope::after{content:'';position:absolute;left:50%;top:50%;width:92cqmin;height:92cqmin;transform:translate(-50%,-50%)}
 #scope::before{background:linear-gradient(#0a0a0a,#0a0a0a) 50% 50%/100% 1px no-repeat,linear-gradient(#0a0a0a,#0a0a0a) 50% 50%/1px 100% no-repeat}
 #scope::after{background:linear-gradient(#0a0a0a,#0a0a0a) 0 50%/28% 4px no-repeat,linear-gradient(#0a0a0a,#0a0a0a) 100% 50%/28% 4px no-repeat,linear-gradient(#0a0a0a,#0a0a0a) 50% 100%/4px 28% no-repeat}
+#scope.natt{background:radial-gradient(circle at 50% 50%,transparent 0 46cqmin,#000 46.4cqmin)}
+#scope.natt::before,#scope.natt::after{filter:invert(1) opacity(.75)}
+#scope b{display:none}
+#scope.natt b{background:#000a;padding:2px 9px;border-radius:9px;display:block;position:absolute;left:50%;top:calc(50% - 40cqmin);transform:translateX(-50%);font:600 max(13px,3cqmin) Barlow,sans-serif;color:#e8f0ea;text-shadow:0 0 3px #000,0 0 6px #000;white-space:nowrap}
+#kik{position:absolute;left:50%;top:50%;width:min(150cqh,94cqw);height:min(92cqh,70cqw);transform:translate(-50%,-50%);border-radius:7cqmin;box-shadow:0 0 0 200cqmax #000,inset 0 0 5cqmin 1cqmin #000}
+#kik b{position:absolute;left:50%;top:3cqmin;transform:translateX(-50%);font:600 max(13px,3cqmin) Barlow,sans-serif;color:#e8f0ea;text-shadow:0 0 3px #000,0 0 6px #000;white-space:nowrap}
+#kikBtn{position:absolute;left:14px;bottom:82px;width:72px;height:72px;border-radius:50%;border:2px solid #ffffff40;background:var(--panel);display:grid;place-items:center;align-content:center;gap:1px;padding:0;pointer-events:auto;touch-action:none;font:700 14px/1 'Barlow Condensed',sans-serif}
+#kikBtn[hidden]{display:none}
+#kikBtn svg{width:32px;height:28px}#kikBtn:active{transform:scale(.94)}#kikBtn[aria-pressed=true]{background:#2a3d31;border-color:var(--or)}
 #scope i{position:absolute;left:50%;top:50%;width:3px;height:3px;margin:-1.5px;border-radius:50%;background:#ff3b22}
 #zoom{position:absolute;right:max(16px,3vw);bottom:126px;display:grid;justify-items:center;background:var(--panel);border-radius:14px;pointer-events:auto;touch-action:none}
 #zoom button{width:60px;height:48px;border:0;background:transparent;font:700 30px/1 'Barlow Condensed',sans-serif}
@@ -118,7 +127,8 @@ body.rot #game{inset:auto;left:50%;top:50%}
 @container (max-width:560px){#aimBtn{right:calc(max(16px,3vw) + 10px);bottom:122px}#zoom{bottom:206px}}
 </style>
 <div id="hud" hidden>
-  <div id="scope" hidden><i></i></div>
+  <div id="scope" hidden><i></i><b id="scopeTxt"></b></div>
+  <div id="kik" hidden><b>Termisk kikare 3×</b></div>
   <div id="inds"></div>
   <svg id="cross" viewBox="-22 -22 44 44" aria-hidden="true">
     <path d="M-16 0H-6M6 0H16M0 -16V-6M0 6V16" stroke="#000" stroke-opacity=".45" stroke-width="4" stroke-linecap="round"/>
@@ -162,6 +172,7 @@ body.rot #game{inset:auto;left:50%;top:50%}
     <button id="reload">Ladda om</button>
   </div>
   <button id="aimBtn" aria-pressed="false" aria-label="Sikta" title="Sikta (Z eller högerklick)"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="11" fill="none" stroke="#f6f3ec" stroke-width="3"/><circle cx="16" cy="16" r="2.6" fill="#ff3b22"/></svg>SIKTE</button>
+  <button id="kikBtn" aria-pressed="false" aria-label="Termisk kikare" title="Termisk kikare (K)" hidden><svg viewBox="0 0 32 28" aria-hidden="true" fill="none" stroke="#f6f3ec" stroke-width="2.6"><path d="M11 5v-2H7v3L3 18M21 5v-2h4v3l4 12M13 9h6"/><circle cx="8" cy="20" r="5"/><circle cx="24" cy="20" r="5"/></svg>KIKARE</button>
   <div id="zoom" role="group" aria-label="Zoom" hidden><button id="zoomIn" aria-label="Zooma in">+</button><b id="zoomV" role="status">6×</b><button id="zoomOut" aria-label="Zooma ut">−</button></div>
   <button id="fire" aria-label="Skjut">SKJUT</button>
 </div>
@@ -517,6 +528,7 @@ body.rot .card{touch-action:none}
         <li><b>Skeet</b> skjuts från åtta plattor mot duvor från tornet till vänster och lådan till höger, ett skott per duva. Ropa fram duvan med knappen. Den kommer inom tre sekunder, och då går geväret upp av sig självt. Sväng med duvan, håll framför och skjut innan den passerat den röda stolpen. I en dubblé ska duvorna tas i rätt ordning. I tävlingen går du hela plattvarvet med 25 duvor. I övningen väljer du platta och får veta var skottet gick.</li>
         <li>Välj <b>jaktmark</b> under Jakt. På hygget och i ledningsgatan ser du långt och får längre skott, i skogen kommer viltet nära. I <b>Dagens tävling</b> är det en ny mark varje dag, samma för alla.</li>
         <li><b>Hagelgevär</b> väljer du under Jakt, för jakt på fasan, hare, räv, rådjur, and och gås. Du står på marken och väljer bock, sida vid sida eller halvautomat. Haglen sprider sig, så skjut inom 30 till 35 m. Efter skottet syns hela svärmen, även förstorad i en ruta: röda hagel tog och gula gick förbi. Ett vilt som bara fått några hagel kan komma undan skadeskjutet. Hageljakten räknas inte i tävlingen.</li>
+        <li><b>Nattjakt</b> får du med jaktmarken Åker, natt under Jakt. Det är jakt på vildsvin på en åker i månsken. Leta med knappen <b>Kikare</b>, som visar värme, och tryck på <b>Sikte</b> för att lägga an med det sikte du valt i menyn: termiskt, IR eller 4K. En sugga med kultingar är fredad och ger minuspoäng, så titta efter små djur runt den. Skottet skrämmer gruppen. I VR letar du med siktet, för där finns ingen kikare.</li>
         <li><b>Fasan</b> jagas vid en åkerkant. Du kan följa en fågel rakt över dig och en bit förbi. Håll framför fågeln, ungefär en och en halv meter på 30 m.</li>
         <li><b>Hare och räv</b> jagas i skogen, med eller utan drivande hund. Vänta tills djuret är nära och håll lite framför när det springer. Skjut aldrig mot hunden.</li>
         <li><b>Rådjur</b> med hagel jagas på samma sätt, men stråken går närmare dig. Skjut inom 20 m och mot bogen. Rådjuret faller när minst åtta hagel når hjärta, lungor eller hals. Rakt bakifrån når haglen inte dit, så låt det gå.</li>
@@ -558,6 +570,6 @@ body.rot .card{touch-action:none}
 </section>
 </div>
 
-<script type="module" src="start.js?v=7ae52c5166"></script>
+<script type="module" src="start.js?v=dcdba795ea"></script>
 </body>
 </html>
