@@ -2,7 +2,7 @@
 <html lang="sv">
 <head>
 <meta charset="utf-8">
-<meta name="version" content="304fe507d3">
+<meta name="version" content="4ab83556ff">
 <!-- Torrskytten: jaktskyttespel i 3D. Källan ligger i src/passet/ och byggs till passet/ (se ARKITEKTUR.md). Öppnas i helskärm från appens meny
      (src/passet.js). start.js låser upp spelets krypterade kod, som startas från en blob (därför blob: i script-src). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
@@ -81,10 +81,14 @@ body.rot #game{inset:auto;left:50%;top:50%}
 #zoom button{width:60px;height:48px;border:0;background:transparent;font:700 30px/1 'Barlow Condensed',sans-serif}
 #zoom button:disabled{opacity:.35}
 #zoom b{font:700 20px/1 'Barlow Condensed',sans-serif}
-#rangeDist{position:absolute;top:10px;left:12px;display:flex;gap:5px;pointer-events:auto}
+#rangeDist{position:absolute;top:10px;left:78px;display:flex;gap:5px;pointer-events:auto}
 #rangeDist button{min-width:46px;height:46px;padding:0 9px;border-radius:12px;border:2px solid transparent;background:var(--panel);font:700 18px 'Barlow Condensed',sans-serif}
 #rangeDist button[aria-pressed=true]{border-color:var(--or)}
-#rangeGun{position:absolute;top:58px;left:14px;margin:0;font:600 15px Barlow,sans-serif;color:var(--mute)}
+#malBtn{position:absolute;top:10px;left:12px;height:46px;padding:0 14px;border-radius:12px;border:2px solid #ffffff40;background:var(--panel);font:700 18px 'Barlow Condensed',sans-serif;pointer-events:auto}
+#malBtn[aria-expanded=true]{border-color:var(--or)}
+#malPan{position:absolute;top:64px;left:12px;z-index:3;width:560px;max-width:calc(100cqw - 24px);max-height:calc(100cqh - 74px);overflow:auto;background:#13211af2;border-radius:12px;padding:8px 12px 10px;pointer-events:auto}
+#malVal{display:flex;flex-wrap:wrap;gap:6px 22px}#malVal .row{margin:0}#malVal .row>span{display:block;font-size:13px;color:var(--mute);margin-bottom:2px}#malVal .opt{min-height:38px;padding:0 10px}#malKlar{margin-top:7px;min-height:38px}
+#rangeGun{position:absolute;top:58px;left:14px;margin:0;font:600 15px Barlow,sans-serif;color:var(--ink);text-shadow:0 1px 3px #000,0 0 6px #000}
 #spotBox{position:absolute;left:12px;top:86px;display:flex;gap:10px;background:var(--panel);border-radius:12px;padding:8px}
 #spot{width:auto;height:min(168px,38cqh);border-radius:4px}
 #spotTxt{margin:0;font-size:14px;line-height:1.4;color:#dfe5df;width:104px}
@@ -122,8 +126,10 @@ body.rot #game{inset:auto;left:50%;top:50%}
   </svg>
   <div id="dot"></div>
   <div id="rangeUi" hidden>
-    <div id="rangeDist" role="group" aria-label="Avstånd"><button data-rng="0">50</button><button data-rng="1">100</button><button data-rng="2">150</button><button data-rng="3">200</button><button data-rng="4">300 m</button></div>
+    <div id="rangeDist" role="group" aria-label="Avstånd"></div>
+    <button id="malBtn" aria-haspopup="true" aria-controls="malPan">Mål</button>
     <p id="rangeGun"></p>
+    <div id="malPan" role="dialog" aria-label="Mål på skjutbanan" hidden><div id="malVal"></div><button id="malKlar" class="cta2">Klar</button></div>
     <div id="spotBox"><canvas id="spot" width="240" height="360" aria-hidden="true"></canvas><p id="spotTxt" role="status"></p></div>
   </div>
   <div id="algBox" hidden>
@@ -276,6 +282,7 @@ body.rot .card{touch-action:none}
   .row>span{font-size:12.5px;margin-bottom:3px}
   .opts{gap:5px}
   .opt{min-height:40px;padding:0 9px;font-size:14px}
+  .opt[data-vilt]{padding:0 3px;flex:1 1 auto}
   .lead2{font-size:13.5px;margin-bottom:6px;line-height:1.35}
   .chips{gap:5px;margin-top:6px}
   .chips span{font-size:13px;padding:3px 9px}
@@ -444,14 +451,16 @@ body.rot .card{touch-action:none}
         <li>Kulan behöver tid att nå fram, så håll <b>framför</b> vilt i rörelse. Skuggan visar var djuret var när du sköt och den röda pricken var kulan tog.</li>
         <li>Sikta på <b>bogen</b>, strax bakom frambenet. Ett skadeskott måste följas upp: fångstskottet ger full poäng, men kommer djuret undan får du minuspoäng.</li>
         <li>Välj <b>vapen, kaliber och sikte</b> i menyn. En för klen kaliber ger skadeskott även vid bra träff. Under <b>Skjutbanor och prov</b> finns skjutbanan, där du ser hur mycket kulan faller på 50–300 m.</li>
+        <li>Knappen <b>Mål</b> på skjutbanan byter mellan studsare och hagelgevär, och mellan pricktavla och <b>stillastående vilt</b>. Välj viltslag, avstånd och hur djuret står. Det reagerar som på jakten, och tre sekunder efter att det fallit eller sprungit undan står ett nytt framme. På hageltavlan ser du hur många hagel som hamnar i ringen på 76 cm.</li>
         <li><b>Skottanalys</b> finns efter jakten, skjutbanan, älgbanan och jägarexamens kulskott. Den spelar upp varje skott som en film i halv fart, med siktets väg 2 sekunder före (vit linje) och 1 sekund efter (blå linje). Gul punkt är siktet i skottet, röd är träffen. På jakt följer linjen djuret. Knappen <b>Organen</b> visar vilka organ kulan gick igenom och i vilken vinkel. I VR visas en stillbild.</li>
         <li><b>Älgbanan</b> är löpande älg på 80 m. Älgen kommer fram och stannar. Skjut ett skott, och två sekunder senare springer den. Skjut ett skott till innan den är borta, och håll en dryg halvmeter framför. En serie är två lopp och fyra skott, och alla fyra ska ta i träffområdet.</li>
         <li><b>Jägarexamen</b> övar avståndsbedömning, lerduvor, löpande hare, precisionsskjutning från bänk och med jägarmässigt stöd, och älgbanan. Ropa fram målet med knappen. Geväret får läggas an först när målet kommer. Klarar du inte ett moment i hela provet får du göra om det högst två gånger.</li>
         <li><b>Skeet</b> skjuts från åtta plattor mot duvor från tornet till vänster och lådan till höger, ett skott per duva. Ropa fram duvan med knappen. Den kommer inom tre sekunder, och då går geväret upp av sig självt. Sväng med duvan, håll framför och skjut innan den passerat den röda stolpen. I en dubblé ska duvorna tas i rätt ordning. I tävlingen går du hela plattvarvet med 25 duvor. I övningen väljer du platta och får veta var skottet gick.</li>
         <li>Välj <b>jaktmark</b> i träningen. På hygget och i ledningsgatan ser du långt och får längre skott, i skogen kommer viltet nära. I tävlingen är det en ny mark varje dag, samma för alla.</li>
-        <li><b>Hagel</b> är jakt på fasan, hare, räv, and och gås med hagelgevär. Du står på marken och väljer bock, sida vid sida eller halvautomat. Haglen sprider sig, så skjut inom 30 till 35 m. Efter skottet syns hela svärmen, även förstorad i en ruta: röda hagel tog och gula gick förbi. Ett vilt som bara fått några hagel kan komma undan skadeskjutet. Hageljakten räknas inte i tävlingen.</li>
+        <li><b>Hagel</b> är jakt på fasan, hare, räv, rådjur, and och gås med hagelgevär. Du står på marken och väljer bock, sida vid sida eller halvautomat. Haglen sprider sig, så skjut inom 30 till 35 m. Efter skottet syns hela svärmen, även förstorad i en ruta: röda hagel tog och gula gick förbi. Ett vilt som bara fått några hagel kan komma undan skadeskjutet. Hageljakten räknas inte i tävlingen.</li>
         <li><b>Fasan</b> jagas vid en åkerkant. Du kan följa en fågel rakt över dig och en bit förbi. Håll framför fågeln, ungefär en och en halv meter på 30 m.</li>
         <li><b>Hare och räv</b> jagas i skogen, med eller utan drivande hund. Vänta tills djuret är nära och håll lite framför när det springer. Skjut aldrig mot hunden.</li>
+        <li><b>Rådjur</b> med hagel jagas på samma sätt, men stråken går närmare dig. Skjut inom 20 m och mot bogen. Rådjuret faller när minst åtta hagel når hjärta, lungor eller hals. Rakt bakifrån når haglen inte dit, så låt det gå.</li>
         <li><b>And</b> jagas från stranden, ut över sjön. Änderna kommer i täta flockar från samma håll. Sikta på en and i taget, inte mitt i flocken.</li>
         <li><b>Gås</b> jagas på en åker, bakom plank och ensilagebalar. Gässen kommer i motvind, och bandet på pinnen visar vinden. Flocken du skjuter på viker av och vänder i vinden, men de andra fortsätter. En gås tål fler hagel än en and, så vänta tills den är nära.</li>
         <li>Skjut inte mot <b>hunden</b> i orange väst, och aldrig utan <b>kulfång</b>. Står viltet på ett krön med himlen bakom ger skottet minuspoäng, vid träff och vid bom.</li>
@@ -490,6 +499,6 @@ body.rot .card{touch-action:none}
 </section>
 </div>
 
-<script type="module" src="start.js?v=304fe507d3"></script>
+<script type="module" src="start.js?v=4ab83556ff"></script>
 </body>
 </html>
