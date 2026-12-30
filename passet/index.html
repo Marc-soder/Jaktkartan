@@ -2,7 +2,7 @@
 <html lang="sv">
 <head>
 <meta charset="utf-8">
-<meta name="version" content="4ab83556ff">
+<meta name="version" content="00e055f675">
 <!-- Torrskytten: jaktskyttespel i 3D. Källan ligger i src/passet/ och byggs till passet/ (se ARKITEKTUR.md). Öppnas i helskärm från appens meny
      (src/passet.js). start.js låser upp spelets krypterade kod, som startas från en blob (därför blob: i script-src). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
@@ -220,14 +220,13 @@ dt{color:var(--mute)}dd{margin:0;text-align:right;font-weight:600}
 .card.one li{break-inside:avoid;margin-bottom:8px}
 .card.one .cta{margin-top:14px}
 .url{margin:8px 0 0;padding:8px 10px;border-radius:10px;background:#0b140f;font:600 15px Barlow,sans-serif;word-break:break-all;user-select:text;-webkit-user-select:text}
-#settings .scol{min-width:0}
 .endr{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:4px 24px}
 .two .cta2{font-size:18px;padding:0 6px}
 #gunTab{width:100%;border-collapse:collapse;font-size:15px}
 #gunTab th{font-weight:400;color:var(--mute);font-size:13px}
 #gunTab th,#gunTab td{text-align:right;padding:5px 0;border-bottom:1px solid var(--line)}
 #gunTab th:first-child,#gunTab td:first-child{text-align:left}
-#gun .cta{margin-top:12px}#gun .par{display:flex;flex-wrap:wrap;gap:0 14px}#handSeg{margin-top:12px}
+#gun .cta{margin-top:12px}#gun .par{display:flex;flex-wrap:wrap;gap:0 14px}
 #ana{background:#0b140fe8}#anaCv{display:block;max-width:100%;max-height:calc(100cqh - 92px);width:auto;height:auto;border-radius:10px}#anaTab{margin:0 0 4px}#ana .cta{margin-top:10px}
 #ana .two,#exRes .two,#exam .two{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}#ana button:disabled{opacity:.4}
 #anaKey,#anaKey2{display:flex;flex-wrap:wrap;gap:4px 16px;margin:8px 0 0;font-size:14px;color:#dfe5df}#anaKey span,#anaKey2 span{display:flex;align-items:center;gap:6px}#anaKey i,#anaKey2 i{width:22px;height:4px;border-radius:2px}#anaKey b,#anaKey2 b{width:13px;height:13px;border-radius:50%}
@@ -267,22 +266,16 @@ body.rot .card{touch-action:none}
   .ov h1{font-size:30px;margin-bottom:4px}
   .seg{margin:0 0 5px;display:flex;width:max-content;max-width:100%;padding:3px}
   .seg button{min-height:40px;padding:0 11px;font-size:15px}
-  #rotSeg button{padding:0 8px}
-  #modeSeg{gap:1px}
-  #handSeg{gap:1px;margin:7px 0 2px}#handSeg button{padding:0 6px;font-size:13.5px}
-  #modeSeg button{padding:0 6px;font-size:14.5px}
   .cta{min-height:44px;font-size:21px;margin-top:2px}
   .cta2{min-height:42px;margin-top:6px}
   .foot{margin-top:2px;gap:0 10px}
   .foot .best{font-size:13.5px;line-height:1.3}
   .link{min-height:40px;font-size:14.5px}
   .ov h2{font-size:17px;margin-bottom:4px}
-  #settings{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
   .row{margin-bottom:3px}
   .row>span{font-size:12.5px;margin-bottom:3px}
   .opts{gap:5px}
   .opt{min-height:40px;padding:0 9px;font-size:14px}
-  .opt[data-vilt]{padding:0 3px;flex:1 1 auto}
   .lead2{font-size:13.5px;margin-bottom:6px;line-height:1.35}
   .chips{gap:5px;margin-top:6px}
   .chips span{font-size:13px;padding:3px 9px}
@@ -294,71 +287,137 @@ body.rot .card{touch-action:none}
   .card.one .cta{margin-top:8px}
 }
 </style>
+<style>
+/* Menyns sidor (#menu och #exam): rubrik, innehåll och en rad med knappar längst ned. data-on säger på vilka sidor en del visas. */
+#menu,#exam{padding:0;background:linear-gradient(#0b140fb8,#0b140fdc)}
+.ov .sida{display:flex;flex-direction:column;align-items:stretch;gap:0;width:min(1000px,100%);height:min(640px,100%);max-height:100%;padding:12px 22px 0;background:none;border:0;border-radius:0}
+.shd{display:flex;align-items:center;gap:12px;min-height:48px;margin-bottom:8px;flex:none}
+.sida h1{font-size:34px;line-height:1.05;margin:0;outline:0}
+.shd .hoger{margin-left:auto;color:#cdd6cf}button.hoger{border:0;background:transparent;color:var(--ink);font:600 17px Barlow,sans-serif;min-height:46px;padding:0 4px}
+.bak{flex:none;width:46px;height:46px;border-radius:12px;border:1.5px solid #ffffff38;background:#13211ae0;color:var(--ink);font:600 30px/1 Barlow,sans-serif;padding:0 0 5px}
+.sft{position:sticky;bottom:0;margin-top:auto;display:flex;gap:12px;margin-inline:-22px;padding:10px 22px 12px;flex:none;background:linear-gradient(#111c1600,#111c16f2 14px)}
+.sida .sft>*{flex:1 1 0;min-width:0;margin:0}.sida .sft .cta{flex-grow:2}.sida .sft .cta,.sida .sft .cta2{min-height:52px;margin:0}.sida .sft .cta2{border:1.5px solid #ffffff48;background:#13211af0}
+.vrs:not(:has(>:not([hidden]))){display:none}
+.kort{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}
+.kort button{display:flex;flex-direction:column;justify-content:flex-end;gap:4px;min-height:140px;padding:14px 16px;text-align:left;border:1.5px solid #ffffff38;border-radius:18px;background:#13211aee;color:var(--ink);font:400 15px/1.35 Barlow,sans-serif}
+.kort b{font:700 26px/1.1 'Barlow Condensed',sans-serif}.kort button>span{color:#cdd6cf}
+.kort.stor button{min-height:196px;font-size:16px}.kort.stor b{font-size:32px}
+.kort .forst{background:var(--or);border-color:var(--or);color:#1b0c03}.kort .forst>span{color:#1b0c03}
+.spalt{display:grid;grid-template-columns:minmax(0,.7fr) minmax(0,1fr);gap:0 24px}.spalt.lika{grid-template-columns:1fr 1fr}
+.sida .row{margin:0 0 9px}.sida .row>span{font-size:14.5px;color:#cdd6cf;margin-bottom:4px}
+.sida .opts{gap:7px}.sida .opt,.sida .opt.all{min-height:44px;padding:0 12px;border:1.5px solid #ffffff38;border-radius:12px;background:#13211acc;font-size:15.5px;color:var(--ink)}
+.sida .opt[aria-pressed=true]{border-color:var(--or);background:#3a2a1c}
+.sida .opt[aria-pressed=true]:not(:has(b))::before,.sida .opt[aria-pressed=true] b::before{content:'✓ '}
+.vapval{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sida .vapval .opt{padding:9px 13px;text-align:left}.vapval b,.vapval span{display:block}.vapval b,.rad b{font:700 17px/1.3 Barlow,sans-serif}.vapval span,.rad small{font:400 14.5px/1.3 Barlow,sans-serif;color:#cdd6cf}
+.rad{display:flex;align-items:center;gap:10px;width:100%;min-height:58px;margin:0 0 9px;padding:9px 14px;text-align:left;border:1.5px solid #ffffff38;border-radius:14px;background:#13211acc;color:var(--ink)}.rad>span{flex:1}.rad b,.rad small{display:block}.rad i{font:400 26px/1 Barlow,sans-serif}
+.sida .note{font-size:14px;line-height:1.35;margin:4px 0 8px;color:#cdd6cf}.sida .note.warn{color:#ffb38a}.ingress{margin:0 0 12px;font-size:16.5px;line-height:1.4}.ingress.lite{font-size:15px;margin:0 0 6px}.chips+.ingress.lite{margin-top:14px}
+.sida .chips{margin-top:0}.sida .chips span{font-size:15px;padding:5px 12px;background:#13211ae0}
+.sida .tal{display:grid;grid-template-columns:1fr 1fr;gap:10px}.tal div{border-radius:14px;background:#13211acc;padding:12px 16px}.tal dt{font-size:14.5px;color:#cdd6cf}.tal dd{text-align:left;font:700 27px/1.15 'Barlow Condensed',sans-serif}
+#exam #exList{margin-top:0}#exam #exList button{background:#13211acc;border:1.5px solid #ffffff38;color:var(--ink)}
+@container (max-height:360px){.kort.stor button{min-height:150px}.kort button{min-height:112px}.sida h1{font-size:30px}}
+@container (max-height:420px){.ov .sida{padding-top:8px}.shd{min-height:46px;margin-bottom:4px}.sida .row{margin-bottom:6px}.sida .row>span{margin-bottom:3px}}
+@container (min-width:620px) and (max-width:760px) and (max-height:480px){
+  .kort b{font-size:23px}.sida .vapval .opt{padding:8px 9px}
+  .ov .sida{padding-top:8px}.shd{min-height:44px;margin-bottom:4px}.sida .opts{gap:5px}.sida .opt,.sida .opt.all{min-height:40px;padding:0 9px;font-size:14.5px}.sida .row{margin-bottom:5px}.spalt{gap:0 16px}.kort button{padding:12px}
+  .sida .sft .cta,.sida .sft .cta2{min-height:46px}.sft{padding:6px 22px 8px}#exam .note{margin:2px 0 4px;font-size:13px}#exam #exList{gap:5px}
+}
+@container (max-width:619px){
+  .spalt,.spalt.lika{grid-template-columns:minmax(0,1fr)}
+  .ov .sida{height:100%;padding:12px 16px 0}
+  .kort,.kort.stor{grid-template-columns:minmax(0,1fr)}.kort button,.kort.stor button{min-height:104px}
+  .sft{flex-wrap:wrap;gap:8px;margin-inline:-16px;padding-inline:16px}.sida .sft .cta,.sida .sft .cta2{font-size:19px}
+}
+</style>
 <section id="menu" class="ov" hidden>
-  <div class="card">
-    <div class="lcol">
-      <p class="kick">Jaktskytte i 3D</p>
-      <h1>Torrskytten</h1>
-      <p class="lead" id="lead">Du står i tornet och drevet går. Vilt kommer från alla håll – sikta lugnt och skjut bara när du har ett säkert skott.</p>
-      <div class="seg" role="group" aria-label="Spelläge" id="modeSeg">
-        <button data-mode="traning" aria-pressed="false">Träning</button>
-        <button data-mode="tavling" aria-pressed="false">Tävling</button>
-        <button data-mode="fasan" aria-pressed="false">Hagel</button>
-      </div>
-      <div class="seg" role="group" aria-label="Årstid">
-        <button data-s="host" aria-pressed="false">Höst</button>
-        <button data-s="vinter" aria-pressed="false">Vinter</button>
-      </div>
-      <div class="seg" role="group" aria-label="Skärmläge" id="rotSeg" hidden>
-        <button data-rot="auto" aria-pressed="false" title="Håll telefonen med överkanten åt vänster">Liggande</button>
-        <button data-rot="flip" aria-pressed="false" title="Håll telefonen med överkanten åt höger">Vänd</button>
-        <button data-rot="off" aria-pressed="false">Stående</button>
-      </div>
-      <button id="play" class="cta">Starta</button>
-      <div class="two" id="gunRow"><button id="gunBtn" class="cta2" title="Byt vapen och kaliber">Vapen</button><button id="exBtn" class="cta2">Skjutbanor och prov</button></div>
-      <div class="seg" role="group" aria-label="Höger- eller vänsterskytt" id="handSeg" hidden>
-        <button data-hand="h" aria-pressed="false">Högerskytt</button>
-        <button data-hand="v" aria-pressed="false">Vänsterskytt</button>
-      </div>
-      <button id="vrBtn" class="cta2" hidden>VR-läge</button>
-      <button id="vrOut" class="cta2" hidden>VR-läge</button>
-      <button id="backBtn" class="cta2" hidden>Tillbaka till kartan</button>
-      <div class="foot"><p id="best" class="best"></p><button id="helpBtn" class="link">Så spelar du</button></div>
-      <p class="note port">Vänd telefonen till liggande för bäst sikt.</p>
+  <div class="card sida">
+    <div class="shd">
+      <button id="menuBack" class="bak" aria-label="Tillbaka" data-on="jakt tavling fler poang inst">‹</button>
+      <h1 id="setHead" tabindex="-1">Torrskytten</h1>
+      <span class="hoger" data-on="tavling poang" id="dayLbl"></span><span class="hoger" data-on="fler">Jakt</span>
+      <button id="backBtn" class="hoger" data-on="hem" hidden>‹ Till kartan</button>
     </div>
-    <div>
-      <div id="trainPanel">
-        <h2 id="setHead">Inställningar för träning</h2>
-        <div id="settings"></div>
-        <p id="spWarn" class="note warn" hidden>Välj minst ett viltslag.</p>
+    <div class="kort stor" data-on="hem">
+      <button id="goJakt" class="forst"><b>Jakt</b><span>Välj vapen, vilt och jaktmark själv</span></button>
+      <button data-mode="tavling"><b>Dagens tävling</b><span>Samma såt för alla. <span id="best"></span></span></button>
+      <button id="exBtn"><b>Skjutbanor</b><span>Skjutbana, älgbana, skeet och jägarexamen</span></button>
+    </div>
+    <p class="note port" data-on="hem">Vänd telefonen till liggande för bäst sikt.</p>
+    <div class="spalt" data-on="jakt tavling">
+      <div>
+        <div data-on="jakt">
+          <div class="row"><span>Vapen</span><div class="vapval" role="group" aria-label="Vapen" id="modeSeg">
+            <button class="opt" data-mode="traning" aria-pressed="false"><b>Studsare</b><span>Från tornet</span></button>
+            <button class="opt" data-mode="fasan" aria-pressed="false"><b>Hagelgevär</b><span>Från marken</span></button>
+          </div></div>
+          <div id="hagelVal"></div>
+        </div>
+        <p class="ingress" data-on="tavling">Alla som tävlar i dag får samma mark, samma vilt och samma tid. Du väljer bara vapen.</p>
+        <div id="gunRow"><button id="gunBtn" class="rad"><span><b id="gunNamn">Vapen</b><small id="gunSikte"></small></span><i aria-hidden="true">›</i></button></div>
+        <p id="clsWarn" class="note warn" role="status" hidden></p>
+        <p class="lead" id="lead" data-on="jakt"></p>
       </div>
-      <div id="compPanel" hidden>
-        <h2>Dagens såt · <span id="dayLbl"></span></h2>
-        <p class="lead2">Alla som tävlar i dag får samma såt: samma jaktmark, samma vilt på samma stråk vid samma tider, med samma inställningar. Vapen, kaliber och sikte väljer du själv. Poängen räknas och ditt rekord sparas.</p>
-        <div class="chips std"><span>Dagens mark: <b id="dayMark"></b></span><span>Blandat vilt</span><span>Normal mängd</span><span>Normal fart</span><span>Skotten skrämmer vilt inom 45 m</span><span>Med hund</span><span>2 minuter</span></div>
-        <div class="chips" id="chips"></div>
+      <div>
+        <div id="settings" data-on="jakt"></div>
+        <p id="spWarn" class="note warn" role="status" hidden>Välj minst ett viltslag.</p>
+        <dl class="tal" data-on="tavling"><div><dt>Bäst i dag</dt><dd id="dagBast"></dd></div><div><dt>Ditt rekord</dt><dd id="dagRek"></dd></div><div><dt>Dagens mark</dt><dd id="dayMark"></dd></div><div><dt>Tid</dt><dd>2 minuter</dd></div></dl>
       </div>
-      <p id="clsWarn" class="note warn" hidden></p>
+    </div>
+    <div id="flerVal" class="spalt lika" data-on="fler"></div>
+    <div data-on="poang">
+      <p class="ingress">Poäng för varje fällt vilt. Skadeskott som kommer undan, skott mot hunden och skott utan kulfång ger minuspoäng.</p>
+      <div class="chips" id="chips"></div>
+      <p class="ingress lite">Alla får samma vilt på samma stråk vid samma tider, och de här inställningarna:</p>
+      <div class="chips std"><span>Blandat vilt</span><span>Normal mängd</span><span>Normal fart</span><span>Skotten skrämmer vilt inom 45 m</span><span>Med hund</span></div>
+    </div>
+    <div class="spalt lika" data-on="inst">
+      <div>
+        <div class="row" id="rotSeg" hidden><span>Så håller du telefonen</span><div class="opts" role="group" aria-label="Så håller du telefonen">
+          <button class="opt" data-rot="auto" aria-pressed="false" title="Håll telefonen med överkanten åt vänster">Liggande</button>
+          <button class="opt" data-rot="flip" aria-pressed="false" title="Håll telefonen med överkanten åt höger">Liggande, vänd</button>
+          <button class="opt" data-rot="off" aria-pressed="false">Stående</button>
+        </div></div>
+        <div class="row" id="handSeg"><span>Skytt</span><div class="opts" role="group" aria-label="Höger- eller vänsterskytt">
+          <button class="opt" data-hand="h" aria-pressed="false">Höger</button>
+          <button class="opt" data-hand="v" aria-pressed="false">Vänster</button>
+        </div></div>
+      </div>
+      <div>
+        <div class="row" id="arstid"><span>Årstid</span><div class="opts" role="group" aria-label="Årstid">
+          <button class="opt" data-s="host" aria-pressed="false">Höst</button>
+          <button class="opt" data-s="vinter" aria-pressed="false">Vinter</button>
+        </div></div>
+        <div id="instVal"></div>
+      </div>
+    </div>
+    <div class="sft">
+      <button id="instBtn" class="cta2" data-on="hem">Inställningar</button>
+      <button id="helpBtn" class="cta2" data-on="hem">Så spelar du</button>
+      <span class="vrs" data-on="hem"><button id="vrBtn" class="cta2" hidden>VR-läge</button><button id="vrOut" class="cta2" hidden>VR-läge</button></span>
+      <button id="flerBtn" class="cta2" data-on="jakt">Fler val</button>
+      <button id="poangBtn" class="cta2" data-on="tavling">Så räknas poängen</button>
+      <button id="play" class="cta" data-on="jakt tavling">Starta</button>
+      <button id="klarBtn" class="cta" data-on="fler poang inst">Klar</button>
     </div>
   </div>
 </section>
 
 <section id="exam" class="ov" hidden>
-  <div class="card">
-    <div class="lcol">
-      <h1>Skjutbanor</h1>
-      <div class="two"><button id="rangeBtn" class="cta2">Skjutbana</button><button id="algBtn" class="cta2">Älgbana</button></div>
-      <button id="skeetBtn" class="cta2">Skeet</button>
-      <button id="exBack" class="cta2">Till menyn</button>
-      <p class="note" id="exGun"></p>
-      <p class="note">En övning i spelet. Det riktiga provet tas hos en provledare, och där ingår även säker vapenhantering.</p>
+  <div class="card sida">
+    <div class="shd"><button id="exBack" class="bak" aria-label="Tillbaka">‹</button><h1 id="exRub" tabindex="-1">Skjutbanor</h1></div>
+    <div class="kort" data-on="banor">
+      <button id="rangeBtn"><b>Skjutbana</b><span>Tavla, stillastående vilt och hagel</span></button>
+      <button id="algBtn"><b>Älgbana</b><span>Löpande älg på 80 m</span></button>
+      <button id="skeetBtn"><b>Skeet</b><span>Olympisk och nationell</span></button>
+      <button id="provBtn"><b>Jägarexamen</b><span>Hela provet eller ett moment</span></button>
     </div>
-    <div>
-      <h2>Jägarexamen</h2>
-      <p class="lead2">Samma krav som på riktigt. Gör hela provet eller öva ett moment.</p>
-      <button id="exAll" class="cta">Gör hela provet</button>
+    <div data-on="prov">
+      <p class="ingress lite">Samma krav som på riktigt. Gör hela provet eller öva ett moment.</p>
       <div id="exList"></div>
+      <p class="note" id="exGun"></p>
     </div>
+    <p class="note">En övning i spelet. Det riktiga provet tas hos en provledare, och där ingår även säker vapenhantering.</p>
+    <div class="sft"><button id="exGunBtn" class="cta2">Vapen</button><button id="exAll" class="cta" data-on="prov">Gör hela provet</button></div>
   </div>
 </section>
 
@@ -445,19 +504,19 @@ body.rot .card{touch-action:none}
       <h2>Så spelar du</h2>
       <ul>
         <li><b>Svep</b> för att vrida dig runt i tornet<span id="gyroTip" hidden>, eller slå på gyro och vrid telefonen</span>.</li>
-        <li><b>Sikte</b> lyfter geväret. Rödpunkten förstorar 2×. Med hårkors ändrar du zoomen med + och −, från 2× till 16×. Skott från höften sprider mer. Är du vänsterskytt väljer du det under <b>Vapen</b>, eller i menyn för <b>Hagel</b>, så hålls vapnet på vänster sida.</li>
-        <li id="vrTip" hidden><b>I VR</b> ligger geväret i handen. Håll i framstocken med greppknappen på andra handen, lyft siktet till ögat och skjut med avtryckaren. Styrspaken upp och ned ändrar kikarsiktets zoom. Rödpunkten förstorar inte i VR. Vill du byta hand trycker du av med den andra. Menyn, skjutbanorna, jägarexamen och skottanalysen finns på en tavla i rummet: peka och tryck av. På banorna står tavlan till vänster, och A- eller X-knappen ropar fram målet. B- eller Y-knappen avslutar jakten.</li>
+        <li><b>Sikte</b> lyfter geväret. Rödpunkten förstorar 2×. Med hårkors ändrar du zoomen med + och −, från 2× till 16×. Skott från höften sprider mer. Är du vänsterskytt väljer du det under <b>Inställningar</b>, så hålls vapnet på vänster sida.</li>
+        <li id="vrTip" hidden><b>I VR</b> ligger geväret i handen. Håll i framstocken med greppknappen på andra handen, lyft siktet till ögat och skjut med avtryckaren. Styrspaken upp och ned ändrar kikarsiktets zoom. Rödpunkten förstorar inte i VR. Vill du byta hand trycker du av med den andra. Menyn, skjutbanorna, jägarexamen och skottanalysen finns på en tavla i rummet: sikta med geväret på det du vill välja och skjut. De skotten räknas inte. På banorna står tavlan till vänster, och A- eller X-knappen ropar fram målet. B- eller Y-knappen avslutar jakten.</li>
         <li>Skjut med knappen <b>Skjut</b> – ett tryck på skärmen vrider bara vyn. På datorn skjuter du med vänsterklick eller mellanslag. Fem skott i magasinet, sedan laddar du om.</li>
         <li>Kulan behöver tid att nå fram, så håll <b>framför</b> vilt i rörelse. Skuggan visar var djuret var när du sköt och den röda pricken var kulan tog.</li>
         <li>Sikta på <b>bogen</b>, strax bakom frambenet. Ett skadeskott måste följas upp: fångstskottet ger full poäng, men kommer djuret undan får du minuspoäng.</li>
-        <li>Välj <b>vapen, kaliber och sikte</b> i menyn. En för klen kaliber ger skadeskott även vid bra träff. Under <b>Skjutbanor och prov</b> finns skjutbanan, där du ser hur mycket kulan faller på 50–300 m.</li>
+        <li>Välj <b>vapen, kaliber och sikte</b> innan du startar. En för klen kaliber ger skadeskott även vid bra träff. Under <b>Skjutbanor</b> finns skjutbanan, där du ser hur mycket kulan faller på 50–300 m.</li>
         <li>Knappen <b>Mål</b> på skjutbanan byter mellan studsare och hagelgevär, och mellan pricktavla och <b>stillastående vilt</b>. Välj viltslag, avstånd och hur djuret står. Det reagerar som på jakten, och tre sekunder efter att det fallit eller sprungit undan står ett nytt framme. På hageltavlan ser du hur många hagel som hamnar i ringen på 76 cm.</li>
         <li><b>Skottanalys</b> finns efter jakten, skjutbanan, älgbanan och jägarexamens kulskott. Den spelar upp varje skott som en film i halv fart, med siktets väg 2 sekunder före (vit linje) och 1 sekund efter (blå linje). Gul punkt är siktet i skottet, röd är träffen. På jakt följer linjen djuret. Knappen <b>Organen</b> visar vilka organ kulan gick igenom och i vilken vinkel. I VR visas en stillbild.</li>
         <li><b>Älgbanan</b> är löpande älg på 80 m. Älgen kommer fram och stannar. Skjut ett skott, och två sekunder senare springer den. Skjut ett skott till innan den är borta, och håll en dryg halvmeter framför. En serie är två lopp och fyra skott, och alla fyra ska ta i träffområdet.</li>
         <li><b>Jägarexamen</b> övar avståndsbedömning, lerduvor, löpande hare, precisionsskjutning från bänk och med jägarmässigt stöd, och älgbanan. Ropa fram målet med knappen. Geväret får läggas an först när målet kommer. Klarar du inte ett moment i hela provet får du göra om det högst två gånger.</li>
         <li><b>Skeet</b> skjuts från åtta plattor mot duvor från tornet till vänster och lådan till höger, ett skott per duva. Ropa fram duvan med knappen. Den kommer inom tre sekunder, och då går geväret upp av sig självt. Sväng med duvan, håll framför och skjut innan den passerat den röda stolpen. I en dubblé ska duvorna tas i rätt ordning. I tävlingen går du hela plattvarvet med 25 duvor. I övningen väljer du platta och får veta var skottet gick.</li>
-        <li>Välj <b>jaktmark</b> i träningen. På hygget och i ledningsgatan ser du långt och får längre skott, i skogen kommer viltet nära. I tävlingen är det en ny mark varje dag, samma för alla.</li>
-        <li><b>Hagel</b> är jakt på fasan, hare, räv, rådjur, and och gås med hagelgevär. Du står på marken och väljer bock, sida vid sida eller halvautomat. Haglen sprider sig, så skjut inom 30 till 35 m. Efter skottet syns hela svärmen, även förstorad i en ruta: röda hagel tog och gula gick förbi. Ett vilt som bara fått några hagel kan komma undan skadeskjutet. Hageljakten räknas inte i tävlingen.</li>
+        <li>Välj <b>jaktmark</b> under Jakt. På hygget och i ledningsgatan ser du långt och får längre skott, i skogen kommer viltet nära. I <b>Dagens tävling</b> är det en ny mark varje dag, samma för alla.</li>
+        <li><b>Hagelgevär</b> väljer du under Jakt, för jakt på fasan, hare, räv, rådjur, and och gås. Du står på marken och väljer bock, sida vid sida eller halvautomat. Haglen sprider sig, så skjut inom 30 till 35 m. Efter skottet syns hela svärmen, även förstorad i en ruta: röda hagel tog och gula gick förbi. Ett vilt som bara fått några hagel kan komma undan skadeskjutet. Hageljakten räknas inte i tävlingen.</li>
         <li><b>Fasan</b> jagas vid en åkerkant. Du kan följa en fågel rakt över dig och en bit förbi. Håll framför fågeln, ungefär en och en halv meter på 30 m.</li>
         <li><b>Hare och räv</b> jagas i skogen, med eller utan drivande hund. Vänta tills djuret är nära och håll lite framför när det springer. Skjut aldrig mot hunden.</li>
         <li><b>Rådjur</b> med hagel jagas på samma sätt, men stråken går närmare dig. Skjut inom 20 m och mot bogen. Rådjuret faller när minst åtta hagel når hjärta, lungor eller hals. Rakt bakifrån når haglen inte dit, så låt det gå.</li>
@@ -499,6 +558,6 @@ body.rot .card{touch-action:none}
 </section>
 </div>
 
-<script type="module" src="start.js?v=4ab83556ff"></script>
+<script type="module" src="start.js?v=00e055f675"></script>
 </body>
 </html>
