@@ -2,7 +2,7 @@
 <html lang="sv">
 <head>
 <meta charset="utf-8">
-<meta name="version" content="df313a64f2">
+<meta name="version" content="75ae61506a">
 <!-- Torrskytten: jaktskyttespel i 3D. Källan ligger i src/passet/ och byggs till passet/ (se ARKITEKTUR.md). Öppnas i helskärm från appens meny
      (src/passet.js). start.js låser upp spelets krypterade kod, som startas från en blob (därför blob: i script-src). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
@@ -323,10 +323,11 @@ body.rot .card{touch-action:none}
 .sft{position:sticky;bottom:0;margin-top:auto;display:flex;gap:12px;margin-inline:-22px;padding:10px 22px 12px;flex:none;background:linear-gradient(#111c1600,#111c16f2 14px)}
 .sida .sft>*{flex:1 1 0;min-width:0;margin:0}.sida .sft .cta{flex-grow:2}.sida .sft .cta,.sida .sft .cta2{min-height:52px;margin:0}.sida .sft .cta2{border:1.5px solid #ffffff48;background:#13211af0}
 .vrs:not(:has(>:not([hidden]))){display:none}
-.kort{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}
-.kort button{display:flex;flex-direction:column;justify-content:flex-end;gap:4px;min-height:140px;padding:14px 16px;text-align:left;border:1.5px solid #ffffff38;border-radius:18px;background:#13211aee;color:var(--ink);font:400 15px/1.35 Barlow,sans-serif}
+/* Korten delar rader (subgrid): rubrikerna börjar på samma höjd och texterna också, även när en rubrik bryts på två rader */
+.kort{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));grid-template-rows:auto 1fr;min-height:140px;gap:0 12px}
+.kort button{display:grid;grid-template:subgrid/minmax(0,1fr);grid-row:span 2;align-content:start;row-gap:4px;padding:14px 16px;text-align:left;border:1.5px solid #ffffff38;border-radius:18px;background:#13211aee;color:var(--ink);font:400 15px/1.35 Barlow,sans-serif}
 .kort b{font:700 26px/1.1 'Barlow Condensed',sans-serif}.kort button>span{color:#cdd6cf}
-.kort.stor button{min-height:196px;font-size:16px}.kort.stor b{font-size:32px}
+.kort.stor{min-height:196px}.kort.stor button{font-size:16px}.kort.stor b{font-size:32px}
 .kort .forst{background:var(--or);border-color:var(--or);color:#1b0c03}.kort .forst>span{color:#1b0c03}
 .spalt{display:grid;grid-template-columns:minmax(0,.7fr) minmax(0,1fr);gap:0 24px}.spalt.lika{grid-template-columns:1fr 1fr}
 .sida .row{margin:0 0 9px}.sida .row>span{font-size:14.5px;color:#cdd6cf;margin-bottom:4px}
@@ -340,7 +341,7 @@ body.rot .card{touch-action:none}
 .sida .chips{margin-top:0}.sida .chips span{font-size:15px;padding:5px 12px;background:#13211ae0}
 .sida .tal{display:grid;grid-template-columns:1fr 1fr;gap:10px}.tal div{border-radius:14px;background:#13211acc;padding:12px 16px}.tal dt{font-size:14.5px;color:#cdd6cf}.tal dd{text-align:left;font:700 27px/1.15 'Barlow Condensed',sans-serif}
 #exam #exList{margin-top:0}#exam #exList button{background:#13211acc;border:1.5px solid #ffffff38;color:var(--ink)}
-@container (max-height:360px){.kort.stor button{min-height:150px}.kort button{min-height:112px}.sida h1{font-size:30px}}
+@container (max-height:360px){.kort.stor{min-height:150px}.kort{min-height:112px}.sida h1{font-size:30px}}
 @container (max-height:420px){.ov .sida{padding-top:8px}.shd{min-height:46px;margin-bottom:4px}.sida .row{margin-bottom:6px}.sida .row>span{margin-bottom:3px}}
 @container (min-width:620px) and (max-width:760px) and (max-height:480px){
   .kort b{font-size:23px}.sida .vapval .opt{padding:8px 9px}
@@ -350,7 +351,7 @@ body.rot .card{touch-action:none}
 @container (max-width:619px){
   .spalt,.spalt.lika{grid-template-columns:minmax(0,1fr)}
   .ov .sida{height:100%;padding:12px 16px 0}
-  .kort,.kort.stor{grid-template-columns:minmax(0,1fr)}.kort button,.kort.stor button{min-height:104px}
+  .kort,.kort.stor{grid-template:none/minmax(0,1fr);min-height:0;gap:12px}.kort button{display:flex;flex-direction:column;justify-content:center;gap:4px;grid-row:auto;min-height:104px}
   .sft{flex-wrap:wrap;gap:8px;margin-inline:-16px;padding-inline:16px}.sida .sft .cta,.sida .sft .cta2{font-size:19px}
 }
 </style>
@@ -598,6 +599,6 @@ body.rot .card{touch-action:none}
   <p class="note">Händer det igen? Ta en bild på raden här nedanför och skicka den till den som gett dig spelet.</p>
   <p id="grafInfo" class="note"></p>
 </div></div>
-<script type="module" src="start.js?v=df313a64f2"></script>
+<script type="module" src="start.js?v=75ae61506a"></script>
 </body>
 </html>
