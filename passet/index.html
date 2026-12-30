@@ -2,7 +2,7 @@
 <html lang="sv">
 <head>
 <meta charset="utf-8">
-<meta name="version" content="dcdba795ea">
+<meta name="version" content="a10fab144e">
 <!-- Torrskytten: jaktskyttespel i 3D. Källan ligger i src/passet/ och byggs till passet/ (se ARKITEKTUR.md). Öppnas i helskärm från appens meny
      (src/passet.js). start.js låser upp spelets krypterade kod, som startas från en blob (därför blob: i script-src). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
@@ -55,6 +55,8 @@ body.rot #game{inset:auto;left:50%;top:50%}
 #toast.show{opacity:1}
 #toast.bad{color:#ffb38a}
 #toast.good{color:#bff0a8}
+#varn{position:absolute;left:50%;top:15%;transform:translateX(-50%);width:max-content;max-width:min(92vw,560px);background:#b3121a;color:#fff;border:2px solid #fff;border-radius:12px;padding:7px 18px 9px;text-align:center;font:700 24px/1.15 'Barlow Condensed',sans-serif}
+#varn b{display:block;font-size:17px;letter-spacing:.14em}
 #swBox{position:absolute;box-sizing:content-box;width:min(170px,40cqh);left:12px;top:72px;border:3px solid var(--panel);border-radius:8px}
 #swBox.prov{left:auto;right:12px;top:66px}
 #swPic{height:min(170px,40cqh)}
@@ -166,6 +168,7 @@ body.rot #game{inset:auto;left:50%;top:50%}
     </div>
   </div>
   <div id="swBox" hidden><div id="swPic"></div><p id="swTxt"></p></div>
+  <div id="varn" role="alert" hidden><b>VARNING</b><span id="varnTxt"></span></div>
   <div id="toast" role="status" aria-live="polite"></div>
   <div id="ammo">
     <div class="rds" id="rds" aria-label="Skott i magasinet"></div>
@@ -376,9 +379,9 @@ body.rot .card{touch-action:none}
     </div>
     <div id="flerVal" class="spalt lika" data-on="fler"></div>
     <div data-on="poang">
-      <p class="ingress">Poäng för varje fällt vilt. Skadeskott som kommer undan, skott mot hunden och skott utan kulfång ger minuspoäng.</p>
+      <p class="ingress">Poäng för varje fällt vilt. Skadeskott som kommer undan, skott mot hunden, skott utan kulfång och skott i en förbjuden riktning ger minuspoäng.</p>
       <div class="chips" id="chips"></div>
-      <p class="ingress lite">Alla får samma vilt på samma stråk vid samma tider, och de här inställningarna:</p>
+      <p class="ingress lite">Alla får samma vilt på samma stråk vid samma tider, samma förbjudna skjutriktningar och de här inställningarna:</p>
       <div class="chips std"><span>Blandat vilt</span><span>Normal mängd</span><span>Normal fart</span><span>Skotten skrämmer vilt inom 45 m</span><span>Med hund</span></div>
     </div>
     <div class="spalt lika" data-on="inst">
@@ -535,6 +538,7 @@ body.rot .card{touch-action:none}
         <li><b>And</b> jagas från stranden, ut över sjön. Änderna kommer i täta flockar från samma håll. Sikta på en and i taget, inte mitt i flocken.</li>
         <li><b>Gås</b> jagas på en åker, bakom plank och ensilagebalar. Gässen kommer i motvind, och bandet på pinnen visar vinden. Flocken du skjuter på viker av och vänder i vinden, men de andra fortsätter. En gås tål fler hagel än en and, så vänta tills den är nära.</li>
         <li>Skjut inte mot <b>hunden</b> i orange väst, och aldrig utan <b>kulfång</b>. Står viltet på ett krön med himlen bakom ger skottet minuspoäng, vid träff och vid bom.</li>
+        <li><b>Förbjudna skjutriktningar</b> är märkta med röda vimplar, röd färg på trädstammar och röda pinnar i marken. Skjut aldrig mellan den första och den sista markeringen i en rad, för där kan en annan jägare sitta. Varje skott dit ger en varning och 100 minuspoäng i tävlingen. Markeringarna står på nya platser i varje träningsjakt. I tävlingen är de nya varje dag, samma för alla.</li>
       </ul>
       <p id="capNote" class="note"></p>
       <div id="vrBox" hidden>
@@ -570,6 +574,6 @@ body.rot .card{touch-action:none}
 </section>
 </div>
 
-<script type="module" src="start.js?v=dcdba795ea"></script>
+<script type="module" src="start.js?v=a10fab144e"></script>
 </body>
 </html>
