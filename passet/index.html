@@ -2,7 +2,7 @@
 <html lang="sv">
 <head>
 <meta charset="utf-8">
-<meta name="version" content="fd37a6252a">
+<meta name="version" content="5b09ab110b">
 <!-- Torrskytten: jaktskyttespel i 3D. Källan ligger i src/passet/ och byggs till passet/ (se ARKITEKTUR.md). Öppnas i helskärm från appens meny
      (src/passet.js). start.js låser upp spelets krypterade kod, som startas från en blob (därför blob: i script-src). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
@@ -82,6 +82,7 @@ body.rot #game{inset:auto;left:50%;top:50%}
 #scope.natt::before,#scope.natt::after{filter:invert(1) opacity(.75)}
 #scope b{display:none}
 #scope.natt b{background:#000a;padding:2px 9px;border-radius:9px;display:block;position:absolute;left:50%;top:calc(50% - 40cqmin);transform:translateX(-50%);font:600 max(13px,3cqmin) Barlow,sans-serif;color:#e8f0ea;text-shadow:0 0 3px #000,0 0 6px #000;white-space:nowrap}
+#hud:has(#rangeUi:not([hidden])) #scope.natt b{top:calc(50% + 34cqmin)}
 #kik{position:absolute;left:50%;top:50%;width:min(150cqh,94cqw);height:min(92cqh,70cqw);transform:translate(-50%,-50%);border-radius:7cqmin;box-shadow:0 0 0 200cqmax #000,inset 0 0 5cqmin 1cqmin #000}
 #kik b{position:absolute;left:50%;top:3cqmin;transform:translateX(-50%);font:600 max(13px,3cqmin) Barlow,sans-serif;color:#e8f0ea;text-shadow:0 0 3px #000,0 0 6px #000;white-space:nowrap}
 #kikBtn{position:absolute;left:14px;bottom:82px;width:72px;height:72px;border-radius:50%;border:2px solid #ffffff40;background:var(--panel);display:grid;place-items:center;align-content:center;gap:1px;padding:0;pointer-events:auto;touch-action:none;font:700 14px/1 'Barlow Condensed',sans-serif}
@@ -99,6 +100,7 @@ body.rot #game{inset:auto;left:50%;top:50%}
 #malBtn[aria-expanded=true]{border-color:var(--or)}
 #malPan{position:absolute;top:64px;left:12px;z-index:3;width:560px;max-width:calc(100cqw - 24px);max-height:calc(100cqh - 74px);overflow:auto;background:#13211af2;border-radius:12px;padding:8px 12px 10px;pointer-events:auto}
 #malVal{display:flex;flex-wrap:wrap;gap:6px 22px}#malVal .row{margin:0}#malVal .row>span{display:block;font-size:13px;color:var(--mute);margin-bottom:2px}#malVal .opt{min-height:38px;padding:0 10px}#malKlar{margin-top:7px;min-height:38px}#malPan.tat .opt{min-height:34px;padding:0 5px;font-size:13px}#malPan.tat .opts{gap:4px}#malPan.tat [data-mal=vin]{font-size:12px}#malPan.tat #malVal{gap:4px 16px}
+@media(max-height:400px){#malPan{top:60px;max-height:calc(100cqh - 64px);padding:4px 12px 6px}#malVal{gap:3px 18px}#malVal .row>span{font-size:12px;line-height:14px;margin:0}#malVal .opt{padding:0 8px}#malKlar{margin-top:5px}}
 #rangeGun{position:absolute;top:58px;left:14px;margin:0;font:600 15px Barlow,sans-serif;color:var(--ink);text-shadow:0 1px 3px #000,0 0 6px #000}
 #spotBox{position:absolute;left:12px;top:86px;display:flex;gap:10px;background:var(--panel);border-radius:12px;padding:8px}
 #spot{width:auto;height:min(168px,38cqh);border-radius:4px}
@@ -540,7 +542,7 @@ body.rot .card{touch-action:none}
         <li>Kulan behöver tid att nå fram, så håll <b>framför</b> vilt i rörelse. Skuggan visar var djuret var när du sköt och den röda pricken var kulan tog.</li>
         <li>Sikta på <b>bogen</b>, strax bakom frambenet. Ett skadeskott måste följas upp: fångstskottet ger full poäng, men kommer djuret undan får du minuspoäng.</li>
         <li>Välj <b>vapen, kaliber och sikte</b> innan du startar. En för klen kaliber ger skadeskott även vid bra träff. Under <b>Skjutbanor</b> finns skjutbanan, där du ser hur mycket kulan faller på 50–300 m.</li>
-        <li>Knappen <b>Mål</b> på skjutbanan byter mellan studsare och hagelgevär, och mellan pricktavla och <b>stillastående vilt</b>. Välj viltslag, avstånd och hur djuret står. Det reagerar som på jakten, och tre sekunder efter att det fallit eller sprungit undan står ett nytt framme. På hageltavlan ser du hur många hagel som hamnar i ringen på 76 cm.</li>
+        <li>Knappen <b>Mål</b> på skjutbanan byter mellan studsare och hagelgevär, och mellan pricktavla och <b>stillastående vilt</b>. Välj viltslag, avstånd och hur djuret står. Det reagerar som på jakten, och tre sekunder efter att det fallit eller sprungit undan står ett nytt framme. På hageltavlan ser du hur många hagel som hamnar i ringen på 76 cm. Banan är i dagsljus. Under Mål kan du välja <b>Natt</b> och skjuta med studsaren genom ett mörkersikte: termiskt, IR eller 4K. Den svarta pricken på tavlan är då varm, så att den syns i det termiska siktet. IR-lampan når inte tavlorna på 200 och 300 m.</li>
         <li><b>Skottanalys</b> finns efter jakten, skjutbanan, älgbanan, lerduvorna och jägarexamens kulskott. Den spelar upp varje skott som en film i halv fart, med siktets väg 2 sekunder före (vit linje) och 1 sekund efter (blå linje). Gul punkt är siktet i skottet, röd är träffen. På jakt följer linjen djuret. Med hagel syns hela svärmen, och siffrorna visar din framförhållning och vad som hade varit rätt. Knappen <b>Organen</b> visar vilka organ kulan gick igenom och i vilken vinkel. I VR visas en stillbild.</li>
         <li><b>Älgbanan</b> är löpande älg på 80 m. Älgen kommer fram och stannar. Skjut ett skott, och två sekunder senare springer den. Skjut ett skott till innan den är borta, och håll en dryg halvmeter framför. En serie är två lopp och fyra skott, och alla fyra ska ta i träffområdet.</li>
         <li><b>Jägarexamen</b> övar avståndsbedömning, lerduvor, löpande hare, precisionsskjutning från bänk och med jägarmässigt stöd, och älgbanan. Ropa fram målet med knappen. Geväret får läggas an först när målet kommer. Klarar du inte ett moment i hela provet får du göra om det högst två gånger.</li>
@@ -599,6 +601,6 @@ body.rot .card{touch-action:none}
   <p class="note">Händer det igen? Ta en bild på raden här nedanför och skicka den till den som gett dig spelet.</p>
   <p id="grafInfo" class="note"></p>
 </div></div>
-<script type="module" src="start.js?v=fd37a6252a"></script>
+<script type="module" src="start.js?v=5b09ab110b"></script>
 </body>
 </html>
