@@ -2,7 +2,7 @@
 <html lang="sv">
 <head>
 <meta charset="utf-8">
-<meta name="version" content="75ae61506a">
+<meta name="version" content="fd37a6252a">
 <!-- Torrskytten: jaktskyttespel i 3D. Källan ligger i src/passet/ och byggs till passet/ (se ARKITEKTUR.md). Öppnas i helskärm från appens meny
      (src/passet.js). start.js låser upp spelets krypterade kod, som startas från en blob (därför blob: i script-src). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
@@ -98,7 +98,7 @@ body.rot #game{inset:auto;left:50%;top:50%}
 #malBtn{position:absolute;top:10px;left:12px;height:46px;padding:0 14px;border-radius:12px;border:2px solid #ffffff40;background:var(--panel);font:700 18px 'Barlow Condensed',sans-serif;pointer-events:auto}
 #malBtn[aria-expanded=true]{border-color:var(--or)}
 #malPan{position:absolute;top:64px;left:12px;z-index:3;width:560px;max-width:calc(100cqw - 24px);max-height:calc(100cqh - 74px);overflow:auto;background:#13211af2;border-radius:12px;padding:8px 12px 10px;pointer-events:auto}
-#malVal{display:flex;flex-wrap:wrap;gap:6px 22px}#malVal .row{margin:0}#malVal .row>span{display:block;font-size:13px;color:var(--mute);margin-bottom:2px}#malVal .opt{min-height:38px;padding:0 10px}#malKlar{margin-top:7px;min-height:38px}
+#malVal{display:flex;flex-wrap:wrap;gap:6px 22px}#malVal .row{margin:0}#malVal .row>span{display:block;font-size:13px;color:var(--mute);margin-bottom:2px}#malVal .opt{min-height:38px;padding:0 10px}#malKlar{margin-top:7px;min-height:38px}#malPan.tat .opt{min-height:34px;padding:0 5px;font-size:13px}#malPan.tat .opts{gap:4px}#malPan.tat [data-mal=vin]{font-size:12px}#malPan.tat #malVal{gap:4px 16px}
 #rangeGun{position:absolute;top:58px;left:14px;margin:0;font:600 15px Barlow,sans-serif;color:var(--ink);text-shadow:0 1px 3px #000,0 0 6px #000}
 #spotBox{position:absolute;left:12px;top:86px;display:flex;gap:10px;background:var(--panel);border-radius:12px;padding:8px}
 #spot{width:auto;height:min(168px,38cqh);border-radius:4px}
@@ -376,7 +376,6 @@ body.rot .card{touch-action:none}
             <button class="opt" data-mode="traning" aria-pressed="false"><b>Studsare</b><span>Från tornet</span></button>
             <button class="opt" data-mode="fasan" aria-pressed="false"><b>Hagelgevär</b><span>Från marken</span></button>
           </div></div>
-          <div id="hagelVal"></div>
         </div>
         <p class="ingress" data-on="tavling">Alla som tävlar i dag får samma mark, samma vilt och samma tid. Du väljer bara vapen.</p>
         <div id="gunRow"><button id="gunBtn" class="rad"><span><b id="gunNamn">Vapen</b><small id="gunSikte"></small></span><i aria-hidden="true">›</i></button></div>
@@ -404,8 +403,8 @@ body.rot .card{touch-action:none}
           <button class="opt" data-rot="off" aria-pressed="false">Stående</button>
         </div></div>
         <div class="row" id="handSeg"><span>Skytt</span><div class="opts" role="group" aria-label="Höger- eller vänsterskytt">
-          <button class="opt" data-hand="h" aria-pressed="false">Höger</button>
           <button class="opt" data-hand="v" aria-pressed="false">Vänster</button>
+          <button class="opt" data-hand="h" aria-pressed="false">Höger</button>
         </div></div>
       </div>
       <div>
@@ -547,7 +546,8 @@ body.rot .card{touch-action:none}
         <li><b>Jägarexamen</b> övar avståndsbedömning, lerduvor, löpande hare, precisionsskjutning från bänk och med jägarmässigt stöd, och älgbanan. Ropa fram målet med knappen. Geväret får läggas an först när målet kommer. Klarar du inte ett moment i hela provet får du göra om det högst två gånger.</li>
         <li><b>Skeet</b> skjuts från åtta plattor mot duvor från tornet till vänster och lådan till höger, ett skott per duva. Ropa fram duvan med knappen. Den kommer inom tre sekunder, och då går geväret upp av sig självt. Sväng med duvan, håll framför och skjut innan den passerat den röda stolpen. I en dubblé ska duvorna tas i rätt ordning. I tävlingen går du hela plattvarvet med 25 duvor. I övningen väljer du platta och får veta var skottet gick.</li>
         <li>Välj <b>jaktmark</b> under Jakt. På hygget och i ledningsgatan ser du långt och får längre skott, i skogen kommer viltet nära. I <b>Dagens tävling</b> är det en ny mark varje dag, samma för alla.</li>
-        <li><b>Hagelgevär</b> väljer du under Jakt, för jakt på fasan, hare, räv, rådjur, and och gås. Du står på marken och väljer bock, sida vid sida eller halvautomat. Haglen sprider sig, så skjut inom 30 till 35 m. Efter skottet syns hela svärmen, även förstorad i en ruta: röda hagel tog och gula gick förbi. Ett vilt som bara fått några hagel kan komma undan skadeskjutet. Hageljakten räknas inte i tävlingen.</li>
+        <li><b>Hagelgevär</b> väljer du under Jakt, för jakt på fasan, hare, räv, rådjur, and och gås. Du står på marken och väljer bock, sida vid sida eller halvautomat. Raden med bössans namn öppnar valen av bössa, höger- eller vänsterskytt och patron. Med <b>Rekommenderad</b> väljer spelet hagel efter viltet. Med <b>Välj hagel</b> väljer du stål, bly, bismut eller volfram och storlek enligt US-nummer, där ett lägre nummer är grövre. Haglen sprider sig, så skjut inom 30 till 35 m. Efter skottet syns hela svärmen, även förstorad i en ruta: röda hagel tog och gula gick förbi. Ett vilt som bara fått några hagel kan komma undan skadeskjutet. Hageljakten räknas inte i tävlingen.</li>
+        <li><b>Slug</b> skjuts bara i halvautomaten och används på vildsvin och dovhjort. Bössan får då en rödpunkt. Skjut inom 50 m, för slugen tappar fart snabbt, och bara med kulfång bakom djuret.</li>
         <li><b>Nattjakt</b> får du med jaktmarken Åker, natt under Jakt. Det är jakt på vildsvin på en åker i månsken. Leta med knappen <b>Kikare</b>, som visar värme, och tryck på <b>Sikte</b> för att lägga an med det sikte du valt i menyn: termiskt, IR eller 4K. En sugga med kultingar är fredad och ger minuspoäng, så titta efter små djur runt den. Skottet skrämmer gruppen. I VR letar du med siktet, för där finns ingen kikare.</li>
         <li><b>Fasan</b> jagas vid en åkerkant. Du kan följa en fågel rakt över dig och en bit förbi. Håll framför fågeln, ungefär en och en halv meter på 30 m.</li>
         <li><b>Hare och räv</b> jagas i skogen, med eller utan drivande hund. Vänta tills djuret är nära och håll lite framför när det springer. Skjut aldrig mot hunden.</li>
@@ -555,7 +555,7 @@ body.rot .card{touch-action:none}
         <li><b>And</b> jagas från stranden, ut över sjön. Änderna kommer i täta flockar från samma håll. Sikta på en and i taget, inte mitt i flocken.</li>
         <li><b>Gås</b> jagas på en åker, bakom plank och ensilagebalar. Gässen kommer i motvind, och bandet på pinnen visar vinden. Flocken du skjuter på viker av och vänder i vinden, men de andra fortsätter. En gås tål fler hagel än en and, så vänta tills den är nära.</li>
         <li>Skjut inte mot <b>hunden</b> i orange väst, och aldrig utan <b>kulfång</b>. Står viltet på ett krön med himlen bakom ger skottet minuspoäng, vid träff och vid bom.</li>
-        <li><b>Förbjudna skjutriktningar</b> är märkta med röda vimplar, röd färg på trädstammar och röda pinnar i marken. Skjut aldrig mellan den första och den sista markeringen i en rad, för där kan en annan jägare sitta. Varje skott dit ger en varning och 100 minuspoäng i tävlingen. Markeringarna står på nya platser i varje träningsjakt. I tävlingen är de nya varje dag, samma för alla.</li>
+        <li><b>Förbjudna skjutriktningar</b>: en röd vimpel står vid varje gräns och pekar in mot det förbjudna. Träd vid gränsen kan ha en röd pil åt samma håll. Röda pinnar i marken och röda ringar på träd betyder att du tittar rakt in i den förbjudna riktningen. Skjut aldrig mellan de två vimplarna, för där kan en annan jägare sitta. Varje skott dit ger en varning och 100 minuspoäng i tävlingen. Markeringarna står på nya platser i varje träningsjakt. I tävlingen är de nya varje dag, samma för alla.</li>
       </ul>
       <p id="capNote" class="note"></p>
       <div id="vrBox" hidden>
@@ -599,6 +599,6 @@ body.rot .card{touch-action:none}
   <p class="note">Händer det igen? Ta en bild på raden här nedanför och skicka den till den som gett dig spelet.</p>
   <p id="grafInfo" class="note"></p>
 </div></div>
-<script type="module" src="start.js?v=75ae61506a"></script>
+<script type="module" src="start.js?v=fd37a6252a"></script>
 </body>
 </html>
