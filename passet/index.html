@@ -2,7 +2,7 @@
 <html lang="sv">
 <head>
 <meta charset="utf-8">
-<meta name="version" content="5b09ab110b">
+<meta name="version" content="e9dab1ffd1">
 <!-- Torrskytten: jaktskyttespel i 3D. Källan ligger i src/passet/ och byggs till passet/ (se ARKITEKTUR.md). Öppnas i helskärm från appens meny
      (src/passet.js). start.js låser upp spelets krypterade kod, som startas från en blob (därför blob: i script-src). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
@@ -251,7 +251,7 @@ dt{color:var(--mute)}dd{margin:0;text-align:right;font-weight:600}
 #gunTab th{font-weight:400;color:var(--mute);font-size:13px}
 #gunTab th,#gunTab td{text-align:right;padding:5px 0;border-bottom:1px solid var(--line)}
 #gunTab th:first-child,#gunTab td:first-child{text-align:left}
-#gun .cta{margin-top:12px}#gun .par{display:flex;flex-wrap:wrap;gap:0 14px}
+#gun .cta{margin-top:12px}#gun .par{display:flex;flex-wrap:wrap;gap:0 14px}#gunHand .row{display:flex;align-items:center;gap:12px;margin:8px 0 0}
 #ana{background:#0b140fe8}#anaCv{display:block;max-width:100%;max-height:calc(100cqh - 92px);width:auto;height:auto;border-radius:10px}#anaTab{margin:0 0 4px}#ana .cta{margin-top:10px}
 #ana .two,#exRes .two,#skRes .two,#exam .two{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}#ana button:disabled{opacity:.4}
 #anaTab.hagel{gap:0 8px;font-size:14px;line-height:18px;margin:0}#anaTab.hagel dt{white-space:nowrap}
@@ -524,6 +524,7 @@ body.rot .card{touch-action:none}
     <div>
       <table id="gunTab"></table>
       <p class="note" id="gunNote"></p>
+      <div id="gunHand"></div>
       <button id="gunClose" class="cta">Klar</button>
     </div>
   </div>
@@ -601,6 +602,6 @@ body.rot .card{touch-action:none}
   <p class="note">Händer det igen? Ta en bild på raden här nedanför och skicka den till den som gett dig spelet.</p>
   <p id="grafInfo" class="note"></p>
 </div></div>
-<script type="module" src="start.js?v=5b09ab110b"></script>
+<script type="module" src="start.js?v=e9dab1ffd1"></script>
 </body>
 </html>
